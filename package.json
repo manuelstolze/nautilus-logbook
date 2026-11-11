@@ -1,0 +1,16 @@
+{
+  "name": "nautilus-logbook",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "logbook": "tsx scripts/logbook.ts",
+    "test": "tsx --test tests/logbook.test.ts tests/view.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm test && npm run typecheck && npm run logbook -- check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  }
+}

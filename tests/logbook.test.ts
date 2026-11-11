@@ -1,0 +1,631 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+
+const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
+const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
+
+type Fixture = {
+  root: string;
+  script: string;
+  outside: string;
+};
+
+async function createFixture(): Promise<Fixture> {
+  const temp = await mkdtemp(join(tmpdir(), "logbook-test-"));
+  const root = join(temp, "logbook");
+  const script = join(root, "scripts", "logbook.ts");
+  await mkdir(join(root, "scripts"), { recursive: true });
+  await copyFile(SOURCE_SCRIPT, script);
+  await copyFile(join(PROJECT_ROOT, "scripts", "view.ts"), join(root, "scripts", "view.ts"));
+  await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
+  await mkdir(join(root, "changes", ".git"), { recursive: true });
+  await mkdir(join(root, "changes", "demo-repo"));
+  return { root, script, outside: temp };
+}
+
+async function addRepository(fixture: Fixture, repository: string): Promise<string> {
+  const path = join(fixture.root, "changes", repository);
+  await mkdir(path, { recursive: true });
+  return path;
+}
+
+async function addChange(
+  fixture: Fixture,
+  options: {
+    repository?: string;
+    folder?: string;
+    spec?: string;
+    plan?: string;
+    tasks?: string;
+  } = {},
+): Promise<string> {
+  const repository = options.repository ?? "demo-repo";
+  const folder = options.folder ?? "NBR-0001-first-change";
+  const change = join(fixture.root, "changes", repository, folder);
+  await mkdir(change, { recursive: true });
+  await writeFile(join(change, "spec.md"), `---\n${options.spec ?? "status: draft"}\n---\n\n# Specification\n`);
+  await writeFile(join(change, "plan.md"), `---\n${options.plan ?? "status: draft"}\n---\n\n# Plan\n`);
+  if (options.tasks !== undefined) {
+    await writeFile(join(change, "tasks.md"), `---\n${options.tasks}\n---\n\n# Tasks\n`);
+  }
+  return change;
+}
+
+function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
+  const env = { ...process.env, ...extraEnv };
+  if (!("NAUTILUS_CHARTS" in extraEnv)) delete env.NAUTILUS_CHARTS;
+  if (!("NAUTILUS_HOME" in extraEnv)) delete env.NAUTILUS_HOME;
+  return spawnSync(process.execPath, [TSX_CLI, fixture.script, ...args], {
+    cwd: fixture.outside,
+    env,
+    encoding: "utf8",
+  });
+}
+
+async function checkErrors(fixture: Fixture): Promise<string[]> {
+  const result = runCli(fixture, ["check", "--json"]);
+  const output = JSON.parse(result.stdout) as { ok: boolean; errors: string[] };
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(output.ok, false);
+  return output.errors;
+}
+
+async function snapshotDirectory(path: string): Promise<string[]> {
+  const entries = await readdir(path, { withFileTypes: true });
+  const snapshot: string[] = [];
+  for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
+    const child = join(path, entry.name);
+    if (entry.isDirectory()) {
+      snapshot.push(`${child}/`);
+      snapshot.push(...(await snapshotDirectory(child)));
+    } else snapshot.push(`${child}:${(await readFile(child)).toString("base64")}`);
+  }
+  return snapshot;
+}
+
+async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<void> {
+  const fixture = await createFixture();
+  try {
+    await run(fixture);
+  } finally {
+    await rm(fixture.outside, { recursive: true, force: true });
+  }
+}
+
+test("importing logbook does not run the CLI", () => {
+  const result = spawnSync(process.execPath, [TSX_CLI, "--eval", `import ${JSON.stringify(SOURCE_SCRIPT)};`], {
+    cwd: PROJECT_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, "");
+});
+
+test("view without a terminal exits with code 2 and changes no files", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture);
+    const before = await snapshotDirectory(fixture.root);
+    const result = runCli(fixture, ["view"]);
+    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.equal(result.stderr.trim(), "view needs an interactive terminal");
+    assert.equal(result.stdout, "");
+    assert.deepEqual(await snapshotDirectory(fixture.root), before);
+  });
+});
+
+test("empty Logbook passes check", async () => {
+  await withFixture(async (fixture) => {
+    const result = runCli(fixture, ["check"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stdout.trim(), "OK: Logbook is valid");
+  });
+});
+
+test("a Logbook without changes/ behaves as an empty Logbook", async () => {
+  await withFixture(async (fixture) => {
+    await rm(join(fixture.root, "changes"), { recursive: true });
+
+    const list = runCli(fixture, ["list", "--json"]);
+    assert.equal(list.status, 0, list.stdout + list.stderr);
+    assert.deepEqual(JSON.parse(list.stdout), []);
+
+    const next = runCli(fixture, ["next", "NLO"]);
+    assert.equal(next.status, 0, next.stdout + next.stderr);
+    assert.equal(next.stdout.trim(), "NLO-0001");
+
+    const show = runCli(fixture, ["show", "NLO-0001"]);
+    assert.equal(show.status, 1, show.stdout + show.stderr);
+    assert.ok(show.stderr.includes("change not found"), show.stderr);
+
+    const check = runCli(fixture, ["check", "--json"]);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+    const output = JSON.parse(check.stdout) as { ok: boolean; errors: string[]; warnings: string[] };
+    assert.equal(output.ok, true);
+    assert.deepEqual(output.errors, []);
+    assert.equal(output.warnings.length, 1);
+    assert.ok(output.warnings[0].includes("changes/"), output.warnings[0]);
+    assert.ok(output.warnings[0].includes("git init changes"), output.warnings[0]);
+
+    const text = runCli(fixture, ["check"]);
+    assert.equal(text.status, 0, text.stdout + text.stderr);
+    assert.match(text.stdout, /^WARNING: .*git init changes\nOK: Logbook is valid\n$/);
+  });
+});
+
+test("check warns when changes/ is not a Git repository", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture);
+    await rm(join(fixture.root, "changes", ".git"), { recursive: true });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const output = JSON.parse(result.stdout) as { ok: boolean; errors: string[]; warnings: string[] };
+    assert.equal(output.ok, true);
+    assert.deepEqual(output.errors, []);
+    assert.equal(output.warnings.length, 1);
+    assert.ok(output.warnings[0].includes("approvals cannot be committed"), output.warnings[0]);
+
+    await writeFile(join(fixture.root, "changes", ".git"), "gitdir: elsewhere\n");
+    const linked = runCli(fixture, ["check", "--json"]);
+    assert.equal(linked.status, 0, linked.stdout + linked.stderr);
+    assert.deepEqual(JSON.parse(linked.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("check reports a folder name that does not match", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "bad-name" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("invalid change folder name")));
+  });
+});
+
+test("check reports a duplicate change ID across repositories", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "NBR-0001-first" });
+    await addChange(fixture, { folder: "NBR-0001-second" });
+    assert.ok(
+      (await checkErrors(fixture)).some((error) =>
+        error.includes("change ID 'NBR-0001' is used by more than one change folder"),
+      ),
+    );
+  });
+});
+
+test("valid Logbook passes check without any environment setup", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture);
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("valid Logbook ignores Nautilus environment variables", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture);
+    const result = runCli(fixture, ["check", "--json"], {
+      NAUTILUS_HOME: join(fixture.outside, "home-without-other-modules"),
+      NAUTILUS_CHARTS: join(fixture.outside, "missing"),
+    });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("check accepts tool folder names as repository IDs inside changes", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { repository: "docs", folder: "NBR-0001-x" });
+    await addChange(fixture, { repository: "scripts", folder: "NSC-0001-x" });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+    const records = JSON.parse(runCli(fixture, ["list", "--json"]).stdout) as Array<{ path: string }>;
+    assert.deepEqual(records.map(({ path }) => path), ["changes/docs/NBR-0001-x", "changes/scripts/NSC-0001-x"]);
+  });
+});
+
+test("next and show reject invalid keys and change IDs", async () => {
+  await withFixture(async (fixture) => {
+    const invalidKey = runCli(fixture, ["next", "nbr"]);
+    assert.equal(invalidKey.status, 1, invalidKey.stdout + invalidKey.stderr);
+    assert.ok(invalidKey.stderr.includes("expected <KEY>"), invalidKey.stderr);
+
+    const oldForm = runCli(fixture, ["show", "demo-repo/0001"]);
+    assert.equal(oldForm.status, 1, oldForm.stdout + oldForm.stderr);
+    assert.ok(oldForm.stderr.includes("<KEY>-<NNNN>"), oldForm.stderr);
+
+    const invalidId = runCli(fixture, ["show", "nbr-0001"]);
+    assert.notEqual(invalidId.status, 0, invalidId.stdout + invalidId.stderr);
+    assert.ok(invalidId.stderr.includes("<KEY>-<NNNN>"), invalidId.stderr);
+  });
+});
+
+test("check reports a repository folder name that is not kebab-case", async () => {
+  await withFixture(async (fixture) => {
+    await mkdir(join(fixture.root, "changes", "Bad_Repo"));
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("invalid repository folder name") && error.includes("Bad_Repo")));
+  });
+});
+
+test("check accepts any kebab-case repository folder name", async () => {
+  await withFixture(async (fixture) => {
+    await addRepository(fixture, "unknown-repo");
+    await addChange(fixture, { repository: "unknown-repo" });
+    const result = runCli(fixture, ["check"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stdout.trim(), "OK: Logbook is valid");
+  });
+});
+
+test("check still checks change folders inside a badly named repository folder", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { repository: "Bad_Repo", folder: "bad-name" });
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("invalid repository folder name") && error.includes("Bad_Repo")));
+    assert.ok(errors.some((error) => error.includes("invalid change folder name") && error.includes("changes/Bad_Repo/bad-name")));
+  });
+});
+
+test("check skips tool folders such as brand", async () => {
+  await withFixture(async (fixture) => {
+    await mkdir(join(fixture.root, "brand", "png"), { recursive: true });
+    await writeFile(join(fixture.root, "brand", "logo.svg"), "<svg/>\n");
+    const result = runCli(fixture, ["check"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(result.stdout.trim(), "OK: Logbook is valid");
+  });
+});
+
+test("check reports change folders in the old layout at the Logbook root", async () => {
+  await withFixture(async (fixture) => {
+    await mkdir(join(fixture.root, "demo-repo", "NBR-0001-x"), { recursive: true });
+    await writeFile(join(fixture.root, "demo-repo", "NBR-0001-x", "spec.md"), "---\nstatus: draft\n---\n");
+    const errors = await checkErrors(fixture);
+    assert.deepEqual(errors, [
+      "change folder outside changes/: demo-repo/NBR-0001-x; move it to changes/demo-repo/NBR-0001-x",
+    ]);
+  });
+});
+
+test("check reports extra files and missing spec and plan", async () => {
+  await withFixture(async (fixture) => {
+    const change = join(fixture.root, "changes", "demo-repo", "NBR-0001-incomplete");
+    await mkdir(change);
+    await writeFile(join(change, "notes.md"), "extra");
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("unexpected entry") && error.includes("notes.md")));
+    assert.ok(errors.some((error) => error.includes("missing required document") && error.includes("spec.md")));
+    assert.ok(errors.some((error) => error.includes("missing required document") && error.includes("plan.md")));
+  });
+});
+
+test("check reports missing and malformed frontmatter", async () => {
+  await withFixture(async (fixture) => {
+    const change = await addChange(fixture);
+    await writeFile(join(change, "spec.md"), "# no frontmatter\n");
+    await writeFile(join(change, "plan.md"), "---\nstatus: draft\n");
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("missing frontmatter opening")));
+    assert.ok(errors.some((error) => error.includes("missing frontmatter closing")));
+  });
+});
+
+test("check reports invalid status and unknown frontmatter fields", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: pending\nunknown: value" });
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("invalid or missing status")));
+    assert.ok(errors.some((error) => error.includes("unknown frontmatter field 'unknown'")));
+  });
+});
+
+test("check requires approval and reason fields to match status", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: draft\napproved: 2026-03-01\nreason: not allowed" });
+    const errors = await checkErrors(fixture);
+    assert.ok(errors.some((error) => error.includes("approved is only allowed")));
+    assert.ok(errors.some((error) => error.includes("reason is only allowed")));
+  });
+});
+
+test("check requires a valid approval date and abandonment reason", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: approved\napproved: tomorrow" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("valid YYYY-MM-DD date")));
+    await addChange(fixture, { folder: "NBR-0002-abandoned", spec: "status: abandoned" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("abandoned status requires a reason")));
+  });
+});
+
+test("check reports specification and plan approval state mismatch", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: "status: approved\napproved: 2026-03-01",
+      plan: "status: draft",
+    });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("approval states differ")));
+  });
+});
+
+test("check reports specification and plan approval date mismatch", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: "status: approved\napproved: 2026-03-01",
+      plan: "status: approved\napproved: 2026-03-02",
+    });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("approval dates differ")));
+  });
+});
+
+test("task list requires an approved specification and plan", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { tasks: "status: draft" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("task list requires an approved specification and plan")));
+  });
+});
+
+test("done specification requires an approved task list", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: "status: done\napproved: 2026-03-01",
+      plan: "status: approved\napproved: 2026-03-01",
+    });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("done specification requires an approved task list")));
+  });
+});
+
+test("abandoned specification can keep an existing task list", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: "status: abandoned\nreason: The work is no longer needed.",
+      plan: "status: approved\napproved: 2026-03-01",
+      tasks: "status: approved\napproved: 2026-03-01",
+    });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("done specification with approved plan and tasks passes", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: "status: done\napproved: 2026-03-01",
+      plan: "status: approved\napproved: 2026-03-01",
+      tasks: "status: approved\napproved: 2026-03-01",
+    });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("next returns the first free change ID for a used or new key", async () => {
+  await withFixture(async (fixture) => {
+    const empty = runCli(fixture, ["next", "PFE"]);
+    assert.equal(empty.stdout.trim(), "PFE-0001");
+
+    await addChange(fixture, { folder: "NBR-0001-first" });
+    await addChange(fixture, { repository: "other-repo", folder: "NBR-0003-third" });
+    const gap = runCli(fixture, ["next", "NBR", "--json"]);
+    assert.equal(gap.status, 0, gap.stdout + gap.stderr);
+    assert.deepEqual(JSON.parse(gap.stdout), { key: "NBR", next: "NBR-0002" });
+  });
+});
+
+test("next returns the change folder path for a repository and slug", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { repository: "nautilus-logbook", folder: "NLO-0001-first" });
+    const before = await snapshotDirectory(fixture.root);
+
+    const json = runCli(fixture, ["next", "NLO", "--repo", "nautilus-logbook", "--slug", "example", "--json"]);
+    assert.equal(json.status, 0, json.stdout + json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), {
+      key: "NLO",
+      next: "NLO-0002",
+      path: "changes/nautilus-logbook/NLO-0002-example",
+    });
+
+    const text = runCli(fixture, ["next", "NLO", "--slug", "example", "--repo", "nautilus-logbook"]);
+    assert.equal(text.status, 0, text.stdout + text.stderr);
+    assert.equal(text.stdout, "NLO-0002 changes/nautilus-logbook/NLO-0002-example\n");
+
+    const plain = runCli(fixture, ["next", "NLO", "--json"]);
+    assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+    assert.deepEqual(JSON.parse(plain.stdout), { key: "NLO", next: "NLO-0002" });
+
+    for (const [args, message] of [
+      [["--repo", "Bad_Repo", "--slug", "example"], "invalid repository ID"],
+      [["--repo", "nautilus-logbook", "--slug", "Bad Slug"], "invalid slug"],
+      [["--repo", "nautilus-logbook", "--slug", "-example"], "invalid slug"],
+      [["--repo", "nautilus-logbook"], "both --repo and --slug"],
+      [["--slug", "example"], "both --repo and --slug"],
+    ] as const) {
+      const result = runCli(fixture, ["next", "NLO", ...args]);
+      assert.equal(result.status, 1, `${args.join(" ")}: ${result.stdout}${result.stderr}`);
+      assert.ok(result.stderr.includes(message), result.stderr);
+    }
+
+    const help = runCli(fixture, ["--help"]);
+    assert.ok(help.stdout.includes("next <key> [--repo <id> --slug <slug>]"), help.stdout);
+    assert.deepEqual(await snapshotDirectory(fixture.root), before);
+  });
+});
+
+test("list filters by repository and status", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "NBR-0001-draft" });
+    await addChange(fixture, {
+      folder: "NBR-0002-approved",
+      spec: "status: approved\napproved: 2026-03-01",
+      plan: "status: approved\napproved: 2026-03-01",
+    });
+    await addRepository(fixture, "other-repo");
+    await addChange(fixture, { repository: "other-repo", folder: "NCH-0001-other" });
+    const result = runCli(fixture, ["list", "--repo", "demo-repo", "--status", "approved", "--json"]);
+    const records = JSON.parse(result.stdout) as Array<Record<string, unknown> & { path: string }>;
+    assert.equal(result.status, 0);
+    assert.equal(records.length, 1);
+    assert.equal(records[0].path, "changes/demo-repo/NBR-0002-approved");
+    assert.equal(records[0].id, "NBR-0002");
+    assert.equal(records[0].key, "NBR");
+    assert.equal(records[0].ticket, null);
+    assert.deepEqual(Object.keys(records[0]).sort(), [
+      "documents",
+      "id",
+      "key",
+      "number",
+      "path",
+      "repository",
+      "slug",
+      "ticket",
+    ]);
+
+    const text = runCli(fixture, ["list", "--repo", "demo-repo", "--status", "approved"]);
+    assert.ok(text.stdout.startsWith("demo-repo/NBR-0002-approved "), text.stdout);
+  });
+});
+
+test("show finds a change by ID and returns each document status and path", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { repository: "other-repo", folder: "NCH-0007-example", tasks: "status: draft" });
+    const result = runCli(fixture, ["show", "NCH-0007", "--json"]);
+    const record = JSON.parse(result.stdout) as Record<string, unknown> & {
+      documents: Record<string, { status: string; path: string }>;
+    };
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.equal(record.id, "NCH-0007");
+    assert.equal(record.key, "NCH");
+    assert.equal(record.ticket, null);
+    assert.equal(record.repository, "other-repo");
+    assert.equal(record.number, "0007");
+    assert.equal(record.slug, "example");
+    assert.equal(record.path, "changes/other-repo/NCH-0007-example");
+    assert.deepEqual(Object.keys(record).sort(), [
+      "documents",
+      "id",
+      "key",
+      "number",
+      "path",
+      "repository",
+      "slug",
+      "ticket",
+    ]);
+    assert.equal(record.documents.spec.status, "draft");
+    assert.equal(record.documents.tasks.path, "changes/other-repo/NCH-0007-example/tasks.md");
+
+    const unknown = runCli(fixture, ["show", "NCH-0008"]);
+    assert.notEqual(unknown.status, 0, unknown.stdout + unknown.stderr);
+    assert.ok(unknown.stderr.includes("change not found"), unknown.stderr);
+
+    await addChange(fixture, { repository: "third-repo", folder: "NCH-0007-duplicate" });
+    const duplicate = runCli(fixture, ["show", "NCH-0007"]);
+    assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+    assert.ok(duplicate.stderr.includes("more than one change folder"), duplicate.stderr);
+  });
+});
+
+test("check reports change folders without a valid key and number", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "0001-x" });
+    const errors = await checkErrors(fixture);
+    assert.ok(
+      errors.some(
+        (error) =>
+          error.includes("changes/demo-repo/0001-x") &&
+          error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
+      ),
+    );
+  });
+});
+
+test("check rejects change number 0000", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "NBR-0000-zero" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("numbering starts at 0001")));
+  });
+});
+
+test("check rejects lowercase repository keys in change folders", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "nbr-0001-x" });
+    const errors = await checkErrors(fixture);
+    assert.ok(
+      errors.some(
+        (error) =>
+          error.includes("changes/demo-repo/nbr-0001-x") &&
+          error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
+      ),
+    );
+  });
+});
+
+test("check reports more than one key in a repository folder", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "NBR-0001-first" });
+    await addChange(fixture, { folder: "NBX-0002-second" });
+    assert.ok(
+      (await checkErrors(fixture)).some((error) =>
+        error.includes("repository folder 'demo-repo' uses more than one key"),
+      ),
+    );
+  });
+});
+
+test("check reports a key used in more than one repository folder", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { folder: "NBR-0001-first" });
+    await addChange(fixture, { repository: "other-repo", folder: "NBR-0002-second" });
+    assert.ok(
+      (await checkErrors(fixture)).some((error) =>
+        error.includes("key 'NBR' is used in more than one repository folder"),
+      ),
+    );
+  });
+});
+
+test("check rejects an invalid ticket in spec frontmatter", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: draft\nticket: abc-1" });
+    assert.ok((await checkErrors(fixture)).some((error) => error.includes("ticket must look like ABC-123")));
+  });
+});
+
+test("check rejects ticket frontmatter outside spec.md", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { plan: "status: draft\nticket: ABC-1" });
+    assert.ok(
+      (await checkErrors(fixture)).some(
+        (error) => error.includes("unknown frontmatter field 'ticket'") && error.includes("plan.md"),
+      ),
+    );
+  });
+});
+
+test("check accepts a valid ticket and show returns it as JSON", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: draft\nticket: ABC-12345" });
+    const check = runCli(fixture, ["check"]);
+    assert.equal(check.status, 0, check.stdout + check.stderr);
+
+    const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
+    assert.equal(show.status, 0, show.stdout + show.stderr);
+    assert.equal(JSON.parse(show.stdout).ticket, "ABC-12345");
+  });
+});
+
+test("JSON works before or after a command", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture);
+    const before = runCli(fixture, ["--json", "list"]);
+    const after = runCli(fixture, ["list", "--json"]);
+    assert.deepEqual(JSON.parse(before.stdout), JSON.parse(after.stdout));
+  });
+});

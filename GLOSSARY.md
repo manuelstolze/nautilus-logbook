@@ -1,0 +1,68 @@
+# Nautilus Logbook
+
+The Logbook is the voyage record of Nautilus. It holds the specification, plan, and task list of every change, with their statuses and approvals.
+
+## Language
+
+**Change**:
+One unit of work on one target repository. A change recorded in the Logbook is identified by its change ID.
+_Avoid_: Work, ticket, feature
+
+**Change ID**:
+The repository key followed by a number that the Logbook counts per repository, for example `NBR-0001`. It is unique across the Logbook and never taken from a ticket.
+_Avoid_: Change number, ticket number
+
+**Ticket**:
+An issue in an external tracker, such as Jira, that a change refers to. A change has at most one ticket, and many changes have none.
+_Avoid_: Issue, story
+
+**Target repository**:
+The repository a change modifies, identified by its repository ID.
+_Avoid_: Repository (unqualified), project, repo
+
+**Repository ID**:
+The lowercase kebab-case name that identifies a target repository, chosen when the change is created.
+
+**Repository key**:
+The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It is taken from Charts or, when Charts has none, chosen by the change owner, and it never changes once a change uses it.
+_Avoid_: Prefix, project key
+
+**Specification**:
+What a change must achieve and why, recorded as `spec.md`. Its status is the status of the whole change.
+_Avoid_: Spec (in prose), requirements document
+
+**Plan**:
+How a change will be made and checked, recorded as `plan.md`.
+
+**Task list**:
+The ordered tasks that implement a plan, recorded as `tasks.md`.
+_Avoid_: Todo list, backlog
+
+## People
+
+**Change owner**:
+The one person who drives a change and the only one who approves its documents.
+_Avoid_: Owner (unqualified), approver, user
+
+## Approval and status
+
+**Approval**:
+The change owner's explicit confirmation of a document. Agents draft and edit, but never approve.
+_Avoid_: Sign-off
+
+**Small fix**:
+An edit to an approved document that keeps its meaning, such as a typo, wording, formatting, or a broken link, and so needs no new approval.
+
+**Done**:
+The final status of a change whose implementation is merged into the target repository.
+_Avoid_: Finished, closed
+
+**Abandoned**:
+The final status of a change that will not be implemented, with a recorded reason.
+_Avoid_: Cancelled, rejected
+
+## Tools
+
+**Logbook viewer**:
+A read-only terminal view of the Logbook that lists changes with their statuses and shows their documents. It never changes a document.
+_Avoid_: TUI, dashboard, board
