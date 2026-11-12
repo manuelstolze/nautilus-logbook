@@ -39,10 +39,8 @@ nautilus-logbook/
 │   ├── spec.md
 │   ├── plan.md
 │   └── tasks.md
-├── scripts/logbook.ts       # list, show, next, check, view
-├── scripts/view.ts          # terminal viewer
+├── scripts/logbook.ts       # list, show, next, check
 ├── tests/logbook.test.ts
-├── tests/view.test.ts
 ├── package.json
 ├── package-lock.json
 ├── tsconfig.json
@@ -128,7 +126,7 @@ A change is `done` once its implementation is merged into the target repository.
 
 ## The `logbook` service
 
-`scripts/logbook.ts` provides the `list`, `show`, `next`, `check`, and `view` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, `next`, and `view` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+`scripts/logbook.ts` provides the `list`, `show`, `next`, and `check` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
 The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
@@ -138,7 +136,6 @@ The service prints compact text with one line per change by default. `--json` pr
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>]` | Print the next free change ID for a repository key. With `--repo` and `--slug`, also print the change folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
-| `view` | Open the read-only terminal viewer. |
 
 `show` accepts a change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
 
@@ -148,16 +145,6 @@ NLO-0005 changes/nautilus-logbook/NLO-0005-example
 $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 {"key":"NLO","next":"NLO-0005","path":"changes/nautilus-logbook/NLO-0005-example"}
 ```
-
-### The viewer
-
-Run `npm run logbook -- view` in an interactive terminal. The list groups changes by repository and shows each document status. It shows open changes by default. Press `a` to show all changes. Press `/` to filter by change ID, slug, repository, or ticket. The filter ignores letter case. Press `Enter` to keep the filter or `Esc` to clear it. Use `↑`/`↓` or `k`/`j` to select a change. Press `Enter` to open its reader.
-
-The reader opens `spec.md` first. Press `1`, `2`, or `3` to select `spec.md`, `plan.md`, or `tasks.md`. Use `↑`/`↓`, `k`/`j`, `PgUp`/`PgDn`, `g`, or `G` to scroll. Press `Esc` or `q` to return to the list. Press `q` in the list to quit. The help line shows the keys for the current screen.
-
-The viewer refreshes the Logbook every 2 seconds. It keeps the selection by change ID and keeps the reader scroll position when the document text does not change. At 60 columns or more, list rows show all fields. From 40 to 59 columns, rows show only the change ID and specification status. Below 40 columns, the viewer shows `Pane too narrow` until the terminal is resized. `NO_COLOR` disables colors and text styles. The viewer never writes files.
-
-If a hard kill leaves the terminal in raw mode, run `reset` to restore it.
 
 `check` reports these errors and exits with code 1:
 
