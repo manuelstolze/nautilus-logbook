@@ -1,6 +1,16 @@
 <!--
 Sync Impact Report
 
+1.1.0 (2026-11-12)
+- Version: 1.0.1 → 1.1.0
+- Changed rules: rule I exempts the implementation fields `remote`, `branch`,
+  `merge-request`, and `merge-request-status` in `spec.md` from a new approval and keeps
+  the `approved` date. Rule III adds form-only checks of remotes, branches, and merge
+  requests, and never contacts a Git host.
+- Affected guidance: none in this change.
+- Open follow-up: NLO-0006 adds the fields. It updates docs/structure.md, which repeats the
+  small-fix list, and should update the list of checks in CONTRIBUTING.md.
+
 1.0.1 (2026-11-12)
 - Version: 1.0.0 → 1.0.1
 - Changed rules: none.
@@ -20,7 +30,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 1.0.1
+Version 1.1.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -30,7 +40,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it.
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, and `merge-request-status`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
 ### II. Change documents live only in `changes/`
 
@@ -38,7 +48,7 @@ Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `change
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate the form of repository IDs, change IDs, and tickets only, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, and merge requests. It never contacts a ticket tracker or a Git host (nautilus-bridge ADR 0002 and ADR 0003).
 
 ### IV. The Logbook stays within its responsibilities
 
