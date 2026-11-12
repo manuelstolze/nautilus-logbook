@@ -10,7 +10,7 @@ nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Re
 - Check changes with commands or examples suited to the files changed.
 - Do not commit credentials, secrets, personal settings, or machine-specific paths.
 
-## Branches and pull requests
+## Branches and merge requests
 
 Use a branch for changes that will be shared for review. Use this branch format:
 
@@ -28,7 +28,7 @@ fix/7-check-approval-order
 docs/update-spec-template
 ```
 
-When using a shared remote, open a pull request before merging. Keep it focused and explain why the change is needed. List the checks you ran and any known limitations.
+When using a shared remote, open a merge request before merging. Keep it focused and explain why the change is needed. List the checks you ran and any known limitations.
 
 ## Commit messages
 
@@ -114,9 +114,9 @@ Run the type check, the tests, and the logbook check with:
 npm run check
 ```
 
-`logbook check` validates change folder names, repository keys, change IDs, ticket fields, frontmatter, statuses, approval order, and repository folder names. It fails for change folders outside `changes/`. It warns when `changes/` is missing or is not a Git repository. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
+`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, and repository folder names. It fails for change folders outside `changes/`. It warns when `changes/` is missing or is not a Git repository. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
 
-## Pull request checklist
+## Merge request checklist
 
 Before requesting review, confirm that:
 
@@ -125,4 +125,4 @@ Before requesting review, confirm that:
 - [ ] Checks suited to the change have been run, or missing checks are explained.
 - [ ] `npm run check` passes, and approvals were given by the change owner.
 - [ ] No credentials, personal settings, or machine-specific paths are included.
-- [ ] The pull request lists checks, results, and known limitations.
+- [ ] The merge request lists checks, results, and known limitations.
