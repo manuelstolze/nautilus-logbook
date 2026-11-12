@@ -1,0 +1,57 @@
+<!--
+Sync Impact Report
+
+1.0.0 (2026-11-12)
+- Version: unversioned → 1.0.0
+- Changed rules: added rules I to IV. They move existing rules here from README.md and
+  CONTRIBUTING.md without changing their meaning.
+- Affected guidance: README.md, CONTRIBUTING.md.
+- Open follow-up: the goal of an autonomous workflow will relax rule I. See the limitations in
+  the nautilus-bridge overview.
+-->
+
+# nautilus-logbook Constitution
+
+Version 1.0.0
+
+These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Rules
+
+### I. Only the change owner approves
+
+Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it.
+
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. Any other change sets the documents back to `draft` and needs a new approval.
+
+### II. Change documents live only in `changes/`
+
+Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/` is its own local Git repository without a remote, and the Logbook ignores it. Change documents are committed there, never in the Logbook. A change folder holds only `spec.md`, `plan.md`, and `tasks.md`.
+
+### III. The Logbook knows no other module
+
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate the form of repository IDs, change IDs, and tickets only, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+
+### IV. The Logbook stays within its responsibilities
+
+The Logbook is responsible for:
+
+- Storing specifications, plans, and task lists, one folder per change.
+- Defining their layout, templates, and statuses.
+- Recording each document's status and approval.
+- Checking that the documents follow the format and approval order.
+- Setting a change to done or abandoned after the change owner confirms.
+
+The Logbook is not responsible for:
+
+- The process of writing, approving, and implementing changes. That belongs in `nautilus-bridge`.
+- Architecture decision records. They live in each repository's own `docs/adr/`.
+- Lasting knowledge, such as how-tos or spike results. That belongs in `nautilus-library`.
+
+Work that belongs to another module goes to that module.
+
+## Governance
+
+- This file is the only source of the Logbook's mandatory rules. Other documents and skills link to a rule instead of copying it.
+- A rule that comes from an architecture decision names its ADR. The ADR keeps the reasons and the rejected options.
+- Change these rules only through the `update-constitution` skill and with the repository owner's explicit approval. That skill sets the version and adds a Sync Impact Report at the top of this file.

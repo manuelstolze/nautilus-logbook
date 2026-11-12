@@ -1,12 +1,11 @@
 # Contributing to nautilus-logbook
 
-nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Read [the README](./README.md) and [the structure](./docs/structure.md) before contributing.
+nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Read [the README](./README.md), [the constitution](./CONSTITUTION.md), and [the structure](./docs/structure.md) before contributing. The constitution's rules are mandatory; this guide holds the conventions.
 
 ## Scope and change discipline
 
 - Keep changes small, focused, and easy to review.
 - Read the relevant instructions, skills, templates, and documents before changing them.
-- Keep the module within its responsibilities in the README. Work that belongs to another module goes there.
 - Update documentation when a change affects how the module is used.
 - Check changes with commands or examples suited to the files changed.
 - Do not commit credentials, secrets, personal settings, or machine-specific paths.
@@ -70,15 +69,15 @@ Include exactly one matching emoji and type. Use `logbook` as the scope, or a na
 
 ## Change documents
 
-Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/` is its own local Git repository without a remote, and the Logbook ignores it. Set it up once from the Logbook root:
+Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live only in `changes/`, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-changes) sets out. Set it up once from the Logbook root:
 
 ```bash
 git init changes
 ```
 
-Create change folders from `templates/`. `npm run logbook -- next <KEY> --repo <repository-id> --slug <slug>` prints the next change ID and folder path. A change folder holds only `spec.md`, `plan.md`, and `tasks.md`. Commit change documents in the `changes/` repository with `git -C changes`, not in the Logbook.
+Create change folders from `templates/`. `npm run logbook -- next <KEY> --repo <repository-id> --slug <slug>` prints the next change ID and folder path. Commit change documents with `git -C changes`.
 
-Only the change owner approves. Agents draft and edit, but never set `approved` without the change owner's explicit approval. Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. Name the fix in the commit message. Any other change sets the documents back to `draft` and needs a new approval. Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
+Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-change-owner-approves). Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
 
 ## Skills
 
