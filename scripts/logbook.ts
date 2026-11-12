@@ -22,6 +22,12 @@ const STATUSES = {
   plan: new Set(["draft", "approved"]),
   tasks: new Set(["draft", "approved"]),
 } as const;
+const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status"] as const;
+const FIELDS = {
+  spec: new Set<string>(["status", "approved", "reason", "ticket", ...IMPLEMENTATION_FIELDS]),
+  plan: new Set<string>(["status", "approved"]),
+  tasks: new Set<string>(["status", "approved"]),
+} as const;
 const MERGE_REQUEST_STATUSES = new Set(["draft", "open", "merged", "closed"]);
 const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
 const SSH_URL = /^ssh:\/\/(?:[^\s/?#@:]+@)?[^\s/?#@]+(?:[/?#]\S*)?$/;
@@ -281,12 +287,8 @@ export class Logbook {
     errors.push(...parseErrors);
     if (values === null) return null;
 
-    const allowedFields =
-      kind === "spec"
-        ? new Set(["status", "approved", "reason", "ticket", "remote", "branch", "merge-request", "merge-request-status"])
-        : new Set(["status", "approved"]);
     for (const key of Object.keys(values)) {
-      if (!allowedFields.has(key)) {
+      if (!FIELDS[kind].has(key)) {
         errors.push(`${this.relativePath(path)}: unknown frontmatter field '${key}'`);
       }
     }
