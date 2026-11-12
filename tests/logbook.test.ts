@@ -744,6 +744,7 @@ test("check reports each invalid implementation field", async () => {
   const cases: Array<[Record<string, string>, string]> = [
     [{ remote }, "remote requires branch"],
     [{ branch }, "branch requires remote"],
+    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "branch requires remote"],
     [{ "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ remote, branch, "merge-request": mergeRequest }, "merge-request requires merge-request-status"],
     [{ remote, branch, "merge-request-status": "open" }, "merge-request-status requires merge-request"],

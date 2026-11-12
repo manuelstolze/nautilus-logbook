@@ -339,7 +339,7 @@ export class Logbook {
     const mergeRequestStatus = values["merge-request-status"];
     if (remote !== undefined && branch === undefined) errors.push(`${file}: remote requires branch`);
     if (branch !== undefined && remote === undefined) errors.push(`${file}: branch requires remote`);
-    if (mergeRequest !== undefined && (remote === undefined || branch === undefined)) {
+    if (mergeRequest !== undefined && remote === undefined && branch === undefined) {
       errors.push(`${file}: merge-request requires remote and branch`);
     }
     if (mergeRequest !== undefined && mergeRequestStatus === undefined) {
