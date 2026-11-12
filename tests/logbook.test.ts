@@ -620,6 +620,125 @@ test("check accepts a valid ticket and show returns it as JSON", async () => {
   });
 });
 
+const IMPLEMENTATION_FIELDS = [
+  "remote: git@gitlab.example:billing/billing-api.git",
+  "branch: feat/NBR-0013-merge-requests",
+  "merge-request: https://gitlab.example/billing/billing-api/-/merge_requests/12",
+  "merge-request-status: open",
+];
+
+function specWith(fields: Record<string, string>): string {
+  const lines = ["status: draft"];
+  for (const [key, value] of Object.entries(fields)) lines.push(`${key}: ${value}`);
+  return lines.join("\n");
+}
+
+test("check accepts the implementation fields in spec.md", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: ["status: draft", ...IMPLEMENTATION_FIELDS].join("\n") });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("check accepts a done specification with a merged merge request", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, {
+      spec: [
+        "status: done",
+        "approved: 2026-03-01",
+        ...IMPLEMENTATION_FIELDS.slice(0, 3),
+        "merge-request-status: merged",
+      ].join("\n"),
+      plan: "status: approved\napproved: 2026-03-01",
+      tasks: "status: approved\napproved: 2026-03-01",
+    });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
+test("check accepts https, ssh, and scp-like remotes", async () => {
+  for (const remote of [
+    "https://github.com/example/x.git",
+    "ssh://git@gitlab.example:2222/group/x.git",
+    "git@gitlab.example:group/x.git",
+  ]) {
+    await withFixture(async (fixture) => {
+      await addChange(fixture, { spec: specWith({ remote, branch: "feat/x" }) });
+      const result = runCli(fixture, ["check", "--json"]);
+      assert.equal(result.status, 0, `${remote}: ${result.stdout}${result.stderr}`);
+    });
+  }
+});
+
+test("check rejects implementation fields outside spec.md", async () => {
+  for (const document of ["plan", "tasks"] as const) {
+    await withFixture(async (fixture) => {
+      const approved = "status: approved\napproved: 2026-03-01";
+      await addChange(fixture, {
+        spec: approved,
+        plan: document === "plan" ? `${approved}\nbranch: feat/x` : approved,
+        tasks: document === "tasks" ? `${approved}\nbranch: feat/x` : approved,
+      });
+      assert.deepEqual(await checkErrors(fixture), [
+        `changes/demo-repo/NBR-0001-first-change/${document}.md: unknown frontmatter field 'branch'`,
+      ]);
+    });
+  }
+});
+
+test("check reports each invalid implementation field", async () => {
+  const remote = "git@gitlab.example:group/x.git";
+  const branch = "feat/x";
+  const mergeRequest = "https://gitlab.example/x/-/merge_requests/1";
+  const cases: Array<[Record<string, string>, string]> = [
+    [{ remote }, "remote requires branch"],
+    [{ branch }, "branch requires remote"],
+    [{ "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
+    [{ remote, branch, "merge-request": mergeRequest }, "merge-request requires merge-request-status"],
+    [{ remote, branch, "merge-request-status": "open" }, "merge-request-status requires merge-request"],
+    [
+      { remote, branch, "merge-request": mergeRequest, "merge-request-status": "pending" },
+      "merge-request-status must be one of closed, draft, merged, open",
+    ],
+    [
+      { remote: "https://user:token@github.com/example/x.git", branch },
+      "remote must be an https://, ssh://, or user@host:path URL without credentials",
+    ],
+    [{ remote: "example.com/x", branch }, "remote must be an https://, ssh://, or user@host:path URL without credentials"],
+    [
+      { remote, branch, "merge-request": "http://gitlab.example/x/-/merge_requests/1", "merge-request-status": "open" },
+      "merge-request must be an https:// URL without user information",
+    ],
+    [
+      {
+        remote,
+        branch,
+        "merge-request": "https://user@gitlab.example/x/-/merge_requests/1",
+        "merge-request-status": "open",
+      },
+      "merge-request must be an https:// URL without user information",
+    ],
+    ...["a b", "a..b", "-a", "/a", "a/", "a.lock"].map((name): [Record<string, string>, string] => [
+      { remote, branch: name },
+      "branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'",
+    ]),
+  ];
+  for (const [fields, message] of cases) {
+    await withFixture(async (fixture) => {
+      await addChange(fixture, { spec: specWith(fields) });
+      assert.deepEqual(
+        await checkErrors(fixture),
+        [`changes/demo-repo/NBR-0001-first-change/spec.md: ${message}`],
+        JSON.stringify(fields),
+      );
+    });
+  }
+});
+
 test("JSON works before or after a command", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture);
