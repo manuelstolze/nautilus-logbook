@@ -1,6 +1,14 @@
 <!--
 Sync Impact Report
 
+1.0.1 (2026-11-12)
+- Version: 1.0.0 → 1.0.1
+- Changed rules: none.
+- Correction: the 1.0.0 follow-up said autonomy will relax rule I. The change
+  owner keeps approving, so autonomy leaves this constitution unchanged.
+- Affected guidance: none.
+- Open follow-up: none.
+
 1.0.0 (2026-11-12)
 - Version: unversioned → 1.0.0
 - Changed rules: added rules I to IV. They move existing rules here from README.md and
@@ -12,7 +20,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 1.0.0
+Version 1.0.1
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
