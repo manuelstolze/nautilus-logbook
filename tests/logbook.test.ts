@@ -151,10 +151,11 @@ test("a Logbook without changes/ behaves as an empty Logbook", async () => {
     assert.equal(output.warnings.length, 1);
     assert.ok(output.warnings[0].includes("changes/"), output.warnings[0]);
     assert.ok(output.warnings[0].includes("git init changes"), output.warnings[0]);
+    assert.ok(output.warnings[0].includes("git clone <url> changes"), output.warnings[0]);
 
     const text = runCli(fixture, ["check"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.match(text.stdout, /^WARNING: .*git init changes\nOK: Logbook is valid\n$/);
+    assert.match(text.stdout, /^WARNING: .*git init changes, or git clone <url> changes\nOK: Logbook is valid\n$/);
   });
 });
 

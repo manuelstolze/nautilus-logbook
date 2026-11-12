@@ -380,10 +380,10 @@ export class Logbook {
       return { errors: [`Logbook root not found: ${this.root}`], warnings };
     }
     if (!(await this.isDirectory(this.changesRoot))) {
-      warnings.push(`${CHANGES_DIR}/ not found; the Logbook has no changes. Set it up with: git init ${CHANGES_DIR}`);
+      warnings.push(`${CHANGES_DIR}/ not found; the Logbook has no changes. Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`);
     } else if (!(await this.exists(resolve(this.changesRoot, ".git")))) {
       warnings.push(
-        `${CHANGES_DIR}/ is not a Git repository; approvals cannot be committed. Set it up with: git init ${CHANGES_DIR}`,
+        `${CHANGES_DIR}/ is not a Git repository; approvals cannot be committed. Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`,
       );
     }
 

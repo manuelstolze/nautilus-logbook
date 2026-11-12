@@ -47,7 +47,7 @@ nautilus-logbook/
 └── .agents/skills/logbook-status/SKILL.md
 ```
 
-- `changes/` holds every change folder. It is a separate local Git repository without a remote. The Logbook's `.gitignore` ignores it completely, so the Logbook's own history holds only the tool. See [The `changes/` repository](#the-changes-repository).
+- `changes/` holds every change folder. It is a separate Git repository that the change owner chooses. The Logbook's `.gitignore` ignores it completely, so the Logbook's own history holds only the tool. See [The `changes/` repository](#the-changes-repository).
 - `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. Because repository folders live inside `changes/`, any kebab-case name is valid, including tool folder names such as `docs`.
 - `<KEY>` is the repository key: 2 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits.
 - `<KEY>-<NNNN>` is the change ID. The number is four digits, starts at `0001`, and is counted per key. A change ID is unique across the Logbook.
@@ -178,7 +178,7 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
 
-- `changes/` is missing. The warning names the setup command `git init changes`.
+- `changes/` is missing. The warning names the setup commands `git init changes` and `git clone <url> changes`.
 - `changes/` exists but is not a Git repository, so approvals cannot be committed.
 
 Agents create change folders by copying the templates and run `npm run logbook -- check` afterwards.
@@ -189,12 +189,14 @@ The Logbook is a Git repository for the tool: scripts, templates, docs, and skil
 
 ### The `changes/` repository
 
-The change documents live in `changes/`, a separate local Git repository without a remote. The Logbook ignores `changes/` completely, so the tool can be shared without the change content. Approvals, status changes, and fixes to change documents are commits in `changes/`, and its history keeps every earlier version. A remote or backup for `changes/` is not decided yet.
+The change documents live in `changes/`, a separate Git repository. The Logbook ignores `changes/` completely, so the tool can be shared without the change content. Approvals, status changes, and fixes to change documents are commits in `changes/`, and its history keeps every earlier version. The change owner chooses the repository ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-changes)): a local one, or a clone of any remote that serves as backup and sharing. The Logbook names no repository and never pushes.
 
-Set it up once in a new Logbook checkout:
+Set it up once in a new Logbook checkout, either as a local repository or as a clone:
 
 ```bash
 git init changes
+# or
+git clone <url> changes
 ```
 
 Commit change documents from the Logbook root with `git -C changes`, for example `git -C changes add nautilus-logbook/NLO-0004-separate-change-data` and `git -C changes commit`.
@@ -210,4 +212,3 @@ Commit change documents from the Logbook root with `git -C changes`, for example
 ## Open points
 
 - How Bridge drives the flow and how implementation agents in target worktrees reach the Logbook.
-- Whether work and personal changes share one private remote.
