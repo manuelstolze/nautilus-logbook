@@ -480,7 +480,6 @@ function helpText(): string {
     "  show <change-id>",
     "  next <key> [--repo <id> --slug <slug>]",
     "  check",
-    "  view",
   ].join("\n");
 }
 
@@ -536,11 +535,6 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
   const [command, ...commandArgs] = args;
   const logbook = new Logbook(ROOT);
   try {
-    if (command === "view") {
-      if (commandArgs.length > 0) throw new Error("view takes no arguments");
-      const { runViewer } = await import("./view.ts");
-      return runViewer(logbook);
-    }
     if (command === "list") {
       const options = parseListOptions(commandArgs);
       const records = await logbook.listChanges(options.repository, options.status);

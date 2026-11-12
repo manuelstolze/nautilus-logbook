@@ -60,9 +60,3 @@ _Avoid_: Finished, closed
 **Abandoned**:
 The final status of a change that will not be implemented, with a recorded reason.
 _Avoid_: Cancelled, rejected
-
-## Tools
-
-**Logbook viewer**:
-A read-only terminal view of the Logbook that lists changes with their statuses and shows their documents. It never changes a document.
-_Avoid_: TUI, dashboard, board

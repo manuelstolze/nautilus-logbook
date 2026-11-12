@@ -22,7 +22,6 @@ async function createFixture(): Promise<Fixture> {
   const script = join(root, "scripts", "logbook.ts");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(SOURCE_SCRIPT, script);
-  await copyFile(join(PROJECT_ROOT, "scripts", "view.ts"), join(root, "scripts", "view.ts"));
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
   await mkdir(join(root, "changes", ".git"), { recursive: true });
   await mkdir(join(root, "changes", "demo-repo"));
@@ -108,13 +107,13 @@ test("importing logbook does not run the CLI", () => {
   assert.equal(result.stderr, "");
 });
 
-test("view without a terminal exits with code 2 and changes no files", async () => {
+test("view is an unknown command", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture);
     const before = await snapshotDirectory(fixture.root);
     const result = runCli(fixture, ["view"]);
     assert.equal(result.status, 2, result.stdout + result.stderr);
-    assert.equal(result.stderr.trim(), "view needs an interactive terminal");
+    assert.equal(result.stderr.trim(), "ERROR: unknown command: view");
     assert.equal(result.stdout, "");
     assert.deepEqual(await snapshotDirectory(fixture.root), before);
   });
