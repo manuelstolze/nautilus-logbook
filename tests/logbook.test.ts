@@ -721,6 +721,16 @@ test("show and list return the implementation fields as JSON", async () => {
   });
 });
 
+test("check rejects an empty branch", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: "status: draft\nremote: git@gitlab.example:group/x.git\nbranch:" });
+    assert.deepEqual(await checkErrors(fixture), [
+      "changes/demo-repo/NBR-0001-first-change/spec.md:4: invalid frontmatter field",
+      "changes/demo-repo/NBR-0001-first-change/spec.md: remote requires branch",
+    ]);
+  });
+});
+
 test("check rejects implementation fields outside spec.md", async () => {
   for (const document of ["plan", "tasks"] as const) {
     await withFixture(async (fixture) => {
