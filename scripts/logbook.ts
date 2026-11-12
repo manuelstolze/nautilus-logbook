@@ -36,6 +36,10 @@ export type ChangeRecord = {
   id: string;
   key: string;
   ticket: string | null;
+  remote: string | null;
+  branch: string | null;
+  merge_request: string | null;
+  merge_request_status: string | null;
   repository: string;
   number: string;
   slug: string;
@@ -205,6 +209,10 @@ export class Logbook {
       id: `${key}-${number}`,
       key,
       ticket: spec.values?.ticket ?? null,
+      remote: spec.values?.remote ?? null,
+      branch: spec.values?.branch ?? null,
+      merge_request: spec.values?.["merge-request"] ?? null,
+      merge_request_status: spec.values?.["merge-request-status"] ?? null,
       repository: repository.split(sep).at(-1) ?? repository,
       number,
       slug: match.groups.slug,

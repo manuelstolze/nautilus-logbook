@@ -476,12 +476,20 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].id, "NBR-0002");
     assert.equal(records[0].key, "NBR");
     assert.equal(records[0].ticket, null);
+    assert.equal(records[0].remote, null);
+    assert.equal(records[0].branch, null);
+    assert.equal(records[0].merge_request, null);
+    assert.equal(records[0].merge_request_status, null);
     assert.deepEqual(Object.keys(records[0]).sort(), [
+      "branch",
       "documents",
       "id",
       "key",
+      "merge_request",
+      "merge_request_status",
       "number",
       "path",
+      "remote",
       "repository",
       "slug",
       "ticket",
@@ -503,16 +511,24 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.id, "NCH-0007");
     assert.equal(record.key, "NCH");
     assert.equal(record.ticket, null);
+    assert.equal(record.remote, null);
+    assert.equal(record.branch, null);
+    assert.equal(record.merge_request, null);
+    assert.equal(record.merge_request_status, null);
     assert.equal(record.repository, "other-repo");
     assert.equal(record.number, "0007");
     assert.equal(record.slug, "example");
     assert.equal(record.path, "changes/other-repo/NCH-0007-example");
     assert.deepEqual(Object.keys(record).sort(), [
+      "branch",
       "documents",
       "id",
       "key",
+      "merge_request",
+      "merge_request_status",
       "number",
       "path",
+      "remote",
       "repository",
       "slug",
       "ticket",
@@ -672,6 +688,37 @@ test("check accepts https, ssh, and scp-like remotes", async () => {
       assert.equal(result.status, 0, `${remote}: ${result.stdout}${result.stderr}`);
     });
   }
+});
+
+test("show and list return the implementation fields as JSON", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: ["status: draft", ...IMPLEMENTATION_FIELDS].join("\n") });
+    const expected = {
+      remote: "git@gitlab.example:billing/billing-api.git",
+      branch: "feat/NBR-0013-merge-requests",
+      merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
+      merge_request_status: "open",
+    };
+
+    const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
+    assert.equal(show.status, 0, show.stdout + show.stderr);
+    const record = JSON.parse(show.stdout) as Record<string, unknown>;
+    for (const [key, value] of Object.entries(expected)) assert.equal(record[key], value, key);
+
+    const list = runCli(fixture, ["list", "--json"]);
+    assert.equal(list.status, 0, list.stdout + list.stderr);
+    const records = JSON.parse(list.stdout) as Array<Record<string, unknown>>;
+    for (const [key, value] of Object.entries(expected)) assert.equal(records[0][key], value, key);
+
+    const text = runCli(fixture, ["show", "NBR-0001"]);
+    assert.equal(
+      text.stdout,
+      "demo-repo/NBR-0001-first-change spec=draft:changes/demo-repo/NBR-0001-first-change/spec.md " +
+        "plan=draft:changes/demo-repo/NBR-0001-first-change/plan.md " +
+        "tasks=missing:changes/demo-repo/NBR-0001-first-change/tasks.md\n",
+    );
+    assert.equal(runCli(fixture, ["list"]).stdout, "demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
+  });
 });
 
 test("check rejects implementation fields outside spec.md", async () => {
