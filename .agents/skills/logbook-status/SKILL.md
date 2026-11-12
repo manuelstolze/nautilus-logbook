@@ -18,6 +18,12 @@ Change folders live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/
 
 Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
+A spec may also have the implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status`. The Bridge records them as facts about the implementation. This skill never edits them.
+
+## Other ways to done
+
+The Bridge's `bridge merge-request` command also sets an `approved` specification to `done` when its merge request is merged and the plan and task list are approved. The change owner running that command is the confirmation. This skill does not rely on that: it still asks the change owner to confirm.
+
 ## Confirm with the change owner
 
 Always ask the change owner to confirm before changing a status. State the repository, change, target status, and exact reason if the target is `abandoned`. Do not treat the original request as confirmation.
@@ -39,7 +45,7 @@ If a condition fails, stop and tell the change owner what is missing. Do not mak
 
 ## Update the specification
 
-Edit only the frontmatter in `spec.md`. Do not edit the body, plan, or task list.
+Edit only the `status`, `approved`, and `reason` fields in the frontmatter of `spec.md`. Do not edit the implementation fields, the body, the plan, or the task list.
 
 - **Done:** Change `status: approved` to `status: done`. Keep the `approved` date. Do not add a reason.
 - **Abandoned:** Set `status: abandoned`, remove any `approved` field, and add `reason: <change owner's one-line reason>`. Do not add an `approved` field.
