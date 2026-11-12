@@ -1,6 +1,19 @@
 <!--
 Sync Impact Report
 
+3.0.0 (2026-11-12)
+- Version: 2.0.0 → 3.0.0
+- Changed rules: III no longer forbids contacting a Git host; it is about other
+  modules, and syncing the Logbook's own `changes/` is not one. IV adds committing in
+  `changes/` and keeping it in sync with its remote. New rule V: other modules reach
+  the Logbook's data only through its commands, with no store paths in its output
+  (nautilus-bridge ADR 0006).
+- Affected guidance: none yet. The README and docs/structure.md describe the current
+  commands and change with the follow-up.
+- Open follow-up: a change that adds commands to create changes, read and write
+  document text, approve, set statuses and implementation fields, commit, and
+  `logbook sync`, and removes document paths from `list --json` and `show --json`.
+
 2.0.0 (2026-11-12)
 - Version: 1.1.0 → 2.0.0
 - Changed rules: rule II no longer requires `changes/` to be local without a
@@ -39,7 +52,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 2.0.0
+Version 3.0.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -57,7 +70,7 @@ Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `change
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, and merge requests. It never contacts a ticket tracker or a Git host (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, and merge requests. It never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
 
 ### IV. The Logbook stays within its responsibilities
 
@@ -68,6 +81,7 @@ The Logbook is responsible for:
 - Recording each document's status and approval.
 - Checking that the documents follow the format and approval order.
 - Setting a change to done or abandoned after the change owner confirms.
+- Committing in `changes/` and keeping it in sync with its remote.
 
 The Logbook is not responsible for:
 
@@ -76,6 +90,12 @@ The Logbook is not responsible for:
 - Lasting knowledge, such as how-tos or spike results. That belongs in `nautilus-library`.
 
 Work that belongs to another module goes to that module.
+
+### V. The Logbook is reached only through its commands
+
+Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006).
+
+Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. Until they exist, `list --json` and `show --json` still return document paths, and the Bridge writes in `changes/` directly. Each exception ends when its command lands.
 
 ## Governance
 
