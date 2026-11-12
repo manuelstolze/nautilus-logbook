@@ -1,6 +1,15 @@
 <!--
 Sync Impact Report
 
+2.0.0 (2026-11-12)
+- Version: 1.1.0 → 2.0.0
+- Changed rules: rule II no longer requires `changes/` to be local without a
+  remote. `changes/` is its own Git repository that the change owner chooses: a
+  local one or a clone of any remote. The Logbook names no repository.
+- Affected guidance: README.md, CONTRIBUTING.md, docs/structure.md, the
+  logbook-status skill, and the setup hint in the `check` warnings.
+- Open follow-up: none.
+
 1.1.0 (2026-11-12)
 - Version: 1.0.1 → 1.1.0
 - Changed rules: rule I exempts the implementation fields `remote`, `branch`,
@@ -30,7 +39,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 1.1.0
+Version 2.0.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -44,7 +53,7 @@ Small fixes to approved documents do not need a new approval: typos, wording tha
 
 ### II. Change documents live only in `changes/`
 
-Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/` is its own local Git repository without a remote, and the Logbook ignores it. Change documents are committed there, never in the Logbook. A change folder holds only `spec.md`, `plan.md`, and `tasks.md`.
+Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/` is its own Git repository, and the Logbook ignores it. The change owner chooses that repository: a local one or a clone of any remote. The Logbook names no repository. Change documents are committed there, never in the Logbook. A change folder holds only `spec.md`, `plan.md`, and `tasks.md`.
 
 ### III. The Logbook knows no other module
 

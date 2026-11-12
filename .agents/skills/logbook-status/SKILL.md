@@ -54,7 +54,7 @@ Keep the reason on one line. If it contains characters that do not fit the simpl
 
 ## Check and commit
 
-1. Run `npm run logbook -- check` from the Logbook root. If it reports errors, do not commit. Report the errors to the change owner. If it warns that `changes/` is missing or is not a Git repository, stop and ask the change owner to set it up with `git init changes`.
+1. Run `npm run logbook -- check` from the Logbook root. If it reports errors, do not commit. Report the errors to the change owner. If it warns that `changes/` is missing or is not a Git repository, stop and ask the change owner to set it up with `git init changes` or `git clone <url> changes`.
 2. Review the diff with `git -C changes diff`. Confirm that only the target specification's frontmatter changed.
 3. Stage only that `spec.md` file with `git -C changes add <repository-id>/<change-folder>/spec.md`. Commit it with `git -C changes commit` and a Gitmoji conventional commit message, such as:
    - `✅ chore(logbook): mark NBR-0001 done`

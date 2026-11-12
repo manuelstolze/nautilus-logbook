@@ -16,7 +16,7 @@
 
 The Logbook holds the specification, plan, and task list for each change to a repository. It defines their layout, templates, statuses, and checks.
 
-The change documents live in `changes/`, a separate local Git repository that the Logbook ignores. Set it up once with `git init changes`.
+The change documents live in `changes/`, a separate Git repository that the Logbook ignores. Set it up once with `git init changes` for a local repository, or with `git clone <url> changes` for a repository of your choice.
 
 The change viewer is `npm run bridge -- view` in `nautilus-bridge`.
 

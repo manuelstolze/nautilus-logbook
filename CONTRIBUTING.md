@@ -69,10 +69,12 @@ Include exactly one matching emoji and type. Use `logbook` as the scope, or a na
 
 ## Change documents
 
-Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live only in `changes/`, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-changes) sets out. Set it up once from the Logbook root:
+Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live only in `changes/`, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-changes) sets out. Set it up once from the Logbook root, either as a local repository or as a clone of a repository of your choice:
 
 ```bash
 git init changes
+# or
+git clone <url> changes
 ```
 
 Create change folders from `templates/`. `npm run logbook -- next <KEY> --repo <repository-id> --slug <slug>` prints the next change ID and folder path. Commit change documents with `git -C changes`.
