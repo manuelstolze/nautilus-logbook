@@ -22,6 +22,10 @@ const STATUSES = {
   plan: new Set(["draft", "approved"]),
   tasks: new Set(["draft", "approved"]),
 } as const;
+const MERGE_REQUEST_STATUSES = new Set(["draft", "open", "merged", "closed"]);
+const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
+const SSH_URL = /^ssh:\/\/(?:[^\s/?#@:]+@)?[^\s/?#@]+(?:[/?#]\S*)?$/;
+const SCP_REMOTE = /^[^\s/@:]+@[^\s/@:]+:\S+$/;
 const CHANGES_DIR = "changes";
 const TOOL_DIRS = new Set(["brand", "docs", "templates", "scripts", "tests", "node_modules", "dist", "coverage"]);
 
@@ -271,7 +275,7 @@ export class Logbook {
 
     const allowedFields =
       kind === "spec"
-        ? new Set(["status", "approved", "reason", "ticket"])
+        ? new Set(["status", "approved", "reason", "ticket", "remote", "branch", "merge-request", "merge-request-status"])
         : new Set(["status", "approved"]);
     for (const key of Object.keys(values)) {
       if (!allowedFields.has(key)) {
@@ -283,6 +287,7 @@ export class Logbook {
     if (kind === "spec" && ticket !== undefined && !/^[A-Z][A-Z0-9]*-[0-9]+$/.test(ticket)) {
       errors.push(`${this.relativePath(path)}: ticket must look like ABC-123`);
     }
+    if (kind === "spec") this.validateImplementationFields(path, values, errors);
 
     const status = values.status;
     if (!status || !STATUSES[kind].has(status as never)) {
@@ -317,6 +322,40 @@ export class Logbook {
       }
     }
     return values;
+  }
+
+  validateImplementationFields(path: string, values: Frontmatter, errors: string[]): void {
+    const file = this.relativePath(path);
+    const { remote, branch } = values;
+    const mergeRequest = values["merge-request"];
+    const mergeRequestStatus = values["merge-request-status"];
+    if (remote !== undefined && branch === undefined) errors.push(`${file}: remote requires branch`);
+    if (branch !== undefined && remote === undefined) errors.push(`${file}: branch requires remote`);
+    if (mergeRequest !== undefined && (remote === undefined || branch === undefined)) {
+      errors.push(`${file}: merge-request requires remote and branch`);
+    }
+    if (mergeRequest !== undefined && mergeRequestStatus === undefined) {
+      errors.push(`${file}: merge-request requires merge-request-status`);
+    }
+    if (mergeRequestStatus !== undefined && mergeRequest === undefined) {
+      errors.push(`${file}: merge-request-status requires merge-request`);
+    }
+    if (mergeRequestStatus !== undefined && !MERGE_REQUEST_STATUSES.has(mergeRequestStatus)) {
+      const allowed = [...MERGE_REQUEST_STATUSES].sort().join(", ");
+      errors.push(`${file}: merge-request-status must be one of ${allowed}`);
+    }
+    if (remote !== undefined && ![HTTPS_URL, SSH_URL, SCP_REMOTE].some((form) => form.test(remote))) {
+      errors.push(`${file}: remote must be an https://, ssh://, or user@host:path URL without credentials`);
+    }
+    if (mergeRequest !== undefined && !HTTPS_URL.test(mergeRequest)) {
+      errors.push(`${file}: merge-request must be an https:// URL without user information`);
+    }
+    if (
+      branch !== undefined &&
+      (/\s/.test(branch) || branch.includes("..") || /^[-/]/.test(branch) || /(?:\/|\.lock)$/.test(branch))
+    ) {
+      errors.push(`${file}: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'`);
+    }
   }
 
   async check(): Promise<CheckResult> {
