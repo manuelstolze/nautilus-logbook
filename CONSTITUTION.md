@@ -1,6 +1,16 @@
 <!--
 Sync Impact Report
 
+3.1.0 (2026-11-12)
+- Version: 3.0.0 → 3.1.0
+- Changed rules: V. The temporary exceptions no longer end when each command lands.
+  The Bridge's direct writes end when the Bridge switches to the commands, and the
+  document paths in `list --json` and `show --json` end with a later Logbook change
+  after that switch.
+- Affected guidance: none.
+- Open follow-up: the Logbook change that adds the commands, the Bridge change that
+  uses them, and the Logbook change that removes the paths.
+
 3.0.0 (2026-11-12)
 - Version: 2.0.0 → 3.0.0
 - Changed rules: III no longer forbids contacting a Git host; it is about other
@@ -52,7 +62,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 3.0.0
+Version 3.1.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -95,7 +105,7 @@ Work that belongs to another module goes to that module.
 
 Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006).
 
-Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. Until they exist, `list --json` and `show --json` still return document paths, and the Bridge writes in `changes/` directly. Each exception ends when its command lands.
+Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. Until the Bridge change that switches to these commands lands, the Bridge still writes in `changes/` directly. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them after that switch.
 
 ## Governance
 
