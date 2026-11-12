@@ -72,7 +72,7 @@ status: draft
 | `approved` | all | Date of the change owner's approval, for example `2026-11-10`. Present when the status is `approved` or `done`. |
 | `reason` | spec | One line explaining why the change was abandoned. Present only when the status is `abandoned`. |
 | `ticket` | spec | Optional external tracker reference, such as `ABC-12345`. Form: uppercase letters or digits starting with a letter, a hyphen, then digits. The Logbook does not contact the tracker. |
-| `remote` | spec | Optional URL of the target repository's remote that the change's branch is pushed to, such as `git@gitlab.example:billing/billing-api.git`. Form: an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. Requires `branch`. |
+| `remote` | spec | Optional URL of the target repository's remote that the change's branch is pushed to, such as `git@gitlab.example:billing/billing-api.git`. Form: an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`, each without a query or fragment. Requires `branch`. |
 | `branch` | spec | Optional name of the change's branch on `remote`, such as `feat/NBR-0013-merge-requests`. It must not contain spaces or `..`, start with `-` or `/`, or end with `/` or `.lock`. Requires `remote`. |
 | `merge-request` | spec | Optional URL of the change's merge request, such as `https://gitlab.example/billing/billing-api/-/merge_requests/12`. Form: an `https://` URL without user information. Requires `remote`, `branch`, and `merge-request-status`. |
 | `merge-request-status` | spec | Status of the merge request: `draft`, `open`, `merged`, or `closed`. Present only with `merge-request`. |
@@ -165,7 +165,7 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - An implementation field in `plan.md` or `tasks.md`.
 - `remote` without `branch`, `branch` without `remote`, `merge-request` without `remote` and `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`.
 - A `merge-request-status` other than `draft`, `open`, `merged`, or `closed`.
-- A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. This keeps passwords and tokens in the user part out of the Logbook.
+- A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`, or a `remote` with a query or fragment. This keeps passwords and tokens out of the Logbook's remotes.
 - A `merge-request` that is not an `https://` URL without user information.
 - A `branch` that contains spaces or `..`, starts with `-` or `/`, or ends with `/` or `.lock`.
 - Repository folder names that are not lowercase kebab-case.

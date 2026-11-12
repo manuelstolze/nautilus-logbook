@@ -751,6 +751,7 @@ test("check reports each invalid implementation field", async () => {
   const remote = "git@gitlab.example:group/x.git";
   const branch = "feat/x";
   const mergeRequest = "https://gitlab.example/x/-/merge_requests/1";
+  const remoteError = "remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment";
   const cases: Array<[Record<string, string>, string]> = [
     [{ remote }, "remote requires branch"],
     [{ branch }, "branch requires remote"],
@@ -764,9 +765,12 @@ test("check reports each invalid implementation field", async () => {
     ],
     [
       { remote: "https://user:token@github.com/example/x.git", branch },
-      "remote must be an https://, ssh://, or user@host:path URL without credentials",
+      remoteError,
     ],
-    [{ remote: "example.com/x", branch }, "remote must be an https://, ssh://, or user@host:path URL without credentials"],
+    [{ remote: "example.com/x", branch }, remoteError],
+    [{ remote: "https://gitlab.example/group/x.git?private_token=secret", branch }, remoteError],
+    [{ remote: "https://gitlab.example/group/x.git#secret", branch }, remoteError],
+    [{ remote: "ssh://git@gitlab.example/group/x.git?token=secret", branch }, remoteError],
     [
       { remote, branch, "merge-request": "http://gitlab.example/x/-/merge_requests/1", "merge-request-status": "open" },
       "merge-request must be an https:// URL without user information",

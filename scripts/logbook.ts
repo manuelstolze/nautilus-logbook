@@ -354,8 +354,11 @@ export class Logbook {
       const allowed = [...MERGE_REQUEST_STATUSES].sort().join(", ");
       errors.push(`${file}: merge-request-status must be one of ${allowed}`);
     }
-    if (remote !== undefined && ![HTTPS_URL, SSH_URL, SCP_REMOTE].some((form) => form.test(remote))) {
-      errors.push(`${file}: remote must be an https://, ssh://, or user@host:path URL without credentials`);
+    if (
+      remote !== undefined &&
+      (/[?#]/.test(remote) || ![HTTPS_URL, SSH_URL, SCP_REMOTE].some((form) => form.test(remote)))
+    ) {
+      errors.push(`${file}: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment`);
     }
     if (mergeRequest !== undefined && !HTTPS_URL.test(mergeRequest)) {
       errors.push(`${file}: merge-request must be an https:// URL without user information`);
