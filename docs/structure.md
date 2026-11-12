@@ -72,6 +72,12 @@ status: draft
 | `approved` | all | Date of the change owner's approval, for example `2026-11-10`. Present when the status is `approved` or `done`. |
 | `reason` | spec | One line explaining why the change was abandoned. Present only when the status is `abandoned`. |
 | `ticket` | spec | Optional external tracker reference, such as `ABC-12345`. Form: uppercase letters or digits starting with a letter, a hyphen, then digits. The Logbook does not contact the tracker. |
+| `remote` | spec | Optional URL of the target repository's remote that the change's branch is pushed to, such as `git@gitlab.example:billing/billing-api.git`. Form: an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. Requires `branch`. |
+| `branch` | spec | Optional name of the change's branch on `remote`, such as `feat/NBR-0013-merge-requests`. It must not contain spaces or `..`, start with `-` or `/`, or end with `/` or `.lock`. Requires `remote`. |
+| `merge-request` | spec | Optional URL of the change's merge request, such as `https://gitlab.example/billing/billing-api/-/merge_requests/12`. Form: an `https://` URL without user information. Requires `remote`, `branch`, and `merge-request-status`. |
+| `merge-request-status` | spec | Status of the merge request: `draft`, `open`, `merged`, or `closed`. Present only with `merge-request`. |
+
+`remote`, `branch`, `merge-request`, and `merge-request-status` are the implementation fields. The Bridge writes them; the Logbook checks only their form and does not contact the Git host. They are allowed with every specification status and never required.
 
 The repository and the links between the documents come from the folder path, so the documents do not repeat them.
 
@@ -100,7 +106,7 @@ The specification's status is the status of the whole change.
 1. **Draft the specification and plan together.** Both start as `draft`.
 2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The change is committed in the `changes/` repository.
 3. **Draft the task list** only after the specification and plan are approved. The change owner approves it separately.
-4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`.
+4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`. The Bridge's `bridge merge-request` command also sets it to `done` once the merge request is merged.
 
 ### Changes after approval
 
@@ -113,22 +119,27 @@ Any other change to an approved document needs a new approval. This includes cha
 3. Shows the change owner the changes compared with the approved version, using a diff from the `changes/` repository, for example `git -C changes diff`.
 4. Sets `approved` again only after the change owner approves, and commits in the `changes/` repository.
 
+The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` do not need a new approval either, in an `approved` or a `done` specification. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)).
+
 The Git history of the `changes/` repository keeps every earlier version.
 
 ## Finishing a change
 
-The `logbook-status` skill sets a specification to `done` or `abandoned`. It always asks the change owner to confirm first.
+A change is `done` once its implementation is merged into the target repository. Two ways set the status:
+
+- The `logbook-status` skill sets a specification to `done` or `abandoned`. It always asks the change owner to confirm first.
+- The Bridge's `bridge merge-request` command sets an `approved` specification to `done` when its `merge-request-status` is `merged` and the plan and task list are approved. The change owner running the command is the confirmation, so it asks for no extra confirmation.
+
+The statuses have these conditions:
 
 - `done` requires an approved specification, plan, and task list. The `approved` date stays.
 - `abandoned` is allowed from any status and requires a `reason`.
-
-A change is `done` once its implementation is merged into the target repository. For now, nothing checks the merge: the change owner confirms it and sets the status with the skill. An automatic trigger after the merge is open.
 
 ## The `logbook` service
 
 `scripts/logbook.ts` provides the `list`, `show`, `next`, and `check` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
-The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
+The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the four implementation fields come from `spec.md` and are `null` when absent. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
 | Command | Purpose |
 | --- | --- |
@@ -151,6 +162,12 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - Change folder names that do not match `<KEY>-<NNNN>-<slug>`, change IDs used by more than one folder, and change numbers below `0001`.
 - A repository folder whose changes use more than one key, or a key used in more than one repository folder.
 - A `ticket` value outside the form `^[A-Z][A-Z0-9]*-[0-9]+$`, or a `ticket` field in `plan.md` or `tasks.md`.
+- An implementation field in `plan.md` or `tasks.md`.
+- `remote` without `branch`, `branch` without `remote`, `merge-request` without `remote` and `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`.
+- A `merge-request-status` other than `draft`, `open`, `merged`, or `closed`.
+- A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. This keeps credentials and user names out of the Logbook.
+- A `merge-request` that is not an `https://` URL without user information.
+- A `branch` that contains spaces or `..`, starts with `-` or `/`, or ends with `/` or `.lock`.
 - Repository folder names that are not lowercase kebab-case.
 - Change folders in the old layout: a repository folder at the Logbook root, outside `changes/`, that holds change folders. The error reads `change folder outside changes/: <path>; move it to changes/<path>`. Dot folders and the tool folders `brand`, `coverage`, `dist`, `docs`, `node_modules`, `scripts`, `templates`, and `tests` are not scanned.
 - Files in a change folder other than `spec.md`, `plan.md`, and `tasks.md`, and a missing `spec.md` or `plan.md`.
@@ -194,4 +211,3 @@ Commit change documents from the Logbook root with `git -C changes`, for example
 
 - How Bridge drives the flow and how implementation agents in target worktrees reach the Logbook.
 - Whether work and personal changes share one private remote.
-- How `done` is set automatically after a merge in the target repository.
