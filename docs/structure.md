@@ -165,7 +165,7 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - An implementation field in `plan.md` or `tasks.md`.
 - `remote` without `branch`, `branch` without `remote`, `merge-request` without `remote` and `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`.
 - A `merge-request-status` other than `draft`, `open`, `merged`, or `closed`.
-- A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. This keeps credentials and user names out of the Logbook.
+- A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`. This keeps passwords and tokens in the user part out of the Logbook.
 - A `merge-request` that is not an `https://` URL without user information.
 - A `branch` that contains spaces or `..`, starts with `-` or `/`, or ends with `/` or `.lock`.
 - Repository folder names that are not lowercase kebab-case.
