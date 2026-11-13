@@ -16,12 +16,94 @@
 
 The Logbook holds the specification, plan, and task list for each change to a repository. It defines their layout, templates, statuses, and checks.
 
-The change documents live in `changes/`, a separate Git repository that the Logbook ignores. Set it up once with `git init changes` for a local repository, or with `git clone <url> changes` for a repository of your choice.
+## Service map
 
-The change viewer is `npm run bridge -- view` in `nautilus-bridge`.
+```mermaid
+flowchart LR
+    Bridge[nautilus-bridge]
+    Logbook[(nautilus-logbook)]
 
-See [docs/structure.md](docs/structure.md) for the layout, documents, statuses, and tooling.
+    Bridge -.->|documents and approvals| Logbook
+```
+
+The Bridge is the only module that uses the Logbook. It writes the documents, records the change owner's approvals, and shows the changes in its viewer, `npm run bridge -- view`. Without the Logbook, the Bridge offers an unrecorded change. The Logbook depends on no other module and knows nothing about them.
+
+## Changes
+
+| Document | Holds | Statuses |
+| --- | --- | --- |
+| `spec.md` | What the change must achieve and why | `draft` → `approved` → `done` or `abandoned` |
+| `plan.md` | How the change will be made and checked | `draft` → `approved` |
+| `tasks.md` | The ordered tasks that implement the plan | `draft` → `approved` |
+
+- Each change has a folder `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`, for example `changes/nautilus-bridge/NBR-0013-merge-requests/`.
+- The change ID is the repository key followed by a four-digit number counted per key, for example `NBR-0013`.
+- The specification and plan are drafted and approved together. The task list follows once both are approved. Only the change owner approves.
+- The specification's status is the status of the whole change.
+- `templates/` holds one template per document.
+- `changes/` is a separate Git repository that the Logbook ignores, so the tool can be shared without your change documents.
+
+```markdown
+---
+status: approved
+approved: 2026-11-10
+ticket: ABC-12345
+---
+
+# Specification: <title>
+```
+
+## Use
+
+Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). From this repository, the `logbook-status` skill handles one request:
+
+- "Mark `<change-id>` as done" or "Abandon `<change-id>` because …" asks you to confirm before it changes the status.
+
+Or run the script directly from the Logbook root:
+
+```bash
+npm run --silent logbook -- list              # filters: --repo, --status
+npm run --silent logbook -- show <change-id>
+npm run --silent logbook -- next <key> [--repo <id> --slug <slug>]
+npm run --silent logbook -- check
+```
+
+List prints one line per change. Add `--json` when another tool reads a result. The script only reads; commit change documents in the changes repository with `git -C changes`.
+
+## Requirements
+
+| Needs | Without it |
+| --- | --- |
+| Node 20 or later | The `logbook` script does not run. The Markdown documents stay readable. |
+| `changes/` as a Git repository | `list` and `show` behave as for an empty Logbook, and `check` warns. Approvals cannot be committed. |
+
+## Setup
+
+```bash
+cd "$NAUTILUS_HOME/nautilus-logbook"
+npm ci
+git init changes          # or: git clone <url> changes
+npm run check
+```
+
+Choose the changes repository once: `git init changes` keeps it local, and `git clone <url> changes` uses a remote of your choice as backup and for sharing. The Logbook never pushes.
+
+Skills live in `.agents/skills/`. For Claude Code, link them into the ignored `.claude/skills/`:
+
+```bash
+mkdir -p .claude/skills
+for skill in .agents/skills/logbook-status .agents/skills/engineering/*; do
+  ln -sfn "../../$skill" ".claude/skills/$(basename "$skill")"
+done
+```
 
 ## Rules
 
 [CONSTITUTION.md](CONSTITUTION.md) holds the Logbook's mandatory rules, including what the Logbook is and is not responsible for.
+
+## More
+
+- [docs/structure.md](docs/structure.md): layout, document fields, statuses, the flow, and the `logbook` script in detail.
+- [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.
+- [GLOSSARY.md](GLOSSARY.md): the terms the Logbook uses.
+- [CONTRIBUTING.md](CONTRIBUTING.md): how to change the Logbook.
