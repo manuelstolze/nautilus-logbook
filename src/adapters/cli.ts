@@ -43,9 +43,16 @@ export function helpText(): string {
     "Usage: logbook [--json] <command>",
     "Commands:",
     "  list [--repo <id>] [--status <status>]",
-    "  show <change-id>",
+    "  show <change-id> [--document <spec|plan|tasks>]",
     "  next <key> [--repo <id> --slug <slug>]",
     "  check",
+    "  new <key> --repo <id> --slug <slug> --title <title>",
+    "  write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
+    "  approve <change-id> <spec plan|tasks>",
+    "  done <change-id>",
+    "  abandon <change-id> --reason <reason>",
+    "  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>]",
+    "  sync",
   ].join("\n");
 }
 
