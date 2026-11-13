@@ -1,0 +1,276 @@
+## ok
+$ logbook "check"
+--- stdout
+OK: Logbook is valid
+
+--- stderr
+
+--- exit: 0
+
+## ok (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":true,"errors":[],"warnings":[]}
+
+--- stderr
+
+--- exit: 0
+
+## without changes/
+$ logbook "check"
+--- stdout
+WARNING: changes/ not found; the Logbook has no changes. Set it up with: git init changes, or git clone <url> changes
+OK: Logbook is valid
+
+--- stderr
+
+--- exit: 0
+
+## without changes/ (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":true,"errors":[],"warnings":["changes/ not found; the Logbook has no changes. Set it up with: git init changes, or git clone <url> changes"]}
+
+--- stderr
+
+--- exit: 0
+
+## changes/ without .git
+$ logbook "check"
+--- stdout
+WARNING: changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes
+OK: Logbook is valid
+
+--- stderr
+
+--- exit: 0
+
+## changes/ without .git (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":true,"errors":[],"warnings":["changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes"]}
+
+--- stderr
+
+--- exit: 0
+
+## with an argument
+$ logbook "check" "extra"
+--- stdout
+
+--- stderr
+ERROR: check takes no arguments
+
+--- exit: 2
+
+## with an argument (--json)
+$ logbook "check" "extra" "--json"
+--- stdout
+{"error":"check takes no arguments"}
+
+--- stderr
+
+--- exit: 2
+
+## folder errors
+$ logbook "check"
+--- stdout
+ERROR: invalid repository folder name: Bad_Repository (expected lowercase kebab-case)
+ERROR: invalid change folder number in changes/nautilus-bridge/NBR-0000-zero: numbering starts at 0001
+ERROR: invalid change folder name: changes/nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)
+ERROR: missing required document: changes/nautilus-bridge/bad-folder/spec.md
+ERROR: missing required document: changes/nautilus-bridge/bad-folder/plan.md
+ERROR: unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: assets
+ERROR: unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: notes.txt
+ERROR: document path is not a file: changes/nautilus-library/NLI-0001-extra-entries/tasks.md
+ERROR: missing required document: changes/nautilus-library/NLI-0002-missing-spec/spec.md
+ERROR: missing required document: changes/nautilus-library/NLI-0003-empty/spec.md
+ERROR: missing required document: changes/nautilus-library/NLI-0003-empty/plan.md
+ERROR: repository folder 'nautilus-logbook' uses more than one key: NLO, NLX
+ERROR: key 'NBR' is used in more than one repository folder: nautilus-bridge, nautilus-charts
+ERROR: change ID 'NBR-0001' is used by more than one change folder: changes/nautilus-bridge/NBR-0001-duplicate, changes/nautilus-bridge/NBR-0001-first-change
+
+--- stderr
+
+--- exit: 1
+
+## folder errors (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["invalid repository folder name: Bad_Repository (expected lowercase kebab-case)","invalid change folder number in changes/nautilus-bridge/NBR-0000-zero: numbering starts at 0001","invalid change folder name: changes/nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)","missing required document: changes/nautilus-bridge/bad-folder/spec.md","missing required document: changes/nautilus-bridge/bad-folder/plan.md","unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: assets","unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: notes.txt","document path is not a file: changes/nautilus-library/NLI-0001-extra-entries/tasks.md","missing required document: changes/nautilus-library/NLI-0002-missing-spec/spec.md","missing required document: changes/nautilus-library/NLI-0003-empty/spec.md","missing required document: changes/nautilus-library/NLI-0003-empty/plan.md","repository folder 'nautilus-logbook' uses more than one key: NLO, NLX","key 'NBR' is used in more than one repository folder: nautilus-bridge, nautilus-charts","change ID 'NBR-0001' is used by more than one change folder: changes/nautilus-bridge/NBR-0001-duplicate, changes/nautilus-bridge/NBR-0001-first-change"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## frontmatter errors
+$ logbook "check"
+--- stdout
+ERROR: changes/nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'
+ERROR: changes/nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'
+ERROR: task list requires an approved specification and plan in changes/nautilus-charts/NCH-0001-frontmatter
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'
+ERROR: changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'
+ERROR: changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'
+ERROR: changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'
+ERROR: changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'
+ERROR: task list requires an approved specification and plan in changes/nautilus-charts/NCH-0002-fields
+
+--- stderr
+
+--- exit: 1
+
+## frontmatter errors (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'","changes/nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'","task list requires an approved specification and plan in changes/nautilus-charts/NCH-0001-frontmatter","changes/nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line","changes/nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field","changes/nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field","changes/nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'","changes/nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'","changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'","changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'","changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'","changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'","task list requires an approved specification and plan in changes/nautilus-charts/NCH-0002-fields"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## status and approval errors
+$ logbook "check"
+--- stdout
+ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
+ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft
+ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date
+ERROR: changes/nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
+ERROR: changes/nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft
+ERROR: changes/nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done
+ERROR: changes/nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date
+ERROR: changes/nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date
+ERROR: changes/nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done
+ERROR: changes/nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done
+ERROR: changes/nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date
+ERROR: changes/nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date
+ERROR: specification and plan approval dates differ in changes/nautilus-charts/NCH-0005-invalid-dates
+ERROR: specification and plan approval states differ in changes/nautilus-charts/NCH-0006-states-differ
+ERROR: specification and plan approval dates differ in changes/nautilus-charts/NCH-0007-dates-differ
+ERROR: task list requires an approved specification and plan in changes/nautilus-charts/NCH-0008-early-tasks
+ERROR: done specification requires an approved task list in changes/nautilus-charts/NCH-0009-done-without-tasks
+ERROR: done specification requires an approved task list in changes/nautilus-charts/NCH-0010-done-with-draft-tasks
+ERROR: changes/nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason
+ERROR: changes/nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned
+ERROR: changes/nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123
+ERROR: changes/nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'
+ERROR: changes/nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'
+ERROR: task list requires an approved specification and plan in changes/nautilus-charts/NCH-0014-ticket-in-plan
+ERROR: changes/nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done
+
+--- stderr
+
+--- exit: 1
+
+## status and approval errors (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft","changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date","changes/nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","changes/nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft","changes/nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date","changes/nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date","changes/nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date","changes/nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date","specification and plan approval dates differ in changes/nautilus-charts/NCH-0005-invalid-dates","specification and plan approval states differ in changes/nautilus-charts/NCH-0006-states-differ","specification and plan approval dates differ in changes/nautilus-charts/NCH-0007-dates-differ","task list requires an approved specification and plan in changes/nautilus-charts/NCH-0008-early-tasks","done specification requires an approved task list in changes/nautilus-charts/NCH-0009-done-without-tasks","done specification requires an approved task list in changes/nautilus-charts/NCH-0010-done-with-draft-tasks","changes/nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason","changes/nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned","changes/nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123","changes/nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'","changes/nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'","task list requires an approved specification and plan in changes/nautilus-charts/NCH-0014-ticket-in-plan","changes/nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## implementation field errors
+$ logbook "check"
+--- stdout
+ERROR: changes/nautilus-charts/NCH-0001-fields/spec.md: remote requires branch
+ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md: branch requires remote
+ERROR: changes/nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch
+ERROR: changes/nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status
+ERROR: changes/nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request
+ERROR: changes/nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open
+ERROR: changes/nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: changes/nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information
+ERROR: changes/nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information
+ERROR: changes/nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'
+ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'
+ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'
+ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'
+ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'
+
+--- stderr
+
+--- exit: 1
+
+## implementation field errors (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-fields/spec.md: remote requires branch","changes/nautilus-charts/NCH-0002-fields/spec.md: branch requires remote","changes/nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch","changes/nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status","changes/nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request","changes/nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open","changes/nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information","changes/nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information","changes/nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'","changes/nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## old layout at the root
+$ logbook "check"
+--- stdout
+ERROR: change folder outside changes/: archive/OLD-0001-old; move it to changes/archive/OLD-0001-old
+ERROR: change folder outside changes/: archive/OLD-0002-bad_slug; move it to changes/archive/OLD-0002-bad_slug
+ERROR: change folder outside changes/: nautilus-bridge/NBR-0009-old-layout; move it to changes/nautilus-bridge/NBR-0009-old-layout
+
+--- stderr
+
+--- exit: 1
+
+## old layout at the root (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["change folder outside changes/: archive/OLD-0001-old; move it to changes/archive/OLD-0001-old","change folder outside changes/: archive/OLD-0002-bad_slug; move it to changes/archive/OLD-0002-bad_slug","change folder outside changes/: nautilus-bridge/NBR-0009-old-layout; move it to changes/nautilus-bridge/NBR-0009-old-layout"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## document that is not valid UTF-8
+$ logbook "check"
+--- stdout
+ERROR: cannot read changes/nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: The encoded data was not valid for encoding utf-8
+
+--- stderr
+
+--- exit: 1
+
+## document that is not valid UTF-8 (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["cannot read changes/nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: The encoded data was not valid for encoding utf-8"],"warnings":[]}
+
+--- stderr
+
+--- exit: 1
+
+## warning with errors
+$ logbook "check"
+--- stdout
+WARNING: changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes
+ERROR: unexpected entry in changes/nautilus-bridge/NBR-0002-second-change: notes.md
+
+--- stderr
+
+--- exit: 1
+
+## warning with errors (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["unexpected entry in changes/nautilus-bridge/NBR-0002-second-change: notes.md"],"warnings":["changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes"]}
+
+--- stderr
+
+--- exit: 1

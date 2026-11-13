@@ -1,0 +1,183 @@
+## help
+$ logbook "--help"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## help (--json)
+$ logbook "--help" "--json"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## short help
+$ logbook "-h"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## short help (--json)
+$ logbook "-h" "--json"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## help after a command
+$ logbook "list" "--help"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## help after a command (--json)
+$ logbook "list" "--help" "--json"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## no arguments
+$ logbook
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## no arguments (--json)
+$ logbook "--json"
+--- stdout
+Usage: logbook [--json] <command>
+Commands:
+  list [--repo <id>] [--status <status>]
+  show <change-id>
+  next <key> [--repo <id> --slug <slug>]
+  check
+
+--- stderr
+
+--- exit: 0
+
+## json before the command
+$ logbook "--json" "list" "--repo" "nautilus-logbook"
+--- stdout
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## json before the command (--json)
+$ logbook "--json" "list" "--repo" "nautilus-logbook" "--json"
+--- stdout
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## json after the command
+$ logbook "list" "--repo" "nautilus-logbook" "--json"
+--- stdout
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## json after the command (--json)
+$ logbook "list" "--repo" "nautilus-logbook" "--json" "--json"
+--- stdout
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## json between arguments
+$ logbook "next" "--json" "NBR"
+--- stdout
+{"key":"NBR","next":"NBR-0003"}
+
+--- stderr
+
+--- exit: 0
+
+## json between arguments (--json)
+$ logbook "next" "--json" "NBR" "--json"
+--- stdout
+{"key":"NBR","next":"NBR-0003"}
+
+--- stderr
+
+--- exit: 0
+
+## unknown command
+$ logbook "view"
+--- stdout
+
+--- stderr
+ERROR: unknown command: view
+
+--- exit: 2
+
+## unknown command (--json)
+$ logbook "view" "--json"
+--- stdout
+{"error":"unknown command: view"}
+
+--- stderr
+
+--- exit: 2
