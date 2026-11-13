@@ -1,18 +1,11 @@
 #!/usr/bin/env node
 
 import { realpathSync } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import {
-  CHANGES_DIR,
-  CommandError,
-  DOCUMENTS,
-  STATUSES,
-  TOOL_DIRS,
-  type ChangeRecord,
-  type DocumentKind,
-} from "../src/domain/change.ts";
+import { FileStore } from "../src/adapters/file-store.ts";
+import type { ChangeStore } from "../src/commands/ports.ts";
+import { CommandError, DOCUMENTS, STATUSES, type ChangeRecord } from "../src/domain/change.ts";
 import {
   changePath,
   findChange,
@@ -23,7 +16,7 @@ import {
   requireRepositoryId,
   requireSlug,
 } from "../src/domain/records.ts";
-import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../src/domain/snapshot.ts";
+import type { Snapshot } from "../src/domain/snapshot.ts";
 import { checkLogbook, type CheckResult } from "../src/domain/validation.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,132 +24,14 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export type { ChangeRecord };
 
 export class Logbook {
-  readonly root: string;
-  readonly changesRoot: string;
+  readonly store: ChangeStore;
 
   constructor(root: string) {
-    this.root = resolve(root);
-    this.changesRoot = resolve(this.root, CHANGES_DIR);
+    this.store = new FileStore(root);
   }
 
-  async isDirectory(path: string): Promise<boolean> {
-    try {
-      return (await stat(path)).isDirectory();
-    } catch {
-      return false;
-    }
-  }
-
-  async exists(path: string): Promise<boolean> {
-    try {
-      await stat(path);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async isFile(path: string): Promise<boolean> {
-    try {
-      return (await stat(path)).isFile();
-    } catch {
-      return false;
-    }
-  }
-
-  async subfolders(path: string): Promise<string[]> {
-    try {
-      const entries = await readdir(path, { withFileTypes: true });
-      return entries
-        .filter((entry) => entry.isDirectory())
-        .map((entry) => entry.name)
-        .sort();
-    } catch {
-      return [];
-    }
-  }
-
-  async readDocument(path: string): Promise<DocumentRead> {
-    if (!(await this.isFile(path))) return { type: "missing" };
-    try {
-      const bytes = await readFile(path);
-      return { type: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
-    } catch (error) {
-      return { type: "unreadable", error: String(error) };
-    }
-  }
-
-  async changeFolder(repository: string, name: string): Promise<ChangeFolder> {
-    const path = resolve(repository, name);
-    let entries: ChangeFolder["entries"];
-    try {
-      const items = await readdir(path, { withFileTypes: true });
-      entries = items
-        .sort((left, right) => left.name.localeCompare(right.name))
-        .map((entry) => ({ name: entry.name, isFile: entry.isFile() }));
-    } catch (error) {
-      entries = { error: String(error) };
-    }
-    const documents = {} as Record<DocumentKind, DocumentRead>;
-    for (const kind of DOCUMENTS) documents[kind] = await this.readDocument(resolve(path, `${kind}.md`));
-    return { name, entries, documents };
-  }
-
-  async rootFolders(): Promise<Snapshot["rootFolders"]> {
-    let names: string[];
-    try {
-      const entries = await readdir(this.root, { withFileTypes: true });
-      names = entries
-        .filter(
-          (entry) =>
-            entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== CHANGES_DIR && !TOOL_DIRS.has(entry.name),
-        )
-        .map((entry) => entry.name)
-        .sort();
-    } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
-    }
-    const folders: RootFolder[] = [];
-    for (const name of names) folders.push({ name, subfolders: await this.subfolders(resolve(this.root, name)) });
-    return folders;
-  }
-
-  async repositories(): Promise<RepositoryFolder[]> {
-    let names: string[];
-    try {
-      const entries = await readdir(this.changesRoot, { withFileTypes: true });
-      names = entries
-        .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "__pycache__")
-        .map((entry) => entry.name)
-        .sort();
-    } catch {
-      return [];
-    }
-    const repositories: RepositoryFolder[] = [];
-    for (const name of names) {
-      const path = resolve(this.changesRoot, name);
-      const changes: ChangeFolder[] = [];
-      for (const change of await this.subfolders(path)) changes.push(await this.changeFolder(path, change));
-      repositories.push({ name, changes });
-    }
-    return repositories;
-  }
-
-  async load(): Promise<Snapshot> {
-    const snapshot: Snapshot = {
-      root: this.root,
-      rootExists: await this.isDirectory(this.root),
-      changesExists: false,
-      changesIsGitRepository: false,
-      rootFolders: [],
-      repositories: [],
-    };
-    if (!snapshot.rootExists) return snapshot;
-    snapshot.changesExists = await this.isDirectory(this.changesRoot);
-    snapshot.changesIsGitRepository = snapshot.changesExists && (await this.exists(resolve(this.changesRoot, ".git")));
-    snapshot.rootFolders = await this.rootFolders();
-    if (snapshot.changesExists) snapshot.repositories = await this.repositories();
-    return snapshot;
+  load(): Promise<Snapshot> {
+    return this.store.load();
   }
 
   async listChanges(repository?: string, status?: string): Promise<ChangeRecord[]> {
