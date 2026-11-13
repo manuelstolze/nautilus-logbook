@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { git, subjects } from "./helpers/git.ts";
+import { bareRemote, git, subjects } from "./helpers/git.ts";
 
 // The write commands end to end: the CLI runs as a process in a temporary
 // Logbook whose changes/ is a real Git repository.
@@ -323,5 +323,205 @@ describe("write commands", () => {
       await rm(book.changes, { recursive: true });
       fails(logbook(book, NEW), hint);
     }, "none");
+  });
+});
+
+type Remote = { outside: string; remote: string; a: Logbook; b: Logbook };
+
+/** Two Logbooks whose changes/ are clones of one bare remote. */
+async function withTwoClones(run: (setup: Remote) => Promise<void>): Promise<void> {
+  const outside = await mkdtemp(join(tmpdir(), "logbook-sync-"));
+  try {
+    const remote = await bareRemote(outside);
+    const a = await makeLogbook(join(outside, "a", "logbook"), remote);
+    const b = await makeLogbook(join(outside, "b", "logbook"), remote);
+    await run({ outside, remote, a, b });
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+}
+
+const OFF = { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "off" } };
+const newChange = (key: string, repository: string, slug: string) => ["new", key, "--repo", repository, "--slug", slug, "--title", slug];
+const ids = (book: Logbook, options = {}) => JSON.parse(ok(logbook(book, ["list", "--json"], options)).stdout).map((record: { id: string }) => record.id);
+
+describe("sync on write", () => {
+  test("a write pulls before and pushes after; the other clone sees it after sync", async () => {
+    await withTwoClones(async ({ remote, a, b }) => {
+      const result = ok(logbook(a, NEW));
+      assert.match(result.stdout, / commit [0-9a-f]{7} pushed\n$/);
+      assert.equal(result.stderr, "");
+      assert.equal(subjects(remote, "main")[0], "📝 docs(logbook): draft NLO-0001 spec and plan");
+      assert.equal(ok(logbook(b, ["sync"])).stdout, "pulled\n");
+      assert.deepEqual(ids(b), ["NLO-0001"]);
+
+      ok(logbook(b, ["write", "NLO-0001", "spec"], { input: SPEC_BODY }));
+      const json = JSON.parse(ok(logbook(a, ["approve", "NLO-0001", "spec", "plan", "--json"])).stdout);
+      assert.deepEqual(json.sync, { pulled: true, pushed: true, warnings: [] });
+      assert.deepEqual(subjects(remote, "main").slice(0, 3), [
+        "📝 docs(logbook): approve NLO-0001 spec and plan",
+        "📝 docs(logbook): draft NLO-0001 spec",
+        "📝 docs(logbook): draft NLO-0001 spec and plan",
+      ]);
+    });
+  });
+
+  test("when both clones commit, the second write rebases once and both commits reach the remote", async () => {
+    await withTwoClones(async ({ remote, a, b }) => {
+      ok(logbook(b, newChange("NBR", "nautilus-bridge", "offline"), OFF));
+      ok(logbook(a, NEW));
+      const before = git(remote, "rev-parse", "main");
+      ok(logbook(b, newChange("NBR", "nautilus-bridge", "online")));
+      git(remote, "merge-base", "--is-ancestor", before, "main");
+      assert.deepEqual(subjects(remote, "main").slice(0, 3), [
+        "📝 docs(logbook): draft NBR-0002 spec and plan",
+        "📝 docs(logbook): draft NBR-0001 spec and plan",
+        "📝 docs(logbook): draft NLO-0001 spec and plan",
+      ]);
+      assert.deepEqual(ids(b), ["NBR-0001", "NBR-0002", "NLO-0001"]);
+    });
+  });
+
+  test("a conflicting rebase is aborted and the command stops with the branch as before", async () => {
+    await withTwoClones(async ({ remote, a, b }) => {
+      ok(logbook(a, NEW));
+      ok(logbook(b, ["sync"]));
+      ok(logbook(a, ["write", "NLO-0001", "spec"], { input: "# Specification: Example\n\nFrom A.\n" }));
+      ok(logbook(b, ["write", "NLO-0001", "spec"], { input: "# Specification: Example\n\nFrom B.\n", ...OFF }));
+      const before = git(b.changes, "rev-parse", "HEAD");
+      const remoteBefore = git(remote, "rev-parse", "main");
+      const result = logbook(b, ["write", "NLO-0001", "plan"], { input: "# Plan: Example\n\nFrom B.\n" });
+      fails(result, /^ERROR: the local commits in changes\/ conflict with its remote; the rebase was aborted/);
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+      assert.equal(git(remote, "rev-parse", "main"), remoteBefore);
+    });
+  });
+
+  test("a duplicate change ID from two clones stops after the rebase and pushes nothing", async () => {
+    await withTwoClones(async ({ remote, a, b }) => {
+      ok(logbook(b, newChange("NLO", "nautilus-logbook", "from-b"), OFF));
+      ok(logbook(a, newChange("NLO", "nautilus-logbook", "from-a")));
+      const remoteBefore = git(remote, "rev-parse", "main");
+      const result = logbook(b, newChange("NLO", "nautilus-logbook", "third"));
+      fails(result, /change ID 'NLO-0001' is used by more than one change folder/);
+      assert.equal(git(remote, "rev-parse", "main"), remoteBefore);
+    });
+  });
+
+  test("an unreachable remote gives a warning and a local commit; a later sync pushes", async () => {
+    await withTwoClones(async ({ outside, remote, a }) => {
+      const moved = join(outside, "moved.git");
+      git(a.changes, "remote", "set-url", "origin", moved);
+      const result = ok(logbook(a, NEW));
+      assert.match(result.stderr, /^WARNING: cannot reach the remote of changes\/ \(.*\); working locally\n/);
+      assert.match(result.stderr, /WARNING: cannot reach the remote of changes\/ .*the commit stays local until a later write or logbook sync pushes it\n$/);
+      assert.equal(subjects(a.changes)[0], "📝 docs(logbook): draft NLO-0001 spec and plan");
+
+      fails(logbook(a, ["sync"]), /^ERROR: cannot reach the remote of changes\//);
+      git(outside, "clone", "--quiet", "--bare", remote, moved);
+      assert.equal(ok(logbook(a, ["sync"])).stdout, "pushed\n");
+      assert.equal(subjects(moved, "main")[0], "📝 docs(logbook): draft NLO-0001 spec and plan");
+    });
+  });
+
+  test("sync reports pulled, pushed, nothing to do, no remote, and errors in text and JSON", async () => {
+    await withTwoClones(async ({ a, b }) => {
+      const json = (book: Logbook) => JSON.parse(ok(logbook(book, ["sync", "--json"])).stdout);
+      assert.equal(ok(logbook(b, ["sync"])).stdout, "nothing to do\n");
+      assert.deepEqual(json(b), { result: "nothing to do", pulled: false, pushed: false });
+      ok(logbook(a, NEW));
+      assert.deepEqual(json(b), { result: "pulled", pulled: true, pushed: false });
+      ok(logbook(b, ["write", "NLO-0001", "spec"], { input: SPEC_BODY, ...OFF }));
+      assert.deepEqual(json(b), { result: "pushed", pulled: false, pushed: true });
+      ok(logbook(b, ["write", "NLO-0001", "plan"], { input: "# Plan: Example\n\nB.\n", ...OFF }));
+      ok(logbook(a, newChange("NBR", "nautilus-bridge", "other")));
+      assert.equal(ok(logbook(b, ["sync"])).stdout, "pulled and pushed\n");
+      assert.equal(ok(logbook(b, ["sync"], OFF)).stdout, "sync is off\n");
+
+      git(b.changes, "remote", "set-url", "origin", join(dirname(b.root), "missing.git"));
+      const error = logbook(b, ["sync", "--json"]);
+      assert.equal(error.status, 1);
+      assert.match(JSON.parse(error.stdout).error, /^cannot reach the remote of changes\//);
+    });
+    await withLogbook(async (book) => {
+      assert.equal(ok(logbook(book, ["sync"])).stdout, "no remote\n");
+      assert.deepEqual(JSON.parse(ok(logbook(book, ["sync", "--json"])).stdout), { result: "no remote", pulled: false, pushed: false });
+    });
+  });
+});
+
+describe("sync on read", () => {
+  test("reads pull only after the interval; 0 pulls every time and off never", async () => {
+    await withTwoClones(async ({ a, b }) => {
+      ok(logbook(b, ["sync"]));
+      ok(logbook(a, NEW));
+      const fresh = logbook(b, ["list"]);
+      assert.equal(ok(fresh).stdout, "No changes.\n");
+      assert.equal(fresh.stderr, "");
+      assert.deepEqual(ids(b, { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } }), ["NLO-0001"]);
+
+      ok(logbook(a, newChange("NBR", "nautilus-bridge", "second")));
+      const old = new Date(Date.now() - 60_000);
+      await utimes(join(b.changes, ".git", "FETCH_HEAD"), old, old);
+      assert.deepEqual(ids(b, OFF), ["NLO-0001"]);
+      const pulled = ok(logbook(b, ["list"]));
+      assert.equal(
+        pulled.stdout,
+        "nautilus-bridge/NBR-0001-second spec=draft plan=draft tasks=missing\nnautilus-logbook/NLO-0001-example spec=draft plan=draft tasks=missing\n",
+      );
+      assert.equal(pulled.stderr, "");
+
+      ok(logbook(a, ["write", "NLO-0001", "spec"], { input: SPEC_BODY }));
+      for (const args of [["show", "NLO-0001", "--document", "spec"], ["next", "NLO"], ["check"]]) {
+        ok(logbook(b, args, { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } }));
+      }
+      assert.equal(await read(b, "spec"), `---\nstatus: draft\n---\n\n${SPEC_BODY}`);
+    });
+  });
+
+  test("reads warn and show the local state when the remote cannot be reached or has diverged", async () => {
+    await withTwoClones(async ({ a, b }) => {
+      ok(logbook(a, NEW));
+      ok(logbook(b, newChange("NBR", "nautilus-bridge", "local"), OFF));
+      const diverged = logbook(b, ["list"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } });
+      assert.equal(ok(diverged).stdout, "nautilus-bridge/NBR-0001-local spec=draft plan=draft tasks=missing\n");
+      assert.equal(diverged.stderr, "WARNING: changes/ and its remote have diverged; showing the local state. Run logbook sync\n");
+      assert.ok(!git(b.changes, "log", "--format=%s").includes("NLO-0001"));
+
+      git(b.changes, "remote", "set-url", "origin", join(dirname(b.root), "missing.git"));
+      const check = JSON.parse(ok(logbook(b, ["check", "--json"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } })).stdout);
+      assert.equal(check.ok, true);
+      assert.match(check.warnings[0], /^cannot reach the remote of changes\/ \(.*\); showing the local state$/);
+    });
+  });
+
+  test("without a remote, every command works and prints nothing about syncing", async () => {
+    await withLogbook(async (book) => {
+      const runs: Array<{ args: string[]; input?: string }> = [
+        { args: NEW },
+        { args: ["list"] },
+        { args: ["show", "NLO-0001"] },
+        { args: ["show", "NLO-0001", "--document", "spec"] },
+        { args: ["next", "NLO"] },
+        { args: ["check"] },
+        { args: ["write", "NLO-0001", "spec"], input: SPEC_BODY },
+        { args: ["approve", "NLO-0001", "spec", "plan"] },
+        { args: ["write", "NLO-0001", "tasks"], input: TASKS_BODY },
+        { args: ["approve", "NLO-0001", "tasks"] },
+        { args: ["record", "NLO-0001", "--remote", "https://github.com/example/x.git", "--branch", "feat/x"] },
+        { args: ["done", "NLO-0001"] },
+        { args: ["abandon", "NLO-0001", "--reason", "Dropped"] },
+      ];
+      const reads = new Set(["list", "show", "next", "check"]);
+      for (const [index, { args, input }] of runs.entries()) {
+        // Reads run in text and JSON; each write runs once, in text or JSON.
+        for (const json of reads.has(args[0]) ? [false, true] : [index % 2 === 1]) {
+          const result = ok(logbook(book, json ? [...args, "--json"] : args, { input, env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } }));
+          assert.equal(result.stderr, "", args.join(" "));
+          assert.doesNotMatch(result.stdout, /sync|pull|push/i, args.join(" "));
+        }
+      }
+    });
   });
 });

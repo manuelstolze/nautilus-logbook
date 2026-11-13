@@ -16,6 +16,7 @@ import {
   renderNext,
   renderShow,
   renderShowDocument,
+  renderSync,
   renderSyncWarnings,
   renderWrite,
   today,
@@ -33,6 +34,7 @@ import { next } from "../src/commands/next.ts";
 import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { record } from "../src/commands/record.ts";
 import { show, showDocument } from "../src/commands/show.ts";
+import { sync } from "../src/commands/sync-command.ts";
 import { writeDocument } from "../src/commands/write.ts";
 import { CommandError } from "../src/domain/change.ts";
 
@@ -80,6 +82,8 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
         return renderWrite(output, json, await abandon(ports, setting, command));
       case "record":
         return renderWrite(output, json, await record(ports, setting, command));
+      case "sync":
+        return renderSync(output, json, await sync(ports, setting));
     }
   } catch (error) {
     renderError(output, json, error);

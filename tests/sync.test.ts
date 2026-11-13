@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { syncBeforeRead } from "../src/commands/read-sync.ts";
+import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING, type SyncSetting } from "../src/commands/sync.ts";
 import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
 import { CommandError } from "../src/domain/change.ts";
@@ -180,5 +181,33 @@ describe("sync on read", () => {
     git.upstreamName = null;
     assert.deepEqual(await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
     assert.deepEqual(git.calls, ["upstream"]);
+  });
+});
+
+describe("sync command", () => {
+  test("reports each outcome", async () => {
+    const { store, git } = setup();
+    const run = () => sync({ store, git }, DEFAULT_SYNC_SETTING);
+    assert.equal((await run()).outcome, "nothing to do");
+    git.remote.push("remote-1");
+    assert.deepEqual(await run(), { exitCode: 0, outcome: "pulled", pulled: true, pushed: false });
+    git.local.push("local-1");
+    assert.deepEqual(await run(), { exitCode: 0, outcome: "pushed", pulled: false, pushed: true });
+    git.local.push("local-2");
+    git.remote.push("remote-2");
+    assert.deepEqual(await run(), { exitCode: 0, outcome: "pulled and pushed", pulled: true, pushed: true });
+    assert.deepEqual(git.remote, ["base", "remote-1", "local-1", "remote-2", "local-2"]);
+    assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
+    assert.deepEqual(forcePushes(git), []);
+  });
+
+  test("reports no remote, off, and an unreachable remote as an error", async () => {
+    const { store, git } = setup();
+    assert.equal((await sync({ store, git }, OFF)).outcome, "off");
+    git.unreachable = true;
+    await assert.rejects(sync({ store, git }, DEFAULT_SYNC_SETTING), new CommandError("cannot reach the remote of changes/ (remote not found)"));
+    assert.equal(git.held, false);
+    git.upstreamName = null;
+    assert.equal((await sync({ store, git }, DEFAULT_SYNC_SETTING)).outcome, "no remote");
   });
 });

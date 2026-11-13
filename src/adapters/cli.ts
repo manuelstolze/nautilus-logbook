@@ -3,6 +3,7 @@ import type { ListResult } from "../commands/list.ts";
 import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
 import type { ShowDocumentResult, ShowResult } from "../commands/show.ts";
+import type { SyncResult } from "../commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
@@ -26,7 +27,8 @@ export type Command =
   | { name: "approve"; changeId: string; documents: string[] }
   | { name: "done"; changeId: string }
   | { name: "abandon"; changeId: string; reason?: string }
-  | { name: "record"; changeId: string; values: ImplementationValues };
+  | { name: "record"; changeId: string; values: ImplementationValues }
+  | { name: "sync" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
 export function readInvocation(argv: string[]): Invocation {
@@ -171,6 +173,10 @@ export function parseCommand(args: string[]): Command {
     const parsed = parseChangeCommand("record", commandArgs, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
     return { name: "record", changeId: parsed.changeId, values: parsed.options };
   }
+  if (command === "sync") {
+    if (commandArgs.length > 0) throw new Error("sync takes no arguments");
+    return { name: "sync" };
+  }
   throw new Error(`unknown command: ${command}`);
 }
 
@@ -232,6 +238,13 @@ export function renderWrite(output: Output, json: boolean, result: WriteResult):
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
   output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+export function renderSync(output: Output, json: boolean, result: SyncResult): number {
+  const { outcome, pulled, pushed } = result;
+  if (json) writeJson(output, { result: outcome, pulled, pushed });
+  else output.stdout(`${outcome === "off" ? "sync is off" : outcome}\n`);
   return result.exitCode;
 }
 
