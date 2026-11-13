@@ -221,10 +221,11 @@ describe("statuses, approval, and reasons", () => {
     assert.deepEqual(changeErrors({ spec: "status: abandoned\nreason: x", plan: "status: approved\napproved: 2026-11-01" }), []);
   });
 
-  test("requires an approved specification and plan for a task list", () => {
-    assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: draft" }), [
+  test("requires an approved specification and plan for an approved task list", () => {
+    assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: approved\napproved: 2026-11-01" }), [
       "task list requires an approved specification and plan in changes/repo/ABC-0001-x",
     ]);
+    assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: draft" }), []);
     const approved = { spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
     assert.deepEqual(changeErrors({ ...approved, tasks: "status: draft" }), []);
   });

@@ -218,8 +218,10 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         }
       }
 
+      // A draft task list may follow a spec and plan that went back to draft after a change.
       if (
         metadata.tasks !== null &&
+        tasksStatus !== "draft" &&
         specStatus !== "abandoned" &&
         ((specStatus !== "approved" && specStatus !== "done") || planStatus !== "approved")
       ) {

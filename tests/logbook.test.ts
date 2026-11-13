@@ -372,9 +372,9 @@ test("check reports specification and plan approval date mismatch", async () => 
   });
 });
 
-test("task list requires an approved specification and plan", async () => {
+test("approved task list requires an approved specification and plan", async () => {
   await withFixture(async (fixture) => {
-    await addChange(fixture, { tasks: "status: draft" });
+    await addChange(fixture, { tasks: "status: approved\napproved: 2026-03-01" });
     assert.ok((await checkErrors(fixture)).some((error) => error.includes("task list requires an approved specification and plan")));
   });
 });
