@@ -39,8 +39,15 @@ nautilus-logbook/
 │   ├── spec.md
 │   ├── plan.md
 │   └── tasks.md
-├── scripts/logbook.ts       # list, show, next, check
-├── tests/logbook.test.ts
+├── docs/
+│   ├── adr/                # architecture decision records
+│   └── structure.md
+├── scripts/logbook.ts      # entry point and composition root
+├── src/
+│   ├── domain/             # Logbook rules, no I/O
+│   ├── commands/           # list, show, next, check, and the change store port
+│   └── adapters/           # file store and CLI
+├── tests/                  # unit, use-case, golden-output, and import tests
 ├── package.json
 ├── package-lock.json
 ├── tsconfig.json
@@ -137,7 +144,7 @@ The statuses have these conditions:
 
 ## The `logbook` service
 
-`scripts/logbook.ts` provides the `list`, `show`, `next`, and `check` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+`scripts/logbook.ts` is the entry point over the code in `src/`. It provides the `list`, `show`, `next`, and `check` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
 The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the four implementation fields come from `spec.md` and are `null` when absent. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
@@ -182,6 +189,17 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - `changes/` exists but is not a Git repository, so approvals cannot be committed.
 
 Agents create change folders by copying the templates and run `npm run logbook -- check` afterwards.
+
+## Code structure
+
+The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-architecture.md)). [Rule VI of the constitution](../CONSTITUTION.md#vi-the-core-does-no-io) sets the dependency rule, and `tests/architecture.test.ts` enforces it.
+
+- **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, and the validation of `check`. `src/commands/` holds one use case per command. Each use case returns data and an exit status.
+- **Port:** `src/commands/ports.ts` defines the change store, the core's only port. It loads the Logbook root, `changes/`, and the change folders with their documents as one snapshot.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/cli.ts` parses arguments and renders text or JSON.
+- **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and maps errors to exit codes.
+
+Use-case tests use the in-memory store in `tests/fakes/`. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
 
 ## Git
 

@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "logbook": "tsx scripts/logbook.ts",
-    "test": "tsx --test tests/logbook.test.ts",
+    "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
     "check": "npm test && npm run typecheck && npm run logbook -- check"
   },

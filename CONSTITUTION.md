@@ -1,6 +1,14 @@
 <!--
 Sync Impact Report
 
+3.2.0 (2026-11-13)
+- Version: 3.1.0 → 3.2.0
+- Changed rules: new rule VI. The Logbook uses lean hexagonal architecture: the core
+  in `src/domain/` and `src/commands/` does no I/O, files and Git are reached only
+  through ports, and a test enforces the rule (ADR 0001).
+- Affected guidance: docs/structure.md and CONTRIBUTING.md.
+- Open follow-up: plan NLO-0007 again on the new layout, and the Bridge.
+
 3.1.0 (2026-11-12)
 - Version: 3.0.0 → 3.1.0
 - Changed rules: V. The temporary exceptions no longer end when each command lands.
@@ -62,7 +70,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 3.1.0
+Version 3.2.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -106,6 +114,10 @@ Work that belongs to another module goes to that module.
 Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006).
 
 Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. Until the Bridge change that switches to these commands lands, the Bridge still writes in `changes/` directly. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them after that switch.
+
+### VI. The core does no I/O
+
+The Logbook uses lean hexagonal architecture (ADR 0001). The core, in `src/domain/` and `src/commands/`, imports only other core files and does not use `console` or `process`. Files and Git are reached only through ports that the core defines, implemented by adapters in `src/adapters/`. The CLI adapter renders the data that use cases return; the core never writes output. Add a port only at a real boundary. `scripts/logbook.ts` wires the adapters to the commands. A test enforces this rule.
 
 ## Governance
 

@@ -1,0 +1,222 @@
+## all changes
+$ logbook "list"
+--- stdout
+nautilus-bridge/NBR-0001-first-change spec=approved plan=approved tasks=approved
+nautilus-bridge/NBR-0002-second-change spec=draft plan=draft tasks=missing
+nautilus-bridge/NBR-0004-after-gap spec=done plan=approved tasks=approved
+nautilus-logbook/NLO-0001-abandoned-change spec=abandoned plan=draft tasks=missing
+
+--- stderr
+
+--- exit: 0
+
+## all changes (--json)
+$ logbook "list" "--json"
+--- stdout
+[{"id":"NBR-0001","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0001","slug":"first-change","path":"changes/nautilus-bridge/NBR-0001-first-change","documents":{"spec":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/tasks.md"}}},{"id":"NBR-0002","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0002","slug":"second-change","path":"changes/nautilus-bridge/NBR-0002-second-change","documents":{"spec":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-bridge/NBR-0002-second-change/tasks.md"}}},{"id":"NBR-0004","key":"NBR","ticket":"NBR-12","remote":"git@github.com:example/nautilus-bridge.git","branch":"feat/NBR-0004-after-gap","merge_request":"https://github.com/example/nautilus-bridge/pull/4","merge_request_status":"merged","repository":"nautilus-bridge","number":"0004","slug":"after-gap","path":"changes/nautilus-bridge/NBR-0004-after-gap","documents":{"spec":{"status":"done","path":"changes/nautilus-bridge/NBR-0004-after-gap/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/tasks.md"}}},{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## repository filter
+$ logbook "list" "--repo" "nautilus-logbook"
+--- stdout
+nautilus-logbook/NLO-0001-abandoned-change spec=abandoned plan=draft tasks=missing
+
+--- stderr
+
+--- exit: 0
+
+## repository filter (--json)
+$ logbook "list" "--repo" "nautilus-logbook" "--json"
+--- stdout
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## status filter
+$ logbook "list" "--status" "approved"
+--- stdout
+nautilus-bridge/NBR-0001-first-change spec=approved plan=approved tasks=approved
+nautilus-bridge/NBR-0004-after-gap spec=done plan=approved tasks=approved
+
+--- stderr
+
+--- exit: 0
+
+## status filter (--json)
+$ logbook "list" "--status" "approved" "--json"
+--- stdout
+[{"id":"NBR-0001","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0001","slug":"first-change","path":"changes/nautilus-bridge/NBR-0001-first-change","documents":{"spec":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/tasks.md"}}},{"id":"NBR-0004","key":"NBR","ticket":"NBR-12","remote":"git@github.com:example/nautilus-bridge.git","branch":"feat/NBR-0004-after-gap","merge_request":"https://github.com/example/nautilus-bridge/pull/4","merge_request_status":"merged","repository":"nautilus-bridge","number":"0004","slug":"after-gap","path":"changes/nautilus-bridge/NBR-0004-after-gap","documents":{"spec":{"status":"done","path":"changes/nautilus-bridge/NBR-0004-after-gap/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## done status filter
+$ logbook "list" "--status" "done"
+--- stdout
+nautilus-bridge/NBR-0004-after-gap spec=done plan=approved tasks=approved
+
+--- stderr
+
+--- exit: 0
+
+## done status filter (--json)
+$ logbook "list" "--status" "done" "--json"
+--- stdout
+[{"id":"NBR-0004","key":"NBR","ticket":"NBR-12","remote":"git@github.com:example/nautilus-bridge.git","branch":"feat/NBR-0004-after-gap","merge_request":"https://github.com/example/nautilus-bridge/pull/4","merge_request_status":"merged","repository":"nautilus-bridge","number":"0004","slug":"after-gap","path":"changes/nautilus-bridge/NBR-0004-after-gap","documents":{"spec":{"status":"done","path":"changes/nautilus-bridge/NBR-0004-after-gap/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## both filters
+$ logbook "list" "--repo" "nautilus-bridge" "--status" "draft"
+--- stdout
+nautilus-bridge/NBR-0002-second-change spec=draft plan=draft tasks=missing
+
+--- stderr
+
+--- exit: 0
+
+## both filters (--json)
+$ logbook "list" "--repo" "nautilus-bridge" "--status" "draft" "--json"
+--- stdout
+[{"id":"NBR-0002","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0002","slug":"second-change","path":"changes/nautilus-bridge/NBR-0002-second-change","documents":{"spec":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-bridge/NBR-0002-second-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0
+
+## filter without match
+$ logbook "list" "--repo" "nautilus-charts"
+--- stdout
+No changes.
+
+--- stderr
+
+--- exit: 0
+
+## filter without match (--json)
+$ logbook "list" "--repo" "nautilus-charts" "--json"
+--- stdout
+[]
+
+--- stderr
+
+--- exit: 0
+
+## invalid status
+$ logbook "list" "--status" "finished"
+--- stdout
+
+--- stderr
+ERROR: invalid status filter: finished
+
+--- exit: 2
+
+## invalid status (--json)
+$ logbook "list" "--status" "finished" "--json"
+--- stdout
+{"error":"invalid status filter: finished"}
+
+--- stderr
+
+--- exit: 2
+
+## unknown option
+$ logbook "list" "--owner" "someone"
+--- stdout
+
+--- stderr
+ERROR: unknown list option: --owner
+
+--- exit: 2
+
+## unknown option (--json)
+$ logbook "list" "--owner" "someone" "--json"
+--- stdout
+{"error":"unknown list option: --owner"}
+
+--- stderr
+
+--- exit: 2
+
+## option without value
+$ logbook "list" "--repo"
+--- stdout
+
+--- stderr
+ERROR: missing value for --repo
+
+--- exit: 2
+
+## option without value (--json)
+$ logbook "list" "--repo" "--json"
+--- stdout
+{"error":"missing value for --repo"}
+
+--- stderr
+
+--- exit: 2
+
+## empty Logbook without changes/
+$ logbook "list"
+--- stdout
+No changes.
+
+--- stderr
+
+--- exit: 0
+
+## empty Logbook without changes/ (--json)
+$ logbook "list" "--json"
+--- stdout
+[]
+
+--- stderr
+
+--- exit: 0
+
+## empty Logbook with changes/
+$ logbook "list"
+--- stdout
+No changes.
+
+--- stderr
+
+--- exit: 0
+
+## empty Logbook with changes/ (--json)
+$ logbook "list" "--json"
+--- stdout
+[]
+
+--- stderr
+
+--- exit: 0
+
+## skipped folders
+$ logbook "list"
+--- stdout
+nautilus-bridge/NBR-0001-first-change spec=approved plan=approved tasks=approved
+nautilus-bridge/NBR-0002-second-change spec=draft plan=draft tasks=missing
+nautilus-bridge/NBR-0004-after-gap spec=done plan=approved tasks=approved
+nautilus-logbook/NLO-0001-abandoned-change spec=abandoned plan=draft tasks=missing
+
+--- stderr
+
+--- exit: 0
+
+## skipped folders (--json)
+$ logbook "list" "--json"
+--- stdout
+[{"id":"NBR-0001","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0001","slug":"first-change","path":"changes/nautilus-bridge/NBR-0001-first-change","documents":{"spec":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0001-first-change/tasks.md"}}},{"id":"NBR-0002","key":"NBR","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-bridge","number":"0002","slug":"second-change","path":"changes/nautilus-bridge/NBR-0002-second-change","documents":{"spec":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-bridge/NBR-0002-second-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-bridge/NBR-0002-second-change/tasks.md"}}},{"id":"NBR-0004","key":"NBR","ticket":"NBR-12","remote":"git@github.com:example/nautilus-bridge.git","branch":"feat/NBR-0004-after-gap","merge_request":"https://github.com/example/nautilus-bridge/pull/4","merge_request_status":"merged","repository":"nautilus-bridge","number":"0004","slug":"after-gap","path":"changes/nautilus-bridge/NBR-0004-after-gap","documents":{"spec":{"status":"done","path":"changes/nautilus-bridge/NBR-0004-after-gap/spec.md"},"plan":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/plan.md"},"tasks":{"status":"approved","path":"changes/nautilus-bridge/NBR-0004-after-gap/tasks.md"}}},{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+
+--- stderr
+
+--- exit: 0

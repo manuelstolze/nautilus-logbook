@@ -1,0 +1,287 @@
+## used key with a gap
+$ logbook "next" "NBR"
+--- stdout
+NBR-0003
+
+--- stderr
+
+--- exit: 0
+
+## used key with a gap (--json)
+$ logbook "next" "NBR" "--json"
+--- stdout
+{"key":"NBR","next":"NBR-0003"}
+
+--- stderr
+
+--- exit: 0
+
+## new key
+$ logbook "next" "ZZZ"
+--- stdout
+ZZZ-0001
+
+--- stderr
+
+--- exit: 0
+
+## new key (--json)
+$ logbook "next" "ZZZ" "--json"
+--- stdout
+{"key":"ZZZ","next":"ZZZ-0001"}
+
+--- stderr
+
+--- exit: 0
+
+## with repository and slug
+$ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing"
+--- stdout
+NBR-0003 changes/nautilus-bridge/NBR-0003-new-thing
+
+--- stderr
+
+--- exit: 0
+
+## with repository and slug (--json)
+$ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
+--- stdout
+{"key":"NBR","next":"NBR-0003","path":"changes/nautilus-bridge/NBR-0003-new-thing"}
+
+--- stderr
+
+--- exit: 0
+
+## slug before repository
+$ logbook "next" "NLO" "--slug" "new-thing" "--repo" "nautilus-logbook"
+--- stdout
+NLO-0002 changes/nautilus-logbook/NLO-0002-new-thing
+
+--- stderr
+
+--- exit: 0
+
+## slug before repository (--json)
+$ logbook "next" "NLO" "--slug" "new-thing" "--repo" "nautilus-logbook" "--json"
+--- stdout
+{"key":"NLO","next":"NLO-0002","path":"changes/nautilus-logbook/NLO-0002-new-thing"}
+
+--- stderr
+
+--- exit: 0
+
+## only repository
+$ logbook "next" "NBR" "--repo" "nautilus-bridge"
+--- stdout
+
+--- stderr
+ERROR: next needs both --repo and --slug, or neither
+
+--- exit: 1
+
+## only repository (--json)
+$ logbook "next" "NBR" "--repo" "nautilus-bridge" "--json"
+--- stdout
+{"error":"next needs both --repo and --slug, or neither"}
+
+--- stderr
+
+--- exit: 1
+
+## only slug
+$ logbook "next" "NBR" "--slug" "new-thing"
+--- stdout
+
+--- stderr
+ERROR: next needs both --repo and --slug, or neither
+
+--- exit: 1
+
+## only slug (--json)
+$ logbook "next" "NBR" "--slug" "new-thing" "--json"
+--- stdout
+{"error":"next needs both --repo and --slug, or neither"}
+
+--- stderr
+
+--- exit: 1
+
+## invalid key
+$ logbook "next" "nbr"
+--- stdout
+
+--- stderr
+ERROR: invalid repository key: nbr (expected <KEY>)
+
+--- exit: 1
+
+## invalid key (--json)
+$ logbook "next" "nbr" "--json"
+--- stdout
+{"error":"invalid repository key: nbr (expected <KEY>)"}
+
+--- stderr
+
+--- exit: 1
+
+## invalid key with repository and slug
+$ logbook "next" "N" "--repo" "nautilus-bridge" "--slug" "new-thing"
+--- stdout
+
+--- stderr
+ERROR: invalid repository key: N (expected <KEY>)
+
+--- exit: 1
+
+## invalid key with repository and slug (--json)
+$ logbook "next" "N" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
+--- stdout
+{"error":"invalid repository key: N (expected <KEY>)"}
+
+--- stderr
+
+--- exit: 1
+
+## invalid repository ID
+$ logbook "next" "NBR" "--repo" "Nautilus_Bridge" "--slug" "new-thing"
+--- stdout
+
+--- stderr
+ERROR: invalid repository ID: Nautilus_Bridge (expected lowercase kebab-case)
+
+--- exit: 1
+
+## invalid repository ID (--json)
+$ logbook "next" "NBR" "--repo" "Nautilus_Bridge" "--slug" "new-thing" "--json"
+--- stdout
+{"error":"invalid repository ID: Nautilus_Bridge (expected lowercase kebab-case)"}
+
+--- stderr
+
+--- exit: 1
+
+## invalid slug
+$ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "New-Thing"
+--- stdout
+
+--- stderr
+ERROR: invalid slug: New-Thing (expected lowercase kebab-case)
+
+--- exit: 1
+
+## invalid slug (--json)
+$ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "New-Thing" "--json"
+--- stdout
+{"error":"invalid slug: New-Thing (expected lowercase kebab-case)"}
+
+--- stderr
+
+--- exit: 1
+
+## without key
+$ logbook "next"
+--- stdout
+
+--- stderr
+ERROR: next requires a key
+
+--- exit: 2
+
+## without key (--json)
+$ logbook "next" "--json"
+--- stdout
+{"error":"next requires a key"}
+
+--- stderr
+
+--- exit: 2
+
+## option instead of key
+$ logbook "next" "--repo" "nautilus-bridge"
+--- stdout
+
+--- stderr
+ERROR: next requires a key
+
+--- exit: 2
+
+## option instead of key (--json)
+$ logbook "next" "--repo" "nautilus-bridge" "--json"
+--- stdout
+{"error":"next requires a key"}
+
+--- stderr
+
+--- exit: 2
+
+## unknown option
+$ logbook "next" "NBR" "--title" "x"
+--- stdout
+
+--- stderr
+ERROR: unknown next option: --title
+
+--- exit: 2
+
+## unknown option (--json)
+$ logbook "next" "NBR" "--title" "x" "--json"
+--- stdout
+{"error":"unknown next option: --title"}
+
+--- stderr
+
+--- exit: 2
+
+## option without value
+$ logbook "next" "NBR" "--repo"
+--- stdout
+
+--- stderr
+ERROR: missing value for --repo
+
+--- exit: 2
+
+## option without value (--json)
+$ logbook "next" "NBR" "--repo" "--json"
+--- stdout
+{"error":"missing value for --repo"}
+
+--- stderr
+
+--- exit: 2
+
+## without changes/
+$ logbook "next" "NBR"
+--- stdout
+NBR-0001
+
+--- stderr
+
+--- exit: 0
+
+## without changes/ (--json)
+$ logbook "next" "NBR" "--json"
+--- stdout
+{"key":"NBR","next":"NBR-0001"}
+
+--- stderr
+
+--- exit: 0
+
+## key in other folders
+$ logbook "next" "NBR"
+--- stdout
+NBR-0006
+
+--- stderr
+
+--- exit: 0
+
+## key in other folders (--json)
+$ logbook "next" "NBR" "--json"
+--- stdout
+{"key":"NBR","next":"NBR-0006"}
+
+--- stderr
+
+--- exit: 0
