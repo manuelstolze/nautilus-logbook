@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
+import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
@@ -295,5 +296,47 @@ describe("next change IDs", () => {
 
   test("rejects an invalid key", () => {
     assert.throws(() => nextChangeId(snapshot({}), "abc"), new CommandError("invalid repository key: abc (expected <KEY>)"));
+  });
+});
+
+describe("documents", () => {
+  const SPEC = "---\nstatus: approved\napproved: 2026-11-01\nticket: ABC-1\n---\n\n# Specification: X\n\nBody.\n";
+
+  test("splits a document into frontmatter fields and body", () => {
+    const parts = splitDocument(LABEL, SPEC);
+    assert.deepEqual({ ...documentFields(parts) }, { status: "approved", approved: "2026-11-01", ticket: "ABC-1" });
+    assert.equal(parts.body, "# Specification: X\n\nBody.\n");
+  });
+
+  test("sets, adds, and removes fields in order", () => {
+    let parts = splitDocument(LABEL, SPEC);
+    parts = setField(parts, "status", "done");
+    parts = setField(parts, "reason", "dropped");
+    parts = removeField(parts, "approved");
+    assert.equal(
+      joinDocument(parts),
+      "---\nstatus: done\nticket: ABC-1\nreason: dropped\n---\n\n# Specification: X\n\nBody.\n",
+    );
+  });
+
+  test("joins an unchanged document byte for byte, also with CRLF line endings", () => {
+    for (const text of [SPEC, SPEC.replaceAll("\n", "\r\n"), "---\nstatus: draft\n---\n", "---\nstatus: draft\n---"]) {
+      assert.equal(joinDocument(splitDocument(LABEL, text)), text);
+    }
+  });
+
+  test("keeps CRLF line endings for new fields", () => {
+    const parts = setField(splitDocument(LABEL, "---\r\nstatus: draft\r\n---\r\n"), "approved", "2026-11-01");
+    assert.equal(joinDocument(parts), "---\r\nstatus: draft\r\napproved: 2026-11-01\r\n---\r\n");
+  });
+
+  test("replaces the body after one blank line", () => {
+    const parts = setBody(splitDocument(LABEL, "---\nstatus: draft\n---\n# Old\n"), "# New\n");
+    assert.equal(joinDocument(parts), "---\nstatus: draft\n---\n\n# New\n");
+  });
+
+  test("rejects a document without frontmatter and a value that is not one line", () => {
+    assert.throws(() => splitDocument(LABEL, "# No frontmatter\n"), new CommandError(`${LABEL}: missing frontmatter opening '---'`));
+    assert.throws(() => setField(splitDocument(LABEL, SPEC), "reason", "two\nlines"), CommandError);
   });
 });
