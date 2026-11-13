@@ -69,6 +69,11 @@ export function entryLabel(repository: string, change: string, entry: string): s
   return `${changeLabel(repository, change)}/${entry}`;
 }
 
+/** The path of a document relative to `changes/`, as the change store and Git use it. */
+export function documentFile(repository: string, change: string, kind: DocumentKind): string {
+  return `${repository}/${change}/${kind}.md`;
+}
+
 /** The label of a document in a change folder in `changes/`. */
 export function documentLabel(repository: string, change: string, kind: DocumentKind): string {
   return entryLabel(repository, change, `${kind}.md`);

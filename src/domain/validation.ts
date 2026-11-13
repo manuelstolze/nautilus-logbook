@@ -24,7 +24,7 @@ import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type CheckFindings = { errors: string[]; warnings: string[] };
 
-const SETUP_HINT = `Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`;
+export const SETUP_HINT = `Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`;
 
 /** Validates one document's frontmatter and adds the errors. Returns its fields, or null when it has none. */
 export function validateDocument(
