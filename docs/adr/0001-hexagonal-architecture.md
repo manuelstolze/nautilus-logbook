@@ -10,7 +10,7 @@ This restructure comes before NLO-0007. NLO-0007 adds write commands, commits, a
 
 ## Considered options
 
-- **Functional core and imperative shell.** Rejected: it fits the Logbook well today, but the Bridge's decisions depend on intermediate I/O results, so its shell would grow into a thick, untested script, and every module should share one shape.
+- **Functional core and imperative shell.** Rejected: it fits the Logbook well, but the Bridge's decisions depend on intermediate I/O results, so its shell would grow into a thick, untested script.
 - **Classic layers.** Rejected: use cases import the real store and Git directly, so they stay tied to I/O and still need temporary folders to test.
 - **Full hexagonal**, with interfaces inside the core as well. Rejected as ceremony: ports only at real boundaries give the same testability.
 - **Vertical slices only.** Rejected: slices decide where files go but set no I/O boundary, so rules and I/O can mix again. The use cases are still organised per command.
