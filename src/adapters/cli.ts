@@ -5,7 +5,8 @@ import type { NextOptions, NextResult } from "../commands/next.ts";
 import type { ShowDocumentResult, ShowResult } from "../commands/show.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
-import { CommandError, DOCUMENTS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
+import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
+import type { ImplementationValues } from "../domain/edits.ts";
 import type { ListFilters } from "../domain/records.ts";
 
 // The terminal adapter: argument parsing, help text, and text or JSON output.
@@ -20,7 +21,12 @@ export type Command =
   | { name: "show"; changeId: string; document?: DocumentKind }
   | ({ name: "next" } & NextOptions)
   | { name: "check" }
-  | ({ name: "new" } & NewOptions);
+  | ({ name: "new" } & NewOptions)
+  | { name: "write"; changeId: string; document: DocumentKind; fix?: string }
+  | { name: "approve"; changeId: string; documents: string[] }
+  | { name: "done"; changeId: string }
+  | { name: "abandon"; changeId: string; reason?: string }
+  | { name: "record"; changeId: string; values: ImplementationValues };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
 export function readInvocation(argv: string[]): Invocation {
@@ -122,6 +128,19 @@ export function parseNewOptions(args: string[]): NewOptions {
   return { key: values[0], repository: options.repo, slug: options.slug, title: options.title };
 }
 
+/** Parses `<change-id>` with the given number of further positional arguments and options. */
+function parseChangeCommand(
+  command: string,
+  args: string[],
+  usage: string,
+  options: string[],
+  accepts: (count: number) => boolean,
+): { changeId: string; values: string[]; options: Record<string, string> } {
+  const { values, rest } = positionals(args);
+  if (values.length === 0 || !accepts(values.length - 1)) throw new Error(`${command} requires ${usage}`);
+  return { changeId: values[0], values: values.slice(1), options: parseOptions(command, rest, options) };
+}
+
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
@@ -133,6 +152,25 @@ export function parseCommand(args: string[]): Command {
     return { name: "check" };
   }
   if (command === "new") return { name: "new", ...parseNewOptions(commandArgs) };
+  if (command === "write") {
+    const parsed = parseChangeCommand("write", commandArgs, "<change-id> <spec|plan|tasks>", ["fix"], (count) => count === 1);
+    return { name: "write", changeId: parsed.changeId, document: parseDocument(parsed.values[0]), fix: parsed.options.fix };
+  }
+  if (command === "approve") {
+    const parsed = parseChangeCommand("approve", commandArgs, "<change-id> <spec plan|tasks>", [], (count) => count > 0);
+    return { name: "approve", changeId: parsed.changeId, documents: parsed.values };
+  }
+  if (command === "done") {
+    return { name: "done", changeId: parseChangeCommand("done", commandArgs, "<change-id>", [], (count) => count === 0).changeId };
+  }
+  if (command === "abandon") {
+    const parsed = parseChangeCommand("abandon", commandArgs, "<change-id>", ["reason"], (count) => count === 0);
+    return { name: "abandon", changeId: parsed.changeId, reason: parsed.options.reason };
+  }
+  if (command === "record") {
+    const parsed = parseChangeCommand("record", commandArgs, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
+    return { name: "record", changeId: parsed.changeId, values: parsed.options };
+  }
   throw new Error(`unknown command: ${command}`);
 }
 
@@ -157,6 +195,13 @@ export function parseSyncSetting(value: string | undefined): SyncSetting {
   if (value === "off") return { type: "off" };
   if (/^[0-9]+$/.test(value)) return { type: "interval", seconds: Number(value) };
   throw new CommandError(`NAUTILUS_LOGBOOK_SYNC_INTERVAL must be a number of seconds or off, not '${value}'`);
+}
+
+/** Reads a stream, such as standard input, to its end as UTF-8 text. */
+export async function readText(stream: AsyncIterable<Uint8Array | string>): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 /** Today's date in the local time zone, as YYYY-MM-DD. */

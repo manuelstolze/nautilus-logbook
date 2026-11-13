@@ -1,4 +1,5 @@
-import { CHANGES_DIR, CommandError, DOCUMENTS, type DocumentKind } from "../domain/change.ts";
+import { CHANGES_DIR, CommandError, documentFile, DOCUMENTS, type DocumentKind } from "../domain/change.ts";
+import type { NewTexts } from "../domain/edits.ts";
 import { findChange } from "../domain/records.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
 import { checkLogbook, SETUP_HINT } from "../domain/validation.ts";
@@ -20,6 +21,14 @@ export type WriteResult = {
   /** What the sync did, or null when the command did not sync. */
   sync: SyncReport | null;
 };
+
+/** The files of an edit's new texts in a change folder. */
+export function documentFiles(repository: string, folder: string, texts: NewTexts): WritePlan["files"] {
+  return DOCUMENTS.filter((kind) => texts[kind] !== undefined).map((kind) => ({
+    path: documentFile(repository, folder, kind),
+    text: texts[kind]!,
+  }));
+}
 
 function currentText(snapshot: Snapshot, path: string): string | null {
   const [repository, folder, file] = path.split("/");
