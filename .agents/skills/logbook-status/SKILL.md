@@ -10,15 +10,12 @@ Use this skill when the change owner asks to finish or abandon a Logbook change.
 ## Find the change
 
 1. Identify the change ID in the form `<KEY>-<NNNN>`. Ask the change owner if it is unclear.
-2. From the Logbook root, run `npm run logbook -- show <change-id>`.
-3. Read the change's `spec.md`, `plan.md`, and `tasks.md` when they exist. Check the current frontmatter. Check the Git status with `git -C changes status`.
-4. If the target specification has unrelated local edits, stop and ask the change owner before proceeding.
-
-Change folders live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `changes/` is its own Git repository, which the Logbook ignores. Run every Git command for change documents with `git -C changes`. Paths from `logbook show` start with `changes/`. Drop that prefix in `git -C changes` commands.
+2. From the Logbook root, run `npm run --silent logbook -- show <change-id>`. It prints each document's status.
+3. Read the documents with `npm run --silent logbook -- show <change-id> --document <spec|plan|tasks>` when they exist.
 
 Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
-A spec may also have the implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status`. The Bridge records them as facts about the implementation. This skill never edits them.
+A spec may also have the implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status`. The Bridge records them as facts about the implementation. This skill never changes them.
 
 ## Other ways to done
 
@@ -34,29 +31,22 @@ For example:
 
 For abandonment, ask the change owner to confirm the one-line reason too. Do not invent a reason.
 
-## Check the preconditions
+## Set the status
 
-After the change owner confirms, check these conditions:
+After the change owner confirms, run one command from the Logbook root:
 
-- **Done:** The specification is `approved`. The plan and task list are both `approved`. Each approved document has a valid `approved: YYYY-MM-DD` date. The specification keeps its existing approval date.
-- **Abandoned:** The change owner provided a non-empty, one-line reason. The specification can have any current status.
+- **Done:** `npm run --silent logbook -- done <change-id>`
+- **Abandoned:** `npm run --silent logbook -- abandon <change-id> --reason "<change owner's one-line reason>"`
 
-If a condition fails, stop and tell the change owner what is missing. Do not make a partial status change.
+The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in `changes/`, and syncs `changes/` with its remote:
 
-## Update the specification
+- `done` needs an approved specification, plan, and task list. It keeps the `approved` date and commits with `✅ chore(logbook): mark <change-id> done`.
+- `abandon` works from any status. It removes the `approved` date, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
 
-Edit only the `status`, `approved`, and `reason` fields in the frontmatter of `spec.md`. Do not edit the implementation fields, the body, the plan, or the task list.
+Do not edit the documents or run Git in `changes/` yourself.
 
-- **Done:** Change `status: approved` to `status: done`. Keep the `approved` date. Do not add a reason.
-- **Abandoned:** Set `status: abandoned`, remove any `approved` field, and add `reason: <change owner's one-line reason>`. Do not add an `approved` field.
+If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval or a document with uncommitted edits. If it says that `changes/` is not a Git repository, ask the change owner to set it up with `git init changes` or `git clone <url> changes`.
 
-Keep the reason on one line. If it contains characters that do not fit the simple `key: value` frontmatter format, ask the change owner to provide a plain one-line reason.
+## Report
 
-## Check and commit
-
-1. Run `npm run logbook -- check` from the Logbook root. If it reports errors, do not commit. Report the errors to the change owner. If it warns that `changes/` is missing or is not a Git repository, stop and ask the change owner to set it up with `git init changes` or `git clone <url> changes`.
-2. Review the diff with `git -C changes diff`. Confirm that only the target specification's frontmatter changed.
-3. Stage only that `spec.md` file with `git -C changes add <repository-id>/<change-folder>/spec.md`. Commit it with `git -C changes commit` and a Gitmoji conventional commit message, such as:
-   - `✅ chore(logbook): mark NBR-0001 done`
-   - `🚫 chore(logbook): abandon NBR-0001`
-4. Report the status change, check result, and commit ID. Do not push.
+Report the new status, the commit from the command's output, and any sync warning it printed, for example that the remote of `changes/` could not be reached and the commit stays local until a later write or `logbook sync`.

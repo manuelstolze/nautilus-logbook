@@ -45,8 +45,8 @@ nautilus-logbook/
 ├── scripts/logbook.ts      # entry point and composition root
 ├── src/
 │   ├── domain/             # Logbook rules, no I/O
-│   ├── commands/           # list, show, next, check, and the change store port
-│   └── adapters/           # file store and CLI
+│   ├── commands/           # one use case per command, the sync rules, and the ports
+│   └── adapters/           # file store, Git, and CLI
 ├── tests/                  # unit, use-case, golden-output, and import tests
 ├── package.json
 ├── package-lock.json
@@ -111,20 +111,20 @@ The specification's status is the status of the whole change.
 ## Flow
 
 1. **Draft the specification and plan together.** Both start as `draft`.
-2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The change is committed in the `changes/` repository.
-3. **Draft the task list** only after the specification and plan are approved. The change owner approves it separately.
+2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The agent records it with `logbook approve <change-id> spec plan`, which commits in the `changes/` repository.
+3. **Draft the task list** only after the specification and plan are approved. The change owner approves it separately, recorded with `logbook approve <change-id> tasks`.
 4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`. The Bridge's `bridge merge-request` command also sets it to `done` once the merge request is merged.
 
 ### Changes after approval
 
-Small fixes do not need a new approval. A small fix is a typo, a wording change that keeps the meaning, formatting, or a broken link. The commit message names the fix, for example `✏️ fix(logbook): typo in spec`.
+Small fixes do not need a new approval. A small fix is a typo, a wording change that keeps the meaning, formatting, or a broken link. `logbook write <change-id> <document> --fix "<what>"` keeps every status and date, and its commit message names the fix, for example `✏️ fix(logbook): typo in NLO-0001 spec`.
 
 Any other change to an approved document needs a new approval. This includes changes to the problem, scope, requirements, acceptance criteria, approach, verification, or tasks. The agent:
 
 1. Stops and asks the change owner. It never changes an approved document's content without the change owner's agreement.
-2. After agreement, edits the documents and sets the specification and plan back to `draft`. An existing task list also goes back to `draft`.
-3. Shows the change owner the changes compared with the approved version, using a diff from the `changes/` repository, for example `git -C changes diff`.
-4. Sets `approved` again only after the change owner approves, and commits in the `changes/` repository.
+2. After agreement, writes the documents with `logbook write` without `--fix`. Writing to an approved document sets the specification and plan back to `draft` and removes their `approved` dates. An existing task list also goes back to `draft`.
+3. Shows the change owner the changes compared with the approved version, using the history of the `changes/` repository.
+4. Approves again with `logbook approve` only after the change owner approves.
 
 The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` do not need a new approval either, in an `approved` or a `done` specification. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)).
 
@@ -139,14 +139,16 @@ A change is `done` once its implementation is merged into the target repository.
 
 The statuses have these conditions:
 
-- `done` requires an approved specification, plan, and task list. The `approved` date stays.
-- `abandoned` is allowed from any status and requires a `reason`.
+- `done` requires an approved specification, plan, and task list. The `approved` date stays. `logbook done <change-id>` sets it.
+- `abandoned` is allowed from any status and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it and removes the `approved` date.
 
 ## The `logbook` service
 
-`scripts/logbook.ts` is the entry point over the code in `src/`. It provides the `list`, `show`, `next`, and `check` commands. They read change folders only from `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+`scripts/logbook.ts` is the entry point over the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)): `list`, `show`, `next`, and `check` read, and `new`, `write`, `approve`, `done`, `abandon`, `record`, and `sync` write. They read and write change folders only in `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
 The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the four implementation fields come from `spec.md` and are `null` when absent. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
+
+`path` and the document paths in `documents` are deprecated. Other modules read and write document text through the commands instead. NLO-0007 keeps the paths so that the Bridge keeps working until it switches to the commands; a later Logbook change removes them after that switch.
 
 | Command | Purpose |
 | --- | --- |
@@ -154,6 +156,14 @@ The service prints compact text with one line per change by default. `--json` pr
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>]` | Print the next free change ID for a repository key. With `--repo` and `--slug`, also print the change folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
+| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `document`, `frontmatter`, and `body`. A missing document is an error. |
+| `new <key> --repo <id> --slug <slug> --title <title>` | Create the next change folder with `spec.md` and `plan.md` from the templates, the title filled in, both `draft`. It never creates `tasks.md`. |
+| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
+| `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
+| `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
+| `abandon <change-id> --reason <one line>` | Set the specification to `abandoned` with the reason. |
+| `record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>]` | Set implementation fields in `spec.md`. The status and `approved` date stay. |
+| `sync` | Pull and push `changes/` now and report `pulled`, `pushed`, `pulled and pushed`, `nothing to do`, `no remote`, or the error. |
 
 `show` accepts a change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
 
@@ -180,7 +190,7 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - Files in a change folder other than `spec.md`, `plan.md`, and `tasks.md`, and a missing `spec.md` or `plan.md`.
 - Missing or invalid frontmatter, invalid statuses, and `approved` or `reason` fields that do not match the status.
 - A specification and plan whose approval states differ.
-- A task list without an approved specification and plan.
+- An approved task list without an approved specification and plan. A `draft` task list is allowed, because a change after approval sets every document back to `draft`.
 - A `done` specification without an approved task list.
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
@@ -188,18 +198,52 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - `changes/` is missing. The warning names the setup commands `git init changes` and `git clone <url> changes`.
 - `changes/` exists but is not a Git repository, so approvals cannot be committed.
 
-Agents create change folders by copying the templates and run `npm run logbook -- check` afterwards.
+Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in `changes/`.
+
+### Write commands
+
+Each write command prints one line by default. With `--json`, it returns `id`, the `documents` it changed, the new `statuses` of the change's documents, the `commit`, and a `sync` object when it pulled, pushed, or warned. Errors exit with code 1 for an invalid request or a failed check, and 2 for an unexpected error.
+
+- **Commits.** Each write command stages and commits only the documents it changed in `changes/`, with a fixed message. Writing identical text or recording unchanged values makes no commit.
+
+  | Command | Commit message |
+  | --- | --- |
+  | `new` | `📝 docs(logbook): draft <change-id> spec and plan` |
+  | `write` | `📝 docs(logbook): draft <change-id> <document>` |
+  | `write --fix` | `✏️ fix(logbook): <what> in <change-id> <document>` |
+  | `approve` | `📝 docs(logbook): approve <change-id> spec and plan` or `📝 docs(logbook): approve <change-id> tasks` |
+  | `done` | `✅ chore(logbook): mark <change-id> done` |
+  | `abandon` | `🚫 chore(logbook): abandon <change-id>` |
+  | `record` | `🔗 chore(logbook): record <change-id> branch` when only `remote` or `branch` change, otherwise `🔗 chore(logbook): record <change-id> merge request` |
+
+- **Checks.** A write command runs the validation of `logbook check` on the result. When the write adds an error, it restores every file it touched, makes no commit, and reports the errors. Errors the Logbook already had do not count.
+- **Uncommitted edits.** A write command refuses to change a document that has uncommitted edits in `changes/`.
+- **Git.** The write commands and `sync` need `changes/` to be a Git repository and stop with the setup hint otherwise. Git always runs with `changes/.git` as its repository.
+- **Lock.** The write commands and `sync` hold the lock `changes/.git/logbook.lock` while they run. A second command waits up to 10 seconds, then stops with an error that names the lock. A lock left by a process that no longer runs is removed.
+
+### Syncing with the remote
+
+The Logbook keeps `changes/` in sync with its remote when the branch of `changes/` has an upstream, for example after `git clone <url> changes`. It acts only when a command runs.
+
+- **On write.** Every write command pulls before it writes and pushes after it commits. A pull only fast-forwards. When local commits and the remote have diverged, the command rebases the local commits onto the remote once and runs the check. A conflicting rebase is aborted and the command stops; a failed check, for example two changes with the same ID from two machines, stops it too. A rejected push is rebased once, checked, and pushed again. The Logbook never force-pushes.
+- **On read.** `list`, `show`, `next`, and `check` pull first when the last fetch, the time of `changes/.git/FETCH_HEAD`, is older than the sync interval. They only fast-forward and never push. When the remote cannot be reached or has diverged, they read the local state and warn.
+- **Unreachable remote.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit. `logbook sync` reports the error.
+- **No prompts.** Git runs with `GIT_TERMINAL_PROMPT=0` and, when `GIT_SSH_COMMAND` is not set, `ssh -o BatchMode=yes`. A fetch or push stops after 60 seconds.
+- **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command.
+- **No remote.** Without a remote or upstream, every command works locally and prints nothing about syncing.
+
+Warnings go to standard error in text output. `check --json` adds them to its `warnings`.
 
 ## Code structure
 
 The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-architecture.md)). [Rule VI of the constitution](../CONSTITUTION.md#vi-the-core-does-no-io) sets the dependency rule, and `tests/architecture.test.ts` enforces it.
 
-- **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, and the validation of `check`. `src/commands/` holds one use case per command. Each use case returns data and an exit status.
-- **Port:** `src/commands/ports.ts` defines the change store, the core's only port. It loads the Logbook root, `changes/`, and the change folders with their documents as one snapshot.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/cli.ts` parses arguments and renders text or JSON.
+- **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, and the commit messages. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
+- **Ports:** `src/commands/ports.ts` defines the core's two ports. `ChangeStore` loads the Logbook root, `changes/`, and the change folders with their documents as one snapshot, reads the templates, writes documents, and restores them. `ChangesGit` runs Git in `changes/` and holds the lock there.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` parses arguments, reads standard input and the sync setting, and renders text or JSON.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and maps errors to exit codes.
 
-Use-case tests use the in-memory store in `tests/fakes/`. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
+Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. `tests/git-cli.test.ts` and `tests/commands-cli.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
 
 ## Git
 
@@ -207,7 +251,7 @@ The Logbook is a Git repository for the tool: scripts, templates, docs, and skil
 
 ### The `changes/` repository
 
-The change documents live in `changes/`, a separate Git repository. The Logbook ignores `changes/` completely, so the tool can be shared without the change content. Approvals, status changes, and fixes to change documents are commits in `changes/`, and its history keeps every earlier version. The change owner chooses the repository ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-changes)): a local one, or a clone of any remote that serves as backup and sharing. The Logbook names no repository and never pushes.
+The change documents live in `changes/`, a separate Git repository. The Logbook ignores `changes/` completely, so the tool can be shared without the change content. Every write command commits in `changes/`, and its history keeps every earlier version. The change owner chooses the repository ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-changes)): a local one, or a clone of any remote that serves as backup and sharing. The Logbook names no repository. With a remote, it keeps `changes/` in sync as described in [Syncing with the remote](#syncing-with-the-remote), and pushes only to that remote.
 
 Set it up once in a new Logbook checkout, either as a local repository or as a clone:
 
@@ -217,15 +261,13 @@ git init changes
 git clone <url> changes
 ```
 
-Commit change documents from the Logbook root with `git -C changes`, for example `git -C changes add nautilus-logbook/NLO-0004-separate-change-data` and `git -C changes commit`.
+The write commands commit for you. Do not commit change documents with `git -C changes` yourself.
 
 ## Not in version 1
 
 - Beads or any other task tracking.
 - Implementation progress in `tasks.md`.
 - ADRs.
-- Pushing to a remote.
-- Script commands that write documents.
 
 ## Open points
 
