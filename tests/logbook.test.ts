@@ -22,6 +22,14 @@ async function createFixture(): Promise<Fixture> {
   const script = join(root, "scripts", "logbook.ts");
   await mkdir(join(root, "scripts"), { recursive: true });
   await copyFile(SOURCE_SCRIPT, script);
+  const copySources = async (from: string, to: string): Promise<void> => {
+    await mkdir(to, { recursive: true });
+    for (const entry of await readdir(from, { withFileTypes: true })) {
+      if (entry.isDirectory()) await copySources(join(from, entry.name), join(to, entry.name));
+      else await copyFile(join(from, entry.name), join(to, entry.name));
+    }
+  };
+  await copySources(join(PROJECT_ROOT, "src"), join(root, "src"));
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
   await mkdir(join(root, "changes", ".git"), { recursive: true });
   await mkdir(join(root, "changes", "demo-repo"));
