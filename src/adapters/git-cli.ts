@@ -1,0 +1,243 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import type { ChangesGit } from "../commands/ports.ts";
+
+type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
+type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
+type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
+type Run = { status: number | null; stdout: string; stderr: string; timedOut: boolean };
+
+export type GitCliOptions = {
+  /** How long a command that reaches the remote may run. */
+  timeoutSeconds?: number;
+  /** How often a waiting lock looks again. */
+  lockPollMilliseconds?: number;
+  env?: NodeJS.ProcessEnv;
+};
+
+/** A lock file without a process ID yet is treated as stale after this time. */
+const EMPTY_LOCK_GRACE_MILLISECONDS = 2000;
+
+function lastLine(text: string): string {
+  return text.trim().split("\n").at(-1)?.trim() || "unknown error";
+}
+
+function isRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Git in `changes/`. Every command runs with `changes/.git` as its Git
+ * directory, so Git never falls back to a repository around `changes/`.
+ * It never prompts, never forces a push, and stops a command that reaches
+ * the remote after the timeout.
+ */
+export class GitCli implements ChangesGit {
+  readonly changesRoot: string;
+  private readonly timeoutSeconds: number;
+  private readonly lockPollMilliseconds: number;
+  private readonly env: NodeJS.ProcessEnv;
+
+  constructor(changesRoot: string, options: GitCliOptions = {}) {
+    this.changesRoot = resolve(changesRoot);
+    this.timeoutSeconds = options.timeoutSeconds ?? 60;
+    this.lockPollMilliseconds = options.lockPollMilliseconds ?? 100;
+    const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
+    for (const name of ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"]) {
+      delete env[name];
+    }
+    this.env = {
+      ...env,
+      GIT_DIR: join(this.changesRoot, ".git"),
+      GIT_WORK_TREE: this.changesRoot,
+      GIT_TERMINAL_PROMPT: "0",
+      GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? "ssh -o BatchMode=yes",
+      LC_ALL: "C",
+    };
+  }
+
+  /** The environment Git runs with. */
+  environment(): NodeJS.ProcessEnv {
+    return { ...this.env };
+  }
+
+  private run(args: string[], remote = false): Run {
+    if (!existsSync(this.changesRoot)) return { status: null, stdout: "", stderr: "changes/ not found", timedOut: false };
+    const result = spawnSync("git", args, {
+      cwd: this.changesRoot,
+      env: this.env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: remote ? this.timeoutSeconds * 1000 : undefined,
+      killSignal: "SIGKILL",
+    });
+    const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? String(result.error ?? ""), timedOut };
+  }
+
+  private ok(args: string[]): string | null {
+    const result = this.run(args);
+    return result.status === 0 ? result.stdout.trim() : null;
+  }
+
+  private gitDir(): string | null {
+    return this.ok(["rev-parse", "--absolute-git-dir"]);
+  }
+
+  /** The remote and the branch on it that the current branch tracks. */
+  private tracking(): { remote: string; merge: string } | null {
+    const branch = this.ok(["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (!branch) return null;
+    const remote = this.ok(["config", "--get", `branch.${branch}.remote`]);
+    const merge = this.ok(["config", "--get", `branch.${branch}.merge`]);
+    return remote && merge && remote !== "." ? { remote, merge } : null;
+  }
+
+  private hasUpstreamCommit(): boolean {
+    return this.ok(["rev-parse", "--verify", "--quiet", "@{upstream}"]) !== null;
+  }
+
+  async isRepository(): Promise<boolean> {
+    return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
+  }
+
+  async upstream(): Promise<string | null> {
+    const tracking = this.tracking();
+    return tracking && `${tracking.remote}/${tracking.merge.replace(/^refs\/heads\//, "")}`;
+  }
+
+  async isDirty(paths: string[]): Promise<string[]> {
+    if (paths.length === 0) return [];
+    const result = this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
+    if (result.status !== 0) throw new Error(`git status failed in changes/: ${lastLine(result.stderr)}`);
+    const dirty = new Set(result.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
+    return paths.filter((path) => dirty.has(path));
+  }
+
+  async secondsSinceFetch(): Promise<number | null> {
+    const gitDir = this.gitDir();
+    if (gitDir === null) return null;
+    try {
+      return Math.max(0, (Date.now() - statSync(join(gitDir, "FETCH_HEAD")).mtimeMs) / 1000);
+    } catch {
+      return null;
+    }
+  }
+
+  async fetchRemote(): Promise<GitOutcome> {
+    const tracking = this.tracking();
+    if (tracking === null) return { type: "failed", message: "the current branch has no upstream" };
+    const before = this.ok(["rev-parse", "--verify", "--quiet", "@{upstream}"]);
+    const result = this.run(["fetch", "--quiet", tracking.remote], true);
+    if (result.timedOut) return { type: "timeout" };
+    if (result.status !== 0) return { type: "unreachable", message: lastLine(result.stderr) };
+    return { type: "ok", changed: this.ok(["rev-parse", "--verify", "--quiet", "@{upstream}"]) !== before };
+  }
+
+  async pullFastForward(): Promise<GitOutcome> {
+    if (!this.hasUpstreamCommit()) return { type: "ok", changed: false };
+    const before = this.ok(["rev-parse", "--verify", "--quiet", "HEAD"]);
+    const result = this.run(["merge", "--ff-only", "--quiet", "@{upstream}"]);
+    if (result.status === 0) return { type: "ok", changed: this.ok(["rev-parse", "HEAD"]) !== before };
+    const ancestor = (from: string, to: string) => this.run(["merge-base", "--is-ancestor", from, to]).status === 0;
+    if (before !== null && !ancestor("HEAD", "@{upstream}") && !ancestor("@{upstream}", "HEAD")) return { type: "rejected" };
+    return { type: "failed", message: lastLine(result.stderr) };
+  }
+
+  async rebaseOntoUpstream(): Promise<GitOutcome> {
+    const result = this.run(["rebase", "--quiet", "@{upstream}"]);
+    if (result.status === 0) return { type: "ok", changed: true };
+    const gitDir = this.gitDir();
+    if (gitDir && (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply")))) return { type: "conflict" };
+    return { type: "failed", message: lastLine(result.stderr) };
+  }
+
+  async abortRebase(): Promise<GitOutcome> {
+    const result = this.run(["rebase", "--abort"]);
+    return result.status === 0 ? { type: "ok", changed: true } : { type: "failed", message: lastLine(result.stderr) };
+  }
+
+  async push(): Promise<GitOutcome> {
+    const tracking = this.tracking();
+    if (tracking === null) return { type: "failed", message: "the current branch has no upstream" };
+    if (this.ok(["rev-parse", "--verify", "--quiet", "HEAD"]) === null) return { type: "ok", changed: false };
+    if (this.hasUpstreamCommit() && this.ok(["rev-list", "--count", "@{upstream}..HEAD"]) === "0") {
+      return { type: "ok", changed: false };
+    }
+    const result = this.run(["push", "--porcelain", tracking.remote, `HEAD:${tracking.merge}`], true);
+    if (result.timedOut) return { type: "timeout" };
+    if (result.status === 0) return { type: "ok", changed: true };
+    if (/^!/m.test(result.stdout)) return { type: "rejected" };
+    return { type: "unreachable", message: lastLine(result.stderr) };
+  }
+
+  async head(): Promise<string> {
+    const head = this.ok(["rev-parse", "HEAD"]);
+    if (head === null) throw new Error("changes/ has no commit");
+    return head;
+  }
+
+  async commit(paths: string[], message: string): Promise<CommitOutcome> {
+    const add = this.run(["add", "--", ...paths]);
+    const result = add.status === 0 ? this.run(["commit", "--quiet", "-m", message, "--", ...paths]) : add;
+    if (result.status !== 0) {
+      this.run(["reset", "--quiet", "--", ...paths]);
+      return { type: "failed", message: lastLine(result.stderr || result.stdout) };
+    }
+    return { type: "ok", commit: await this.head() };
+  }
+
+  async lock(timeoutSeconds: number): Promise<LockOutcome> {
+    const gitDir = this.gitDir();
+    if (gitDir === null) throw new Error("changes/ is not a Git repository");
+    const path = join(gitDir, "logbook.lock");
+    const label = relative(dirname(realpathSync(this.changesRoot)), path);
+    const deadline = Date.now() + timeoutSeconds * 1000;
+    const pid = String(process.pid);
+    for (;;) {
+      try {
+        writeFileSync(path, `${pid}\n`, { flag: "wx" });
+        return {
+          type: "ok",
+          release: async () => {
+            try {
+              if (readFileSync(path, "utf8").trim() === pid) unlinkSync(path);
+            } catch {
+              // The lock is already gone.
+            }
+          },
+        };
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+      }
+      if (this.isStale(path)) {
+        try {
+          unlinkSync(path);
+        } catch {
+          // Another process removed it first.
+        }
+        continue;
+      }
+      if (Date.now() >= deadline) return { type: "locked", lock: label };
+      await sleep(this.lockPollMilliseconds);
+    }
+  }
+
+  /** Whether a lock file belongs to a process that no longer runs. */
+  private isStale(path: string): boolean {
+    try {
+      const owner = Number.parseInt(readFileSync(path, "utf8").trim(), 10);
+      if (Number.isInteger(owner) && owner > 0) return !isRunning(owner);
+      return Date.now() - statSync(path).mtimeMs > EMPTY_LOCK_GRACE_MILLISECONDS;
+    } catch {
+      return false;
+    }
+  }
+}
