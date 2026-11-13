@@ -1,0 +1,299 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
+import { parseFrontmatter } from "../src/domain/frontmatter.ts";
+import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
+import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
+import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
+
+// Pure domain rules on literals, without temporary folders.
+
+const LABEL = "changes/repo/ABC-0001-x/spec.md";
+
+function text(frontmatter: string): DocumentRead {
+  return { type: "text", text: `---\n${frontmatter}\n---\n` };
+}
+
+function validate(kind: DocumentKind, frontmatter: string): string[] {
+  const errors: string[] = [];
+  validateDocument(LABEL, kind, text(frontmatter), errors);
+  return errors;
+}
+
+function implementationErrors(values: Record<string, string>): string[] {
+  const errors: string[] = [];
+  validateImplementationFields(LABEL, values, errors);
+  return errors;
+}
+
+type Documents = Partial<Record<DocumentKind, string>>;
+
+function folder(name: string, documents: Documents = { spec: "status: draft", plan: "status: draft" }): ChangeFolder {
+  const read = (kind: DocumentKind): DocumentRead => (documents[kind] === undefined ? { type: "missing" } : text(documents[kind]));
+  return {
+    name,
+    entries: Object.keys(documents).sort().map((kind) => ({ name: `${kind}.md`, isFile: true })),
+    documents: { spec: read("spec"), plan: read("plan"), tasks: read("tasks") },
+  };
+}
+
+function snapshot(repositories: Record<string, ChangeFolder[]>): Snapshot {
+  return {
+    root: "/logbook",
+    rootExists: true,
+    changesExists: true,
+    changesIsGitRepository: true,
+    rootFolders: [],
+    repositories: Object.entries(repositories).map(([name, changes]) => ({ name, changes })),
+  };
+}
+
+function changeErrors(documents: Documents): string[] {
+  return checkLogbook(snapshot({ repo: [folder("ABC-0001-x", documents)] })).errors;
+}
+
+describe("frontmatter", () => {
+  test("parses key: value lines and skips blank lines", () => {
+    const result = parseFrontmatter(LABEL, "---\r\nstatus: draft\r\n\r\nticket:  ABC-1 \r\n---\r\n# Title\n");
+    assert.deepEqual(result.errors, []);
+    assert.deepEqual({ ...result.values }, { status: "draft", ticket: "ABC-1" });
+  });
+
+  test("requires the opening and closing ---", () => {
+    assert.deepEqual(parseFrontmatter(LABEL, "status: draft\n"), {
+      values: null,
+      errors: [`${LABEL}: missing frontmatter opening '---'`],
+    });
+    assert.deepEqual(parseFrontmatter(LABEL, "---\nstatus: draft\n"), {
+      values: null,
+      errors: [`${LABEL}: missing frontmatter closing '---'`],
+    });
+  });
+
+  test("reports lines without a colon, invalid keys, empty values, and duplicates", () => {
+    const result = parseFrontmatter(LABEL, "---\nno colon\nBad_Key: x\n9key: x\nempty:\nstatus: draft\nstatus: done\n---\n");
+    assert.deepEqual(result.errors, [
+      `${LABEL}:2: expected a key: value line`,
+      `${LABEL}:3: invalid frontmatter field`,
+      `${LABEL}:4: invalid frontmatter field`,
+      `${LABEL}:5: invalid frontmatter field`,
+      `${LABEL}:7: duplicate field 'status'`,
+    ]);
+    assert.deepEqual({ ...result.values }, { status: "draft" });
+  });
+
+  test("reports a document that cannot be read", () => {
+    const errors: string[] = [];
+    const values = validateDocument(LABEL, "spec", { type: "unreadable", error: "TypeError: bad" }, errors);
+    assert.equal(values, null);
+    assert.deepEqual(errors, [`cannot read ${LABEL}: TypeError: bad`]);
+  });
+});
+
+describe("implementation fields", () => {
+  const remote = "https://example.com/a.git";
+
+  test("accepts each remote form with a branch", () => {
+    for (const form of [remote, "ssh://example.com/a.git", "ssh://git@example.com/a.git", "git@example.com:team/a.git"]) {
+      assert.deepEqual(implementationErrors({ remote: form, branch: "main" }), [], form);
+    }
+  });
+
+  test("pairs remote and branch", () => {
+    assert.deepEqual(implementationErrors({ remote }), [`${LABEL}: remote requires branch`]);
+    assert.deepEqual(implementationErrors({ branch: "main" }), [`${LABEL}: branch requires remote`]);
+  });
+
+  test("pairs the merge request with its status, remote, and branch", () => {
+    assert.deepEqual(implementationErrors({ "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
+      `${LABEL}: merge-request requires remote and branch`,
+    ]);
+    assert.deepEqual(implementationErrors({ remote, branch: "main", "merge-request": "https://example.com/mr/1" }), [
+      `${LABEL}: merge-request requires merge-request-status`,
+    ]);
+    assert.deepEqual(implementationErrors({ remote, branch: "main", "merge-request-status": "open" }), [
+      `${LABEL}: merge-request-status requires merge-request`,
+    ]);
+  });
+
+  test("accepts only the merge request statuses", () => {
+    const values = { remote, branch: "main", "merge-request": "https://example.com/mr/1" };
+    for (const status of ["draft", "open", "merged", "closed"]) {
+      assert.deepEqual(implementationErrors({ ...values, "merge-request-status": status }), []);
+    }
+    assert.deepEqual(implementationErrors({ ...values, "merge-request-status": "pending" }), [
+      `${LABEL}: merge-request-status must be one of closed, draft, merged, open`,
+    ]);
+  });
+
+  test("rejects remotes with credentials, a query, a fragment, or another form", () => {
+    const message = `${LABEL}: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment`;
+    for (const form of [
+      "https://user@example.com/a.git",
+      "ssh://user:secret@example.com/a.git",
+      "https://example.com/a.git?token=x",
+      "https://example.com/a.git#main",
+      "git@example.com:team/a.git?x=1",
+      "http://example.com/a.git",
+      "example.com/a.git",
+    ]) {
+      assert.deepEqual(implementationErrors({ remote: form, branch: "main" }), [message], form);
+    }
+  });
+
+  test("requires an https merge request without user information", () => {
+    const values = { remote, branch: "main", "merge-request-status": "open" };
+    for (const mergeRequest of ["http://example.com/mr/1", "https://user@example.com/mr/1"]) {
+      assert.deepEqual(implementationErrors({ ...values, "merge-request": mergeRequest }), [
+        `${LABEL}: merge-request must be an https:// URL without user information`,
+      ]);
+    }
+  });
+
+  test("rejects invalid branch names", () => {
+    const message = `${LABEL}: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'`;
+    for (const branch of ["a b", "a..b", "-a", "/a", "a/", "a.lock"]) {
+      assert.deepEqual(implementationErrors({ remote, branch }), [message], branch);
+    }
+    assert.deepEqual(implementationErrors({ remote, branch: "feat/NLO-0008-x" }), []);
+  });
+
+  test("allows implementation fields only in the specification", () => {
+    assert.deepEqual(validate("plan", "status: draft\nremote: https://example.com/a.git"), [
+      `${LABEL}: unknown frontmatter field 'remote'`,
+    ]);
+  });
+});
+
+describe("statuses, approval, and reasons", () => {
+  test("accepts each document's statuses", () => {
+    assert.deepEqual(validate("spec", "status: draft"), []);
+    assert.deepEqual(validate("spec", "status: done\napproved: 2026-11-01"), []);
+    assert.deepEqual(validate("spec", "status: abandoned\nreason: dropped"), []);
+    assert.deepEqual(validate("plan", "status: done\napproved: 2026-11-01"), [
+      `${LABEL}: invalid or missing status; expected one of approved, draft`,
+    ]);
+    assert.deepEqual(validate("tasks", "approved: 2026-11-01"), [
+      `${LABEL}: invalid or missing status; expected one of approved, draft`,
+      `${LABEL}: approved is only allowed when status is approved or done`,
+    ]);
+  });
+
+  test("requires a valid approval date exactly when approved or done", () => {
+    assert.deepEqual(validate("spec", "status: approved"), [`${LABEL}: status 'approved' requires approved date`]);
+    assert.deepEqual(validate("spec", "status: draft\napproved: 2026-11-01"), [
+      `${LABEL}: approved is only allowed when status is approved or done`,
+    ]);
+    for (const date of ["2026-02-30", "2026-2-1", "yesterday"]) {
+      assert.deepEqual(validate("spec", `status: approved\napproved: ${date}`), [
+        `${LABEL}: approved must be a valid YYYY-MM-DD date`,
+      ]);
+    }
+  });
+
+  test("requires a reason exactly when abandoned", () => {
+    assert.deepEqual(validate("spec", "status: abandoned"), [`${LABEL}: abandoned status requires a reason`]);
+    assert.deepEqual(validate("spec", "status: draft\nreason: none"), [
+      `${LABEL}: reason is only allowed when status is abandoned`,
+    ]);
+    assert.deepEqual(validate("plan", "status: draft\nreason: none"), [`${LABEL}: unknown frontmatter field 'reason'`]);
+  });
+
+  test("keeps the specification and plan approval together", () => {
+    assert.deepEqual(changeErrors({ spec: "status: approved\napproved: 2026-11-01", plan: "status: draft" }), [
+      "specification and plan approval states differ in changes/repo/ABC-0001-x",
+    ]);
+    assert.deepEqual(
+      changeErrors({ spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-02" }),
+      ["specification and plan approval dates differ in changes/repo/ABC-0001-x"],
+    );
+    assert.deepEqual(changeErrors({ spec: "status: abandoned\nreason: x", plan: "status: approved\napproved: 2026-11-01" }), []);
+  });
+
+  test("requires an approved specification and plan for a task list", () => {
+    assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: draft" }), [
+      "task list requires an approved specification and plan in changes/repo/ABC-0001-x",
+    ]);
+    const approved = { spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
+    assert.deepEqual(changeErrors({ ...approved, tasks: "status: draft" }), []);
+  });
+
+  test("requires an approved task list for done", () => {
+    const done = { spec: "status: done\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
+    assert.deepEqual(changeErrors(done), ["done specification requires an approved task list in changes/repo/ABC-0001-x"]);
+    assert.deepEqual(changeErrors({ ...done, tasks: "status: draft" }), [
+      "done specification requires an approved task list in changes/repo/ABC-0001-x",
+    ]);
+    assert.deepEqual(changeErrors({ ...done, tasks: "status: approved\napproved: 2026-11-02" }), []);
+  });
+});
+
+describe("tickets, keys, change IDs, and folders", () => {
+  test("checks the ticket form only in the specification", () => {
+    assert.deepEqual(validate("spec", "status: draft\nticket: ABC-12"), []);
+    for (const ticket of ["abc-12", "ABC12", "1BC-12", "ABC-"]) {
+      assert.deepEqual(validate("spec", `status: draft\nticket: ${ticket}`), [`${LABEL}: ticket must look like ABC-123`], ticket);
+    }
+    assert.deepEqual(validate("tasks", "status: draft\nticket: ABC-12"), [`${LABEL}: unknown frontmatter field 'ticket'`]);
+  });
+
+  test("matches keys, change IDs, and change folder names", () => {
+    for (const key of ["AB", "N2", "ABCDE"]) assert.ok(KEY.test(key), key);
+    for (const key of ["A", "ABCDEF", "2AB", "ab"]) assert.ok(!KEY.test(key), key);
+    assert.ok(CHANGE_ID.test("NLO-0008"));
+    assert.ok(!CHANGE_ID.test("NLO-8"));
+    assert.ok(CHANGE_NAME.test("NLO-0008-hexagonal-architecture"));
+    for (const name of ["NLO-0008", "NLO-0008-Bad", "NLO-0008-bad_slug", "nlo-0008-x"]) assert.ok(!CHANGE_NAME.test(name), name);
+  });
+
+  test("checks repository IDs and slugs", () => {
+    requireRepositoryId("nautilus-logbook");
+    requireSlug("hexagonal-architecture");
+    assert.throws(() => requireRepositoryId("Nautilus"), CommandError);
+    assert.throws(() => requireSlug("a--b"), CommandError);
+    assert.equal(changePath("nautilus-logbook", "NLO-0008", "x"), "changes/nautilus-logbook/NLO-0008-x");
+  });
+
+  test("reports invalid folder names, number 0000, and repository folder names", () => {
+    const result = checkLogbook(snapshot({ Bad_Repo: [folder("bad"), folder("ABC-0000-zero")] }));
+    assert.deepEqual(result.errors, [
+      "invalid repository folder name: Bad_Repo (expected lowercase kebab-case)",
+      "invalid change folder name: changes/Bad_Repo/bad (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)",
+      "invalid change folder number in changes/Bad_Repo/ABC-0000-zero: numbering starts at 0001",
+    ]);
+  });
+
+  test("reports missing required documents", () => {
+    assert.deepEqual(changeErrors({ plan: "status: draft" }), ["missing required document: changes/repo/ABC-0001-x/spec.md"]);
+  });
+
+  test("reports duplicate change IDs and keys in two repository folders", () => {
+    const result = checkLogbook(
+      snapshot({
+        "repo-a": [folder("ABC-0001-one"), folder("ABC-0001-two"), folder("XYZ-0001-other")],
+        "repo-b": [folder("ABC-0002-elsewhere")],
+      }),
+    );
+    assert.deepEqual(result.errors, [
+      "repository folder 'repo-a' uses more than one key: ABC, XYZ",
+      "key 'ABC' is used in more than one repository folder: repo-a, repo-b",
+      "change ID 'ABC-0001' is used by more than one change folder: changes/repo-a/ABC-0001-one, changes/repo-a/ABC-0001-two",
+    ]);
+  });
+});
+
+describe("next change IDs", () => {
+  test("fills the lowest gap and ignores other keys", () => {
+    const logbook = snapshot({
+      "repo-a": [folder("ABC-0001-one"), folder("ABC-0003-three"), folder("XYZ-0002-other")],
+      "repo-b": [folder("ABC-0002-elsewhere"), folder("ABC-0005-bad_slug")],
+    });
+    assert.equal(nextChangeId(logbook, "ABC"), "ABC-0004");
+    assert.equal(nextChangeId(logbook, "XYZ"), "XYZ-0001");
+    assert.equal(nextChangeId(logbook, "NEW"), "NEW-0001");
+  });
+
+  test("rejects an invalid key", () => {
+    assert.throws(() => nextChangeId(snapshot({}), "abc"), new CommandError("invalid repository key: abc (expected <KEY>)"));
+  });
+});
