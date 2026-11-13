@@ -57,6 +57,8 @@ export interface ChangesGit {
   abortRebase(): Promise<GitOutcome>;
   /** Pushes the branch to its upstream, never with force; `rejected` when the remote has other commits. */
   push(): Promise<GitOutcome>;
+  /** The commit of the current branch, for example after a rebase moved a new commit. */
+  head(): Promise<string>;
   /** Stages and commits only these paths. */
   commit(paths: string[], message: string): Promise<CommitOutcome>;
   /** Takes the lock on `changes/`, waiting up to `timeoutSeconds`. */

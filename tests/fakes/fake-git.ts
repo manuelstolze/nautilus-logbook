@@ -107,6 +107,10 @@ export class FakeGit implements ChangesGit {
     return { type: "ok", changed };
   }
 
+  async head(): Promise<string> {
+    return this.local[this.local.length - 1];
+  }
+
   async commit(paths: string[], message: string): Promise<CommitOutcome> {
     this.calls.push("commit");
     const id = `commit-${this.commits.length + 1}`;
