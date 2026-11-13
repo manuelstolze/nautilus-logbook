@@ -13,16 +13,15 @@ import {
   type DocumentKind,
   type DocumentStatus,
 } from "./change.ts";
-import { documentFrontmatter } from "./frontmatter.ts";
+import { documentFrontmatter, type FrontmatterResult } from "./frontmatter.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type ListFilters = { repository?: string; status?: string };
 
-function documentStatus(document: DocumentRead): string {
+function documentStatus(document: DocumentRead, frontmatter: FrontmatterResult): string {
   if (document.type === "missing") return "missing";
-  const { values } = documentFrontmatter("", document);
-  if (values === null) return "invalid";
-  return values.status ?? "invalid";
+  if (frontmatter.values === null) return "invalid";
+  return frontmatter.values.status ?? "invalid";
 }
 
 /** The record of a change folder. Throws when the folder name is not a change name. */
@@ -32,13 +31,13 @@ export function changeRecord(repository: string, change: ChangeFolder): ChangeRe
     throw new Error(`invalid change folder name: ${changeLabel(repository, change.name)}`);
   }
   const documents = {} as Record<DocumentKind, DocumentStatus>;
+  let spec: FrontmatterResult = { values: null, errors: [] };
   for (const document of DOCUMENTS) {
-    documents[document] = {
-      status: documentStatus(change.documents[document]),
-      path: documentLabel(repository, change.name, document),
-    };
+    const path = documentLabel(repository, change.name, document);
+    const frontmatter = documentFrontmatter(path, change.documents[document]);
+    if (document === "spec") spec = frontmatter;
+    documents[document] = { status: documentStatus(change.documents[document], frontmatter), path };
   }
-  const spec = documentFrontmatter(documentLabel(repository, change.name, "spec"), change.documents.spec);
   const key = match.groups.key;
   const number = match.groups.number;
   return {

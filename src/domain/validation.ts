@@ -22,7 +22,7 @@ import {
 import { documentFrontmatter } from "./frontmatter.ts";
 import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
-export type CheckResult = { errors: string[]; warnings: string[] };
+export type CheckFindings = { errors: string[]; warnings: string[] };
 
 const SETUP_HINT = `Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`;
 
@@ -125,7 +125,7 @@ export function validateImplementationFields(label: string, values: Frontmatter,
  * Validates the whole Logbook. Throws when the Logbook root could not be read,
  * after the root itself was found.
  */
-export function checkLogbook(snapshot: Snapshot): CheckResult {
+export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const errors: string[] = [];
   const warnings: string[] = [];
   const repositoriesByKey = new Map<string, Set<string>>();

@@ -1,4 +1,4 @@
-import { changePath, nextChangeId, requireKey, requireRepositoryId, requireSlug } from "../domain/records.ts";
+import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../domain/records.ts";
 import type { ChangeStore } from "./ports.ts";
 
 export type NextOptions = { key: string; repository?: string; slug?: string };
@@ -9,12 +9,10 @@ export type NextResult = { exitCode: 0; key: string; next: string; path?: string
 export async function next({ store }: { store: ChangeStore }, options: NextOptions): Promise<NextResult> {
   const { key, repository, slug } = options;
   if (repository === undefined || slug === undefined) {
-    requireKey(key);
     return { exitCode: 0, key, next: nextChangeId(await store.load(), key) };
   }
   requireRepositoryId(repository);
   requireSlug(slug);
-  requireKey(key);
   const changeId = nextChangeId(await store.load(), key);
   return { exitCode: 0, key, next: changeId, path: changePath(repository, changeId, slug) };
 }

@@ -54,7 +54,7 @@ export type ChangeRecord = {
   documents: Record<DocumentKind, DocumentStatus>;
 };
 
-/** An error in the user's input. The CLI exits with code 1 for it, and 2 for any other error. */
+/** An error that the CLI reports with exit code 1. Any other error, including an argument parsing error, exits with code 2. */
 export class CommandError extends Error {}
 
 // Labels are paths relative to the Logbook root, joined with `/`.
