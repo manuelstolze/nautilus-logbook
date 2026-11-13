@@ -1,8 +1,11 @@
 import type { CheckResult } from "../commands/check.ts";
 import type { ListResult } from "../commands/list.ts";
+import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
-import type { ShowResult } from "../commands/show.ts";
-import { CommandError, DOCUMENTS, STATUSES, type ChangeRecord } from "../domain/change.ts";
+import type { ShowDocumentResult, ShowResult } from "../commands/show.ts";
+import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
+import type { WriteResult } from "../commands/write-flow.ts";
+import { CommandError, DOCUMENTS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
 import type { ListFilters } from "../domain/records.ts";
 
 // The terminal adapter: argument parsing, help text, and text or JSON output.
@@ -14,9 +17,10 @@ export type Invocation = { json: boolean; help: boolean; args: string[] };
 
 export type Command =
   | ({ name: "list" } & ListFilters)
-  | { name: "show"; changeId: string }
+  | { name: "show"; changeId: string; document?: DocumentKind }
   | ({ name: "next" } & NextOptions)
-  | { name: "check" };
+  | { name: "check" }
+  | ({ name: "new" } & NewOptions);
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
 export function readInvocation(argv: string[]): Invocation {
@@ -74,19 +78,61 @@ export function parseNextOptions(args: string[]): NextOptions {
   return options;
 }
 
+/** Parses `--name value` options. Throws for an unknown option, a repeated one, or one without a value. */
+function parseOptions(command: string, args: string[], names: string[]): Record<string, string> {
+  const options: Record<string, string> = {};
+  for (let index = 0; index < args.length; index += 2) {
+    const option = args[index];
+    const value = args[index + 1];
+    if (!option.startsWith("--") || !names.includes(option.slice(2))) throw new Error(`unknown ${command} option: ${option}`);
+    if (value === undefined || value.startsWith("--")) throw new Error(`missing value for ${option}`);
+    if (option.slice(2) in options) throw new Error(`${option} given twice`);
+    options[option.slice(2)] = value;
+  }
+  return options;
+}
+
+function parseDocument(value: string): DocumentKind {
+  if (!DOCUMENTS.includes(value as DocumentKind)) throw new CommandError(`invalid document: ${value} (expected spec, plan, or tasks)`);
+  return value as DocumentKind;
+}
+
+/** The leading positional arguments of a command, before its options. */
+function positionals(args: string[]): { values: string[]; rest: string[] } {
+  const index = args.findIndex((argument) => argument.startsWith("--"));
+  return index === -1 ? { values: args, rest: [] } : { values: args.slice(0, index), rest: args.slice(index) };
+}
+
+export function parseShowOptions(args: string[]): Extract<Command, { name: "show" }> {
+  const { values, rest } = positionals(args);
+  if (values.length !== 1) throw new Error("show requires <change-id>");
+  const options = parseOptions("show", rest, ["document"]);
+  return {
+    name: "show",
+    changeId: values[0],
+    ...(options.document === undefined ? {} : { document: parseDocument(options.document) }),
+  };
+}
+
+export function parseNewOptions(args: string[]): NewOptions {
+  const { values, rest } = positionals(args);
+  if (values.length !== 1) throw new Error("new requires a key");
+  const options = parseOptions("new", rest, ["repo", "slug", "title"]);
+  if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title");
+  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title };
+}
+
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
   if (command === "list") return { name: "list", ...parseListOptions(commandArgs) };
-  if (command === "show") {
-    if (commandArgs.length !== 1) throw new Error("show requires <change-id>");
-    return { name: "show", changeId: commandArgs[0] };
-  }
+  if (command === "show") return parseShowOptions(commandArgs);
   if (command === "next") return { name: "next", ...parseNextOptions(commandArgs) };
   if (command === "check") {
     if (commandArgs.length > 0) throw new Error("check takes no arguments");
     return { name: "check" };
   }
+  if (command === "new") return { name: "new", ...parseNewOptions(commandArgs) };
   throw new Error(`unknown command: ${command}`);
 }
 
@@ -103,6 +149,52 @@ export function formatRecord(record: ChangeRecord, includePaths = false): string
 
 function writeJson(output: Output, value: unknown): void {
   output.stdout(`${JSON.stringify(value)}\n`);
+}
+
+/** The sync setting from `NAUTILUS_LOGBOOK_SYNC_INTERVAL`: seconds, or `off`. */
+export function parseSyncSetting(value: string | undefined): SyncSetting {
+  if (value === undefined || value === "") return DEFAULT_SYNC_SETTING;
+  if (value === "off") return { type: "off" };
+  if (/^[0-9]+$/.test(value)) return { type: "interval", seconds: Number(value) };
+  throw new CommandError(`NAUTILUS_LOGBOOK_SYNC_INTERVAL must be a number of seconds or off, not '${value}'`);
+}
+
+/** Today's date in the local time zone, as YYYY-MM-DD. */
+export function today(now = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+/** Writes sync warnings to standard error. */
+export function renderSyncWarnings(output: Output, warnings: string[]): void {
+  for (const warning of warnings) output.stderr(`WARNING: ${warning}\n`);
+}
+
+/** The sync object of the JSON output, only when something was pulled, pushed, or failed. */
+function syncJson(report: SyncReport | null): { sync?: SyncReport } {
+  return report && (report.pulled || report.pushed || report.warnings.length > 0) ? { sync: report } : {};
+}
+
+export function renderWrite(output: Output, json: boolean, result: WriteResult): number {
+  const { changeId, documents, statuses, commit, sync } = result;
+  if (json) {
+    writeJson(output, { id: changeId, documents, statuses, commit, ...syncJson(sync) });
+    return result.exitCode;
+  }
+  renderSyncWarnings(output, sync?.warnings ?? []);
+  const words = [changeId, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
+  words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (sync?.pulled) words.push("pulled");
+  if (sync?.pushed) words.push("pushed");
+  output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+export function renderShowDocument(output: Output, json: boolean, result: ShowDocumentResult): number {
+  const { changeId, document, frontmatter, body, text } = result;
+  if (json) writeJson(output, { id: changeId, document, frontmatter, body });
+  else output.stdout(text);
+  return result.exitCode;
 }
 
 export function renderHelp(output: Output): number {
@@ -133,10 +225,11 @@ export function renderNext(output: Output, json: boolean, result: NextResult): n
   return result.exitCode;
 }
 
-export function renderCheck(output: Output, json: boolean, result: CheckResult): number {
+export function renderCheck(output: Output, json: boolean, result: CheckResult, syncWarnings: string[] = []): number {
   const { ok, errors, warnings } = result;
-  if (json) writeJson(output, { ok, errors, warnings });
+  if (json) writeJson(output, { ok, errors, warnings: [...warnings, ...syncWarnings] });
   else {
+    renderSyncWarnings(output, syncWarnings);
     for (const warning of warnings) output.stdout(`WARNING: ${warning}\n`);
     if (ok) output.stdout("OK: Logbook is valid\n");
     else for (const error of errors) output.stdout(`ERROR: ${error}\n`);
