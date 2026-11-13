@@ -2,7 +2,17 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
+import { abandon, approve, markDone, newChange, recordFields, writeBody, type ChangeTexts } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
+import {
+  abandonMessage,
+  approveMessage,
+  doneMessage,
+  draftMessage,
+  fixMessage,
+  newChangeMessage,
+  recordMessage,
+} from "../src/domain/messages.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
 import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
@@ -338,5 +348,129 @@ describe("documents", () => {
   test("rejects a document without frontmatter and a value that is not one line", () => {
     assert.throws(() => splitDocument(LABEL, "# No frontmatter\n"), new CommandError(`${LABEL}: missing frontmatter opening '---'`));
     assert.throws(() => setField(splitDocument(LABEL, SPEC), "reason", "two\nlines"), CommandError);
+  });
+});
+
+describe("edits", () => {
+  const ID = "ABC-0001";
+  const doc = (frontmatter: string, body = "# Title\n") => `---\n${frontmatter}\n---\n\n${body}`;
+  const DATE = "2026-11-13";
+  const approved = (date = "2026-11-01") => `status: approved\napproved: ${date}`;
+  const texts = (spec: string | null, plan: string | null, tasks: string | null = null): ChangeTexts => ({
+    spec: spec === null ? null : doc(spec),
+    plan: plan === null ? null : doc(plan),
+    tasks: tasks === null ? null : doc(tasks),
+  });
+
+  test("newChange fills both titles as drafts", () => {
+    const templates = { spec: doc("status: draft", "# Specification: <title>\n\n## Problem\n"), plan: doc("status: draft", "# Plan: <title>\n") };
+    assert.deepEqual(newChange(templates, "Example"), {
+      spec: doc("status: draft", "# Specification: Example\n\n## Problem\n"),
+      plan: doc("status: draft", "# Plan: Example\n"),
+    });
+    assert.throws(() => newChange(templates, undefined), new CommandError("title must be one non-empty line"));
+    assert.throws(() => newChange(templates, "  "), new CommandError("title must be one non-empty line"));
+  });
+
+  test("writeBody replaces the body and keeps the frontmatter of a draft", () => {
+    const current = texts("status: draft\nticket: ABC-1", "status: draft");
+    assert.deepEqual(writeBody(ID, current, "spec", "# New\n"), { spec: doc("status: draft\nticket: ABC-1", "# New\n") });
+  });
+
+  test("writeBody rejects an empty body and one that starts with ---", () => {
+    const current = texts("status: draft", "status: draft");
+    assert.throws(() => writeBody(ID, current, "spec", " \n"), new CommandError("the document body is empty"));
+    assert.throws(() => writeBody(ID, current, "spec", "---\nstatus: x\n---\n"), CommandError);
+  });
+
+  test("writeBody on an approved document sets every approval back to draft", () => {
+    const current = texts(`${approved()}\nremote: https://example.com/a.git\nbranch: main`, approved(), approved("2026-11-02"));
+    assert.deepEqual(writeBody(ID, current, "plan", "# New plan\n"), {
+      spec: doc("status: draft\nremote: https://example.com/a.git\nbranch: main"),
+      plan: doc("status: draft", "# New plan\n"),
+      tasks: doc("status: draft"),
+    });
+  });
+
+  test("writeBody with --fix keeps every status and date", () => {
+    const current = texts(approved(), approved(), approved("2026-11-02"));
+    assert.deepEqual(writeBody(ID, current, "plan", "# Fixed\n", "typo"), { plan: doc(approved(), "# Fixed\n") });
+    assert.throws(() => writeBody(ID, current, "plan", "# Fixed\n", ""), new CommandError("--fix must be one non-empty line"));
+  });
+
+  test("writeBody creates a task list only after the spec and plan are approved", () => {
+    assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), { tasks: doc("status: draft", "# Tasks\n") });
+    assert.throws(
+      () => writeBody(ID, texts("status: draft", "status: draft"), "tasks", "# Tasks\n"),
+      new CommandError(`a task list needs an approved spec and plan in ${ID}`),
+    );
+  });
+
+  test("writeBody reports identical text as no change", () => {
+    const current = texts(approved(), approved());
+    assert.deepEqual(writeBody(ID, current, "spec", "# Title\n"), { spec: current.spec });
+  });
+
+  test("approve accepts spec and plan together or tasks alone, with the date", () => {
+    assert.deepEqual(approve(ID, texts("status: draft", "status: draft"), ["spec", "plan"], DATE), {
+      spec: doc(approved(DATE)),
+      plan: doc(approved(DATE)),
+    });
+    assert.deepEqual(approve(ID, texts(approved(), approved(), "status: draft"), ["tasks"], DATE), { tasks: doc(approved(DATE)) });
+    const invalid = new CommandError("approve takes 'spec plan' together or 'tasks' alone");
+    for (const kinds of [["spec"], ["plan"], ["spec", "tasks"], ["spec", "plan", "tasks"], []]) {
+      assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), kinds, DATE), invalid);
+    }
+    assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE), CommandError);
+    assert.throws(() => approve(ID, texts(approved(), approved()), ["spec", "plan"], DATE), CommandError);
+    assert.throws(() => approve(ID, texts(approved(), approved()), ["tasks"], DATE), new CommandError(`${ID} has no tasks`));
+  });
+
+  test("markDone keeps the approval date and needs every document approved", () => {
+    assert.deepEqual(markDone(ID, texts(approved(), approved(), approved())), { spec: doc("status: done\napproved: 2026-11-01") });
+    assert.throws(
+      () => markDone(ID, texts(approved(), approved(), "status: draft")),
+      new CommandError(`cannot mark ${ID} done: tasks must be approved`),
+    );
+  });
+
+  test("abandon removes the approval and adds a one-line reason", () => {
+    assert.deepEqual(abandon(ID, texts(approved(), approved()), "Not needed"), { spec: doc("status: abandoned\nreason: Not needed") });
+    assert.throws(() => abandon(ID, texts(approved(), approved()), undefined), new CommandError("--reason must be one non-empty line"));
+    assert.throws(() => abandon(ID, texts(approved(), approved()), "two\nlines"), CommandError);
+  });
+
+  test("recordFields sets only implementation fields and keeps status and approval", () => {
+    const current = texts(approved(), approved());
+    const branch = recordFields(ID, current, { remote: "https://example.com/a.git", branch: "feat/x" });
+    assert.deepEqual(branch, {
+      texts: { spec: doc(`${approved()}\nremote: https://example.com/a.git\nbranch: feat/x`) },
+      what: "branch",
+    });
+    const withBranch = { ...current, spec: branch.texts.spec! };
+    const mergeRequest = recordFields(ID, withBranch, {
+      remote: "https://example.com/a.git",
+      "merge-request": "https://example.com/mr/1",
+      "merge-request-status": "open",
+    });
+    assert.equal(mergeRequest.what, "merge request");
+    assert.equal(
+      mergeRequest.texts.spec,
+      doc(`${approved()}\nremote: https://example.com/a.git\nbranch: feat/x\nmerge-request: https://example.com/mr/1\nmerge-request-status: open`),
+    );
+    assert.deepEqual(recordFields(ID, withBranch, { branch: "feat/x" }).texts, { spec: withBranch.spec });
+    assert.throws(() => recordFields(ID, current, {}), CommandError);
+  });
+
+  test("commit messages", () => {
+    assert.equal(newChangeMessage(ID), "📝 docs(logbook): draft ABC-0001 spec and plan");
+    assert.equal(draftMessage(ID, "tasks"), "📝 docs(logbook): draft ABC-0001 tasks");
+    assert.equal(fixMessage(ID, "plan", "typo"), "✏️ fix(logbook): typo in ABC-0001 plan");
+    assert.equal(approveMessage(ID, "spec plan"), "📝 docs(logbook): approve ABC-0001 spec and plan");
+    assert.equal(approveMessage(ID, "tasks"), "📝 docs(logbook): approve ABC-0001 tasks");
+    assert.equal(doneMessage(ID), "✅ chore(logbook): mark ABC-0001 done");
+    assert.equal(abandonMessage(ID), "🚫 chore(logbook): abandon ABC-0001");
+    assert.equal(recordMessage(ID, "branch"), "🔗 chore(logbook): record ABC-0001 branch");
+    assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
   });
 });
