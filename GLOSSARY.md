@@ -34,6 +34,10 @@ _Avoid_: Spec (in prose), requirements document
 **Plan**:
 How a change will be made and checked, recorded as `plan.md`.
 
+**Change diagram**:
+A Mermaid diagram in a plan that shows the areas a change affects and how they connect, with new, changed, and removed parts marked. A plan without one says why.
+_Avoid_: Architecture diagram, plan diagram
+
 **Task list**:
 The ordered tasks that implement a plan, recorded as `tasks.md`.
 _Avoid_: Todo list, backlog
