@@ -94,7 +94,9 @@ done
 
 ## Tooling
 
-The tooling is written in TypeScript. It needs Node 20 or later. Install dependencies once with:
+The tooling is written in TypeScript. It needs Node 26 or later. Install dependencies once with:
+
+The TypeScript, `@types/node`, and `tsx` versions follow the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain).
 
 ```bash
 npm install
