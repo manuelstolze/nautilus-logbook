@@ -81,7 +81,7 @@ List prints one line per change. Add `--json` when another tool reads a result. 
 
 | Needs | Without it |
 | --- | --- |
-| Node 20 or later | The `logbook` script does not run. The Markdown documents stay readable. |
+| Node 26 or later | The `logbook` script does not run. The Markdown documents stay readable. |
 | Git and `changes/` as a Git repository | `list` and `show` behave as for an empty Logbook, and `check` warns. The write commands stop with the setup hint. |
 | A remote for `changes/` | Every command works locally, and nothing is synced between machines. |
 
