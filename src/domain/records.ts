@@ -96,6 +96,27 @@ export function findChange(snapshot: Snapshot, changeId: string): ChangeRecord {
   return changeRecord(matches[0].repository, matches[0].change);
 }
 
+/** The texts of a change's documents, with its record and folder name. Throws a CommandError for a document that cannot be read. */
+export function changeTexts(
+  snapshot: Snapshot,
+  changeId: string,
+): { record: ChangeRecord; folder: string; texts: Record<DocumentKind, string | null> } {
+  const record = findChange(snapshot, changeId);
+  const folder = `${record.id}-${record.slug}`;
+  const change = snapshot.repositories
+    .find((repository) => repository.name === record.repository)!
+    .changes.find((candidate) => candidate.name === folder)!;
+  const texts = {} as Record<DocumentKind, string | null>;
+  for (const kind of DOCUMENTS) {
+    const document = change.documents[kind];
+    if (document.type === "unreadable") {
+      throw new CommandError(`cannot read ${documentLabel(record.repository, folder, kind)}: ${document.error}`);
+    }
+    texts[kind] = document.type === "text" ? document.text : null;
+  }
+  return { record, folder, texts };
+}
+
 /** Throws a CommandError unless `key` is a valid repository key. */
 export function requireKey(key: string): void {
   if (!KEY.test(key)) throw new CommandError(`invalid repository key: ${key} (expected <KEY>)`);

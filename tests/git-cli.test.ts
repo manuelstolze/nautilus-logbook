@@ -1,0 +1,181 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { GitCli } from "../src/adapters/git-cli.ts";
+import { bareRemote, cloneRemote, git, put, subjects } from "./helpers/git.ts";
+
+// The real Git adapter against a local bare repository and two clones.
+
+type Setup = { outside: string; remote: string; a: string; b: string };
+
+async function withRemote(run: (setup: Setup) => Promise<void>): Promise<void> {
+  const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+  try {
+    const remote = await bareRemote(outside);
+    await run({ outside, remote, a: cloneRemote(remote, join(outside, "a")), b: cloneRemote(remote, join(outside, "b")) });
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+}
+
+async function commitFile(clone: string, path: string, text: string, message = `edit ${path}`): Promise<void> {
+  await put(join(clone, path), text);
+  git(clone, "add", path);
+  git(clone, "commit", "--quiet", "-m", message);
+}
+
+describe("GitCli", () => {
+  test("commits only the given paths", async () => {
+    await withRemote(async ({ a }) => {
+      await put(join(a, "repo/ABC-0001-x/spec.md"), "spec\n");
+      await put(join(a, "repo/ABC-0001-x/plan.md"), "plan\n");
+      await put(join(a, "other.md"), "other\n");
+      git(a, "add", "other.md");
+      const adapter = new GitCli(a);
+      assert.deepEqual(await adapter.isDirty(["repo/ABC-0001-x/spec.md", "README.md"]), ["repo/ABC-0001-x/spec.md"]);
+      const result = await adapter.commit(["repo/ABC-0001-x/spec.md"], "📝 docs(logbook): draft ABC-0001 spec");
+      assert.equal(result.type, "ok");
+      assert.equal(result.type === "ok" && result.commit, git(a, "rev-parse", "HEAD"));
+      assert.equal(git(a, "show", "--name-only", "--format=%s", "HEAD"), "📝 docs(logbook): draft ABC-0001 spec\n\nrepo/ABC-0001-x/spec.md");
+      assert.equal(git(a, "status", "--porcelain", "--untracked-files=all"), "A  other.md\n?? repo/ABC-0001-x/plan.md");
+    });
+  });
+
+  test("finds the upstream, or reports none without output", async () => {
+    await withRemote(async ({ outside, a }) => {
+      assert.equal(await new GitCli(a).upstream(), "origin/main");
+      const local = join(outside, "local");
+      git(outside, "init", "--quiet", local);
+      assert.equal(await new GitCli(local).upstream(), null);
+      assert.equal(await new GitCli(local).isRepository(), true);
+
+      // Inside another repository, an empty .git folder is not a repository and has no upstream.
+      const nested = join(a, "logbook", "changes");
+      await mkdir(join(nested, ".git"), { recursive: true });
+      const empty = new GitCli(nested);
+      assert.equal(await empty.isRepository(), false);
+      assert.equal(await empty.upstream(), null);
+      assert.equal(await new GitCli(join(outside, "missing")).upstream(), null);
+    });
+  });
+
+  test("fast-forwards, and reports a diverged branch as rejected", async () => {
+    await withRemote(async ({ a, b }) => {
+      await commitFile(a, "a.md", "a\n");
+      git(a, "push", "--quiet");
+      const adapter = new GitCli(b);
+      assert.deepEqual(await adapter.fetchRemote(), { type: "ok", changed: true });
+      assert.deepEqual(await adapter.pullFastForward(), { type: "ok", changed: true });
+      assert.deepEqual(await adapter.pullFastForward(), { type: "ok", changed: false });
+
+      await commitFile(a, "a2.md", "a\n");
+      git(a, "push", "--quiet");
+      await commitFile(b, "b.md", "b\n");
+      await adapter.fetchRemote();
+      assert.deepEqual(await adapter.pullFastForward(), { type: "rejected" });
+      assert.deepEqual(await adapter.push(), { type: "rejected" });
+      assert.deepEqual(await adapter.rebaseOntoUpstream(), { type: "ok", changed: true });
+      assert.deepEqual(await adapter.push(), { type: "ok", changed: true });
+      assert.deepEqual(await adapter.push(), { type: "ok", changed: false });
+      assert.deepEqual(subjects(a, "origin/main").length, 3);
+      git(a, "pull", "--quiet");
+      assert.deepEqual(subjects(a), ["edit b.md", "edit a2.md", "edit a.md", "start"]);
+    });
+  });
+
+  test("reports a conflicting rebase and aborts it", async () => {
+    await withRemote(async ({ a, b }) => {
+      await commitFile(a, "same.md", "from a\n");
+      git(a, "push", "--quiet");
+      await commitFile(b, "same.md", "from b\n");
+      const before = git(b, "rev-parse", "HEAD");
+      const adapter = new GitCli(b);
+      await adapter.fetchRemote();
+      assert.deepEqual(await adapter.rebaseOntoUpstream(), { type: "conflict" });
+      assert.deepEqual(await adapter.abortRebase(), { type: "ok", changed: true });
+      assert.equal(git(b, "rev-parse", "HEAD"), before);
+      assert.equal(git(b, "status", "--porcelain"), "");
+    });
+  });
+
+  test("reports a remote that cannot be reached", async () => {
+    await withRemote(async ({ outside, a }) => {
+      git(a, "remote", "set-url", "origin", join(outside, "missing.git"));
+      await commitFile(a, "a.md", "a\n");
+      const adapter = new GitCli(a);
+      assert.equal((await adapter.fetchRemote()).type, "unreachable");
+      assert.equal((await adapter.push()).type, "unreachable");
+    });
+  });
+
+  test("follows the time of FETCH_HEAD", async () => {
+    await withRemote(async ({ a }) => {
+      const adapter = new GitCli(a);
+      assert.equal(await adapter.secondsSinceFetch(), null);
+      await adapter.fetchRemote();
+      assert.ok((await adapter.secondsSinceFetch())! < 5);
+      const old = new Date(Date.now() - 120_000);
+      await utimes(join(a, ".git", "FETCH_HEAD"), old, old);
+      assert.ok((await adapter.secondsSinceFetch())! >= 119);
+    });
+  });
+
+  test("runs Git without prompts and with BatchMode for SSH", async () => {
+    await withRemote(async ({ outside, a }) => {
+      const env = new GitCli(a).environment();
+      assert.equal(env.GIT_TERMINAL_PROMPT, "0");
+      assert.equal(env.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
+      assert.equal(new GitCli(a, { env: { ...process.env, GIT_SSH_COMMAND: "my-ssh" } }).environment().GIT_SSH_COMMAND, "my-ssh");
+
+      // A fake ssh on the PATH records how Git calls it.
+      const bin = join(outside, "bin");
+      const log = join(outside, "ssh.log");
+      await put(join(bin, "ssh"), `#!/bin/sh\necho "$@" > "${log}"\nexit 1\n`);
+      await chmod(join(bin, "ssh"), 0o755);
+      git(a, "remote", "set-url", "origin", "ssh://git@example.invalid/x.git");
+      const adapter = new GitCli(a, { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+      assert.equal((await adapter.fetchRemote()).type, "unreachable");
+      assert.match(await readFile(log, "utf8"), /^-o BatchMode=yes .*example\.invalid/);
+    });
+  });
+
+  test("stops a command after the timeout", async () => {
+    await withRemote(async ({ a }) => {
+      git(a, "remote", "set-url", "origin", "ssh://git@example.invalid/x.git");
+      const adapter = new GitCli(a, { timeoutSeconds: 1, env: { ...process.env, GIT_SSH_COMMAND: "sh -c 'sleep 30'" } });
+      const started = Date.now();
+      assert.deepEqual(await adapter.fetchRemote(), { type: "timeout" });
+      assert.ok(Date.now() - started < 10_000);
+    });
+  });
+
+  test("holds the lock in changes/.git with the process ID", async () => {
+    await withRemote(async ({ outside }) => {
+      const changes = join(outside, "logbook", "changes");
+      await mkdir(changes, { recursive: true });
+      git(changes, "init", "--quiet");
+      const adapter = new GitCli(changes, { lockPollMilliseconds: 20 });
+      const path = join(changes, ".git", "logbook.lock");
+
+      const first = await adapter.lock(1);
+      assert.equal(first.type, "ok");
+      assert.equal((await readFile(path, "utf8")).trim(), String(process.pid));
+      const started = Date.now();
+      assert.deepEqual(await adapter.lock(1), { type: "locked", lock: "changes/.git/logbook.lock" });
+      assert.ok(Date.now() - started >= 900);
+      if (first.type === "ok") await first.release();
+
+      // A lock left by a process that no longer runs is removed and taken.
+      const gone = spawnSync(process.execPath, ["-e", ""]).pid!;
+      await writeFile(path, `${gone}\n`);
+      const second = await adapter.lock(1);
+      assert.equal(second.type, "ok");
+      assert.equal((await readFile(path, "utf8")).trim(), String(process.pid));
+      if (second.type === "ok") await second.release();
+      await assert.rejects(readFile(path), { code: "ENOENT" });
+    });
+  });
+});

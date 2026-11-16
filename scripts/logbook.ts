@@ -6,20 +6,36 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   parseCommand,
+  parseSyncSetting,
   readInvocation,
+  readText,
   renderCheck,
   renderError,
   renderHelp,
   renderList,
   renderNext,
   renderShow,
+  renderShowDocument,
+  renderSync,
+  renderSyncWarnings,
+  renderWrite,
+  today,
   type Output,
 } from "../src/adapters/cli.ts";
 import { FileStore } from "../src/adapters/file-store.ts";
+import { GitCli } from "../src/adapters/git-cli.ts";
+import { abandon } from "../src/commands/abandon.ts";
+import { approve } from "../src/commands/approve.ts";
 import { check } from "../src/commands/check.ts";
+import { done } from "../src/commands/done.ts";
 import { list } from "../src/commands/list.ts";
+import { createChange } from "../src/commands/new.ts";
 import { next } from "../src/commands/next.ts";
-import { show } from "../src/commands/show.ts";
+import { syncBeforeRead } from "../src/commands/read-sync.ts";
+import { record } from "../src/commands/record.ts";
+import { show, showDocument } from "../src/commands/show.ts";
+import { sync } from "../src/commands/sync-command.ts";
+import { writeDocument } from "../src/commands/write.ts";
 import { CommandError } from "../src/domain/change.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -32,18 +48,42 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
   const { json, help, args } = readInvocation(argv);
   if (help) return renderHelp(output);
 
-  const ports = { store: new FileStore(ROOT) };
+  const store = new FileStore(ROOT);
+  const ports = { store, git: new GitCli(store.changesRoot) };
   try {
     const command = parseCommand(args);
+    const setting = parseSyncSetting(process.env.NAUTILUS_LOGBOOK_SYNC_INTERVAL);
     switch (command.name) {
       case "list":
-        return renderList(output, json, await list(ports, { repository: command.repository, status: command.status }));
       case "show":
-        return renderShow(output, json, await show(ports, command.changeId));
       case "next":
-        return renderNext(output, json, await next(ports, command));
-      case "check":
-        return renderCheck(output, json, await check(ports));
+      case "check": {
+        const { warnings } = await syncBeforeRead(ports, setting);
+        if (command.name === "check") return renderCheck(output, json, await check(ports), warnings);
+        renderSyncWarnings(output, warnings);
+        if (command.name === "list") {
+          return renderList(output, json, await list(ports, { repository: command.repository, status: command.status }));
+        }
+        if (command.name === "next") return renderNext(output, json, await next(ports, command));
+        if (command.document !== undefined) {
+          return renderShowDocument(output, json, await showDocument(ports, command.changeId, command.document));
+        }
+        return renderShow(output, json, await show(ports, command.changeId));
+      }
+      case "new":
+        return renderWrite(output, json, await createChange(ports, setting, command));
+      case "write":
+        return renderWrite(output, json, await writeDocument(ports, setting, { ...command, body: await readText(process.stdin) }));
+      case "approve":
+        return renderWrite(output, json, await approve(ports, setting, { ...command, date: today() }));
+      case "done":
+        return renderWrite(output, json, await done(ports, setting, command.changeId));
+      case "abandon":
+        return renderWrite(output, json, await abandon(ports, setting, command));
+      case "record":
+        return renderWrite(output, json, await record(ports, setting, command));
+      case "sync":
+        return renderSync(output, json, await sync(ports, setting));
     }
   } catch (error) {
     renderError(output, json, error);

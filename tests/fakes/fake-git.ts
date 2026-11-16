@@ -1,0 +1,134 @@
+import type { ChangesGit } from "../../src/commands/ports.ts";
+
+type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
+type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
+type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
+
+function isPrefix(prefix: string[], history: string[]): boolean {
+  return prefix.length <= history.length && prefix.every((commit, index) => history[index] === commit);
+}
+
+/**
+ * An in-memory Git port for use-case tests. Histories are lists of commit
+ * names: `local` is the branch, `tracking` the last fetched upstream, and
+ * `remote` the upstream on the remote. Every call is recorded in `calls`.
+ */
+export class FakeGit implements ChangesGit {
+  repository = true;
+  upstreamName: string | null = "origin/main";
+  local = ["base"];
+  tracking = ["base"];
+  remote = ["base"];
+  /** Paths with uncommitted edits. */
+  dirty = new Set<string>();
+  fetchAge: number | null = null;
+  unreachable = false;
+  /** How many pushes the remote rejects. Each rejection first adds a commit from another clone to the remote. */
+  rejectPushes = 0;
+  /** Whether a rebase conflicts. */
+  conflict = false;
+  /** Whether another process holds the lock. */
+  lockHeld = false;
+  /** Runs after a successful rebase, for example to change the store as the rebased commits would. */
+  onRebase: (() => void) | null = null;
+  rebaseInProgress = false;
+  held = false;
+  readonly calls: string[] = [];
+  readonly commits: Array<{ id: string; paths: string[]; message: string }> = [];
+  private others = 0;
+
+  async isRepository(): Promise<boolean> {
+    this.calls.push("isRepository");
+    return this.repository;
+  }
+
+  async upstream(): Promise<string | null> {
+    this.calls.push("upstream");
+    return this.upstreamName;
+  }
+
+  async isDirty(paths: string[]): Promise<string[]> {
+    this.calls.push("isDirty");
+    return paths.filter((path) => this.dirty.has(path));
+  }
+
+  async secondsSinceFetch(): Promise<number | null> {
+    return this.fetchAge;
+  }
+
+  async fetchRemote(): Promise<GitOutcome> {
+    this.calls.push("fetchRemote");
+    if (this.unreachable) return { type: "unreachable", message: "remote not found" };
+    const changed = !isPrefix(this.remote, this.tracking) || this.remote.length !== this.tracking.length;
+    this.tracking = [...this.remote];
+    this.fetchAge = 0;
+    return { type: "ok", changed };
+  }
+
+  async pullFastForward(): Promise<GitOutcome> {
+    this.calls.push("pullFastForward");
+    if (isPrefix(this.tracking, this.local)) return { type: "ok", changed: false };
+    if (!isPrefix(this.local, this.tracking)) return { type: "rejected" };
+    this.local = [...this.tracking];
+    return { type: "ok", changed: true };
+  }
+
+  async rebaseOntoUpstream(): Promise<GitOutcome> {
+    this.calls.push("rebaseOntoUpstream");
+    if (this.conflict) {
+      this.rebaseInProgress = true;
+      return { type: "conflict" };
+    }
+    const own = this.local.filter((commit) => !this.tracking.includes(commit));
+    this.local = [...this.tracking, ...own];
+    this.onRebase?.();
+    return { type: "ok", changed: true };
+  }
+
+  async abortRebase(): Promise<GitOutcome> {
+    this.calls.push("abortRebase");
+    this.rebaseInProgress = false;
+    return { type: "ok", changed: true };
+  }
+
+  /** Pushes like Git without force: the remote accepts only a branch that contains its history. */
+  async push(): Promise<GitOutcome> {
+    this.calls.push("push");
+    if (this.unreachable) return { type: "unreachable", message: "remote not found" };
+    if (this.rejectPushes > 0) {
+      this.rejectPushes -= 1;
+      this.others += 1;
+      this.remote.push(`other-${this.others}`);
+    }
+    if (!isPrefix(this.remote, this.local)) return { type: "rejected" };
+    const changed = this.local.length > this.remote.length;
+    this.remote = [...this.local];
+    this.tracking = [...this.local];
+    return { type: "ok", changed };
+  }
+
+  async head(): Promise<string> {
+    return this.local[this.local.length - 1];
+  }
+
+  async commit(paths: string[], message: string): Promise<CommitOutcome> {
+    this.calls.push("commit");
+    const id = `commit-${this.commits.length + 1}`;
+    this.commits.push({ id, paths: [...paths], message });
+    this.local.push(id);
+    return { type: "ok", commit: id };
+  }
+
+  async lock(timeoutSeconds: number): Promise<LockOutcome> {
+    this.calls.push(`lock ${timeoutSeconds}`);
+    if (this.lockHeld) return { type: "locked", lock: "changes/.git/logbook.lock" };
+    this.held = true;
+    return {
+      type: "ok",
+      release: async () => {
+        this.calls.push("release");
+        this.held = false;
+      },
+    };
+  }
+}

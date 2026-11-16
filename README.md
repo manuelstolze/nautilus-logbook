@@ -63,19 +63,27 @@ Or run the script directly from the Logbook root:
 
 ```bash
 npm run --silent logbook -- list              # filters: --repo, --status
-npm run --silent logbook -- show <change-id>
+npm run --silent logbook -- show <change-id> [--document spec|plan|tasks]
 npm run --silent logbook -- next <key> [--repo <id> --slug <slug>]
 npm run --silent logbook -- check
+npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>"
+npm run --silent logbook -- write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
+npm run --silent logbook -- approve <change-id> spec plan        # or: tasks
+npm run --silent logbook -- done <change-id>
+npm run --silent logbook -- abandon <change-id> --reason "<one line>"
+npm run --silent logbook -- record <change-id> --remote <url> --branch <name>
+npm run --silent logbook -- sync
 ```
 
-List prints one line per change. Add `--json` when another tool reads a result. The script only reads; commit change documents in the changes repository with `git -C changes`.
+List prints one line per change. Add `--json` when another tool reads a result. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in `changes/`, and syncs `changes/` with its remote. Do not edit the files or commit with `git -C changes` yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 
 | Needs | Without it |
 | --- | --- |
 | Node 20 or later | The `logbook` script does not run. The Markdown documents stay readable. |
-| `changes/` as a Git repository | `list` and `show` behave as for an empty Logbook, and `check` warns. Approvals cannot be committed. |
+| Git and `changes/` as a Git repository | `list` and `show` behave as for an empty Logbook, and `check` warns. The write commands stop with the setup hint. |
+| A remote for `changes/` | Every command works locally, and nothing is synced between machines. |
 
 ## Setup
 
@@ -86,7 +94,7 @@ git init changes          # or: git clone <url> changes
 npm run check
 ```
 
-Choose the changes repository once: `git init changes` keeps it local, and `git clone <url> changes` uses a remote of your choice as backup and for sharing. The Logbook never pushes.
+Choose the changes repository once: `git init changes` keeps it local, and `git clone <url> changes` uses a remote of your choice as backup and for sharing. With a remote, the Logbook pulls before and pushes after every write, and reads pull at most every 30 seconds; `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns syncing off. `logbook sync` syncs at once.
 
 Skills live in `.agents/skills/`. For Claude Code, link them into the ignored `.claude/skills/`:
 

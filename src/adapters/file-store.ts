@@ -1,11 +1,14 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import type { ChangeStore } from "../commands/ports.ts";
 import { CHANGES_DIR, DOCUMENTS, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../domain/snapshot.ts";
 
-// The change store on the file system. It only reads, runs no Git command,
-// and reads nothing outside the Logbook root.
+type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
+type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
+
+// The change store on the file system. It runs no Git command, reads nothing
+// outside the Logbook root, and writes only documents in `changes/`.
 
 async function isDirectory(path: string): Promise<boolean> {
   try {
@@ -96,6 +99,45 @@ export class FileStore implements ChangeStore {
     snapshot.rootFolders = await this.rootFolders();
     if (snapshot.changesExists) snapshot.repositories = await this.repositories();
     return snapshot;
+  }
+
+  async readTemplate(kind: DocumentKind): Promise<string> {
+    return readFile(resolve(this.root, "templates", `${kind}.md`), "utf8");
+  }
+
+  async writeDocuments(files: DocumentFile[]): Promise<void> {
+    for (const { path, text } of files) {
+      const target = this.documentPath(path);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, text, "utf8");
+    }
+  }
+
+  async restore(previous: PreviousFile[]): Promise<void> {
+    for (const { path, text } of previous) {
+      const target = this.documentPath(path);
+      if (text === null) await rm(target, { force: true });
+      else await writeFile(target, text, "utf8");
+    }
+    // Remove the change and repository folders that a write created and left empty.
+    for (const { path } of previous) {
+      for (let folder = dirname(this.documentPath(path)); folder !== this.changesRoot; folder = dirname(folder)) {
+        try {
+          await rmdir(folder);
+        } catch {
+          break;
+        }
+      }
+    }
+  }
+
+  /** The absolute path of a document path relative to `changes/`. Throws for a path outside it. */
+  private documentPath(path: string): string {
+    const target = resolve(this.changesRoot, path);
+    if (!target.startsWith(`${this.changesRoot}/`) || dirname(target) === this.changesRoot) {
+      throw new Error(`not a document path in ${CHANGES_DIR}/: ${path}`);
+    }
+    return target;
   }
 
   /** The folders at the root that may hold change folders in the old layout. */

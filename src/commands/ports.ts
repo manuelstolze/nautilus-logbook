@@ -1,4 +1,10 @@
+import type { DocumentKind } from "../domain/change.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
+
+/** A document file to write, with its path relative to `changes/`. */
+type DocumentFile = { path: string; text: string };
+/** A document file as it was before a write. `null` means it did not exist. */
+type PreviousFile = { path: string; text: string | null };
 
 /**
  * The change store: the Logbook root, `changes/` and whether it is a Git
@@ -8,4 +14,53 @@ import type { Snapshot } from "../domain/snapshot.ts";
 export interface ChangeStore {
   /** Reads the whole Logbook. Read errors become data in the snapshot. */
   load(): Promise<Snapshot>;
+  /** The text of a document template. */
+  readTemplate(kind: DocumentKind): Promise<string>;
+  /** Writes documents in `changes/`, creating their folders when needed. */
+  writeDocuments(files: DocumentFile[]): Promise<void>;
+  /** Writes back the previous bytes, removes files that did not exist, and removes the folders left empty. */
+  restore(previous: PreviousFile[]): Promise<void>;
+}
+
+/**
+ * The outcome of a Git call. `rejected` is a push the remote refused or a
+ * pull that is not a fast-forward; `changed` tells whether a pull or push
+ * moved a branch.
+ */
+type GitOutcome =
+  | { type: "ok"; changed: boolean }
+  | { type: "rejected" }
+  | { type: "conflict" }
+  | { type: "unreachable"; message: string }
+  | { type: "timeout" }
+  | { type: "failed"; message: string };
+
+type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };
+
+type LockOutcome = { type: "ok"; release(): Promise<void> } | { type: "locked"; lock: string };
+
+/** Git in `changes/`, including the lock that write commands hold there. */
+export interface ChangesGit {
+  /** Whether `changes/` is a Git repository of its own. */
+  isRepository(): Promise<boolean>;
+  /** The upstream of the current branch, such as `origin/main`, or null without one. */
+  upstream(): Promise<string | null>;
+  /** The paths, relative to `changes/`, that have uncommitted edits or are untracked. */
+  isDirty(paths: string[]): Promise<string[]>;
+  /** Seconds since the remote was last fetched, or null when it never was. */
+  secondsSinceFetch(): Promise<number | null>;
+  fetchRemote(): Promise<GitOutcome>;
+  /** Fast-forwards the branch to its fetched upstream; `rejected` when they diverged. */
+  pullFastForward(): Promise<GitOutcome>;
+  /** Rebases the local commits onto the fetched upstream; `conflict` leaves the rebase to abort. */
+  rebaseOntoUpstream(): Promise<GitOutcome>;
+  abortRebase(): Promise<GitOutcome>;
+  /** Pushes the branch to its upstream, never with force; `rejected` when the remote has other commits. */
+  push(): Promise<GitOutcome>;
+  /** The commit of the current branch, for example after a rebase moved a new commit. */
+  head(): Promise<string>;
+  /** Stages and commits only these paths. */
+  commit(paths: string[], message: string): Promise<CommitOutcome>;
+  /** Takes the lock on `changes/`, waiting up to `timeoutSeconds`. */
+  lock(timeoutSeconds: number): Promise<LockOutcome>;
 }

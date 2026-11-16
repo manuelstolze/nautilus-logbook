@@ -77,7 +77,7 @@ git init changes
 git clone <url> changes
 ```
 
-Create change folders from `templates/`. `npm run logbook -- next <KEY> --repo <repository-id> --slug <slug>` prints the next change ID and folder path. Commit change documents with `git -C changes`.
+Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>"`. It fills the templates from `templates/`. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits in `changes/` and syncs it with its remote; do not commit there with `git -C changes` yourself.
 
 Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-change-owner-approves). Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
 
@@ -116,7 +116,7 @@ Run the type check, the tests, and the logbook check with:
 npm run check
 ```
 
-`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, and repository folder names. It fails for change folders outside `changes/`. It warns when `changes/` is missing or is not a Git repository. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
+`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, and repository folder names. It fails for change folders outside `changes/`. It warns when `changes/` is missing or is not a Git repository. A task list must be approved only after the specification and plan; a `draft` task list may follow a change after approval. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
 
 ## Merge request checklist
 

@@ -1,0 +1,31 @@
+import type { DocumentKind } from "./change.ts";
+
+// The commit messages of the write commands in `changes/`.
+
+export function newChangeMessage(changeId: string): string {
+  return `📝 docs(logbook): draft ${changeId} spec and plan`;
+}
+
+export function draftMessage(changeId: string, kind: DocumentKind): string {
+  return `📝 docs(logbook): draft ${changeId} ${kind}`;
+}
+
+export function fixMessage(changeId: string, kind: DocumentKind, what: string): string {
+  return `✏️ fix(logbook): ${what} in ${changeId} ${kind}`;
+}
+
+export function approveMessage(changeId: string, kinds: "spec plan" | "tasks"): string {
+  return `📝 docs(logbook): approve ${changeId} ${kinds === "spec plan" ? "spec and plan" : "tasks"}`;
+}
+
+export function doneMessage(changeId: string): string {
+  return `✅ chore(logbook): mark ${changeId} done`;
+}
+
+export function abandonMessage(changeId: string): string {
+  return `🚫 chore(logbook): abandon ${changeId}`;
+}
+
+export function recordMessage(changeId: string, what: "branch" | "merge request"): string {
+  return `🔗 chore(logbook): record ${changeId} ${what}`;
+}

@@ -1,4 +1,7 @@
 import type { ChangeStore } from "../../src/commands/ports.ts";
+
+type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
+type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 import { DOCUMENTS, type DocumentKind } from "../../src/domain/change.ts";
 import type { ChangeFolder, DocumentRead, FolderEntry, RootFolder, Snapshot } from "../../src/domain/snapshot.ts";
 
@@ -20,6 +23,13 @@ export class MemoryStore implements ChangeStore {
   changesExists = true;
   changesIsGitRepository = true;
   rootFolders: RootFolder[] | { error: string } = [];
+  templates: Record<DocumentKind, string> = {
+    spec: "---\nstatus: draft\n---\n\n# Specification: <title>\n\n## Problem and outcome\n",
+    plan: "---\nstatus: draft\n---\n\n# Plan: <title>\n\n## Approach\n",
+    tasks: "---\nstatus: draft\n---\n\n# Tasks: <title>\n",
+  };
+  /** Every path that writeDocuments wrote, in order. */
+  readonly written: string[] = [];
   private readonly repositories = new Map<string, Map<string, FakeChange>>();
 
   /** Adds an empty repository folder in `changes/`. */
@@ -81,6 +91,36 @@ export class MemoryStore implements ChangeStore {
     return this;
   }
 
+  /** The text of a document by its path relative to `changes/`, or null when it is missing. */
+  text(path: string): string | null {
+    const { repository, folder, kind } = this.parsePath(path);
+    const document = this.repositories.get(repository)?.get(folder)?.documents[kind];
+    return document?.type === "text" ? document.text : null;
+  }
+
+  async readTemplate(kind: DocumentKind): Promise<string> {
+    return this.templates[kind];
+  }
+
+  async writeDocuments(files: DocumentFile[]): Promise<void> {
+    for (const { path, text } of files) {
+      const { repository, folder, kind } = this.parsePath(path);
+      if (!this.repositories.get(repository)?.has(folder)) this.addChange(repository, folder, {});
+      this.setDocument(repository, folder, kind, text);
+      this.written.push(path);
+    }
+  }
+
+  async restore(previous: PreviousFile[]): Promise<void> {
+    for (const { path, text } of previous) {
+      const { repository, folder, kind } = this.parsePath(path);
+      const change = this.change(repository, folder);
+      change.documents[kind] = text === null ? { type: "missing" } : { type: "text", text };
+      const empty = DOCUMENTS.every((document) => change.documents[document].type === "missing");
+      if (empty && change.extraEntries.length === 0) this.repositories.get(repository)!.delete(folder);
+    }
+  }
+
   async load(): Promise<Snapshot> {
     const byName = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([left], [right]) => (left < right ? -1 : 1));
     const repositories = this.changesExists
@@ -100,6 +140,13 @@ export class MemoryStore implements ChangeStore {
       rootFolders,
       repositories,
     });
+  }
+
+  private parsePath(path: string): { repository: string; folder: string; kind: DocumentKind } {
+    const [repository, folder, file, ...rest] = path.split("/");
+    const kind = file?.replace(/\.md$/, "") as DocumentKind;
+    if (rest.length > 0 || !DOCUMENTS.includes(kind)) throw new Error(`not a document path: ${path}`);
+    return { repository, folder, kind };
   }
 
   private change(repository: string, folder: string): FakeChange {
