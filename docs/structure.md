@@ -93,7 +93,7 @@ The repository and the links between the documents come from the folder path, so
 | Document | Sections |
 | --- | --- |
 | `spec.md` | Problem and outcome; Scope (in scope, out of scope); Requirements; Acceptance criteria; Context and constraints; Open questions |
-| `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions and decisions, assumptions); Approach (affected files or areas, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
+| `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions and decisions, assumptions); Approach (affected files or areas, diagram, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
 | `tasks.md` | Task list; Verification |
 
 `tasks.md` holds the approved task list only. It does not track implementation progress.
