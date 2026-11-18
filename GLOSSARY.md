@@ -8,6 +8,10 @@ The Logbook is the voyage record of Nautilus. It holds the specification, plan, 
 One unit of work on one target repository. A change recorded in the Logbook is identified by its change ID.
 _Avoid_: Work, ticket, feature
 
+**Volume**:
+An independent set of recorded changes with its own history, named by the change owner, for example `work`. All changes of one target repository live in the same volume.
+_Avoid_: Shelf, store, space
+
 **Change ID**:
 The repository key followed by a number that the Logbook counts per repository, for example `NBR-0001`. It is unique across the Logbook and never taken from a ticket.
 _Avoid_: Change number, ticket number
