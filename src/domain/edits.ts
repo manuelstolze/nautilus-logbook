@@ -1,4 +1,4 @@
-import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, type DocumentKind } from "./change.ts";
+import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, TICKET, type DocumentKind } from "./change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument, type DocumentParts } from "./document.ts";
 
 // What each write command changes, as pure functions from the current
@@ -71,13 +71,19 @@ function requireApprovedSpecAndPlan(changeId: string, texts: ChangeTexts, what: 
 }
 
 /** Fills the titles of the specification and plan templates. Both are drafts. */
-export function newChange(templates: { spec: string; plan: string }, title: string | undefined): { spec: string; plan: string } {
+export function newChange(
+  templates: { spec: string; plan: string },
+  title: string | undefined,
+  ticket?: string,
+): { spec: string; plan: string } {
   const filled = requireOneLine("title", title);
+  if (ticket !== undefined && !TICKET.test(ticket)) throw new CommandError("ticket must look like ABC-123");
   const fill = (kind: "spec" | "plan") => {
     const document = splitDocument(`template ${kind}`, templates[kind]);
     const heading = /^(# [^\n]*)<title>/m;
     if (!heading.test(document.body)) throw new Error(`template ${kind} has no '<title>' in its heading`);
-    return joinDocument(withStatus({ ...document, body: document.body.replace(heading, `$1${filled}`) }, "draft"));
+    const draft = withStatus({ ...document, body: document.body.replace(heading, `$1${filled}`) }, "draft");
+    return joinDocument(kind === "spec" && ticket !== undefined ? setField(draft, "ticket", ticket) : draft);
   };
   return { spec: fill("spec"), plan: fill("plan") };
 }

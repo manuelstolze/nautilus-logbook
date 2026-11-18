@@ -66,7 +66,7 @@ npm run --silent logbook -- list              # filters: --repo, --status
 npm run --silent logbook -- show <change-id> [--document spec|plan|tasks]
 npm run --silent logbook -- next <key> [--repo <id> --slug <slug>]
 npm run --silent logbook -- check
-npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>"
+npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>]
 npm run --silent logbook -- write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
 npm run --silent logbook -- approve <change-id> spec plan        # or: tasks
 npm run --silent logbook -- done <change-id>
@@ -79,7 +79,7 @@ npm run --silent logbook -- release <change-id>
 npm run --silent logbook -- sync
 ```
 
-List prints one line per change. Add `--json` when another tool reads a result. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in `changes/`, and syncs `changes/` with its remote. Do not edit the files or commit with `git -C changes` yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
+`--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in `changes/`, and syncs `changes/` with its remote. Do not edit the files or commit with `git -C changes` yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 

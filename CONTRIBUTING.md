@@ -77,7 +77,7 @@ git init changes
 git clone <url> changes
 ```
 
-Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>"`. It fills the templates from `templates/`. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits in `changes/` and syncs it with its remote; do not commit there with `git -C changes` yourself.
+Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits in `changes/` and syncs it with its remote; do not commit there with `git -C changes` yourself.
 
 Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-change-owner-approves). Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
 

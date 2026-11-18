@@ -166,7 +166,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | `next <key> [--repo <id> --slug <slug>]` | Print the next free change ID for a repository key. With `--repo` and `--slug`, also print the change folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
 | `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `document`, `frontmatter`, and `body`. A missing document is an error. |
-| `new <key> --repo <id> --slug <slug> --title <title>` | Create the next change folder with `spec.md` and `plan.md` from the templates, the title filled in, both `draft`. It never creates `tasks.md`. |
+| `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]` | Create the next change folder with `spec.md` and `plan.md` from the templates, the title filled in, both `draft`. With `--ticket`, it stores the ticket in `spec.md` after checking its form. It does not contact a tracker. It never creates `tasks.md`. |
 | `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
