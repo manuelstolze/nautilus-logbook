@@ -1,12 +1,20 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { chmod, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, test } from "node:test";
+import { FileStore } from "../src/adapters/file-store.ts";
+import { GitCli } from "../src/adapters/git-cli.ts";
+import { claim } from "../src/commands/claim.ts";
 import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING, type SyncSetting } from "../src/commands/sync.ts";
 import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
 import { CommandError } from "../src/domain/change.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
-import { MemoryStore } from "./fakes/memory-store.ts";
+import { documentText, MemoryStore } from "./fakes/memory-store.ts";
+import { bareRemote, cloneRemote, git, put, subjects } from "./helpers/git.ts";
 
 // The sync rules through the fake Git port: pull and push around writes,
 // one rebase on divergence or a rejected push, and the throttled read pull.
@@ -209,5 +217,182 @@ describe("sync command", () => {
     assert.equal(git.held, false);
     git.upstreamName = null;
     assert.equal((await sync({ store, git }, DEFAULT_SYNC_SETTING)).outcome, "no remote");
+  });
+});
+
+describe("claim", () => {
+  const APPROVED = "status: approved\napproved: 2026-11-01";
+  const DOCUMENTS = { spec: APPROVED, plan: APPROVED, tasks: "status: approved\napproved: 2026-11-02" };
+  const LAPTOP = { changeId: "NLO-0001", machine: "laptop-1", remote: "https://example.com/x.git", branch: "feat/x" };
+
+  function approved(): { store: MemoryStore; git: FakeGit } {
+    return { store: new MemoryStore().addChange("nautilus-logbook", "NLO-0001-example", DOCUMENTS), git: new FakeGit() };
+  }
+
+  test("sets the machine, remote, and branch in one commit and keeps every status and date", async () => {
+    const { store, git } = approved();
+    const result = await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP);
+    assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED}\nclaimed-by: laptop-1\nremote: https://example.com/x.git\nbranch: feat/x`));
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): claim NLO-0001 on laptop-1"]);
+    assert.deepEqual(git.remote, ["base", "commit-1"]);
+  });
+
+  test("the same claim again makes no commit, and another machine is refused", async () => {
+    const { store, git } = approved();
+    await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP);
+    assert.equal((await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP)).commit, null);
+    await assert.rejects(
+      claim({ store, git }, DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "desktop" }),
+      new CommandError("cannot claim NLO-0001: it is claimed by laptop-1"),
+    );
+    assert.equal(git.commits.length, 1);
+  });
+
+  test("refuses a draft task list", async () => {
+    const { store, git } = approved();
+    store.setDocument("nautilus-logbook", "NLO-0001-example", "tasks", documentText("status: draft"));
+    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot claim NLO-0001: tasks must be approved"));
+    assert.deepEqual(git.commits, []);
+  });
+
+  test("removes its commit and restores spec.md when the push is rejected again", async () => {
+    const { store, git } = approved();
+    const before = store.text(SPEC);
+    git.rejectPushes = 2;
+    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
+      assert.match(error.message, /^no claim was made: the remote of changes\/ rejected the push again/);
+      return true;
+    });
+    assert.deepEqual(git.commits, []);
+    assert.ok(!git.local.includes("commit-1"));
+    assert.equal(store.text(SPEC), before);
+    assert.equal(git.held, false);
+  });
+
+  test("fails without a commit when the remote cannot be reached", async () => {
+    const { store, git } = approved();
+    git.unreachable = true;
+    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot reach the remote of changes/ (remote not found)"));
+    assert.deepEqual(git.commits, []);
+    assert.deepEqual(store.written, []);
+  });
+
+  test("refuses with syncing off and an upstream, and commits locally without an upstream", async () => {
+    const { store, git } = approved();
+    await assert.rejects(claim({ store, git }, OFF, LAPTOP), /^Error: syncing is off, but changes\/ has a remote/);
+    assert.ok(!git.calls.some((call) => call.startsWith("lock")));
+    git.upstreamName = null;
+    const result = await claim({ store, git }, OFF, LAPTOP);
+    assert.equal(result.commit, "commit-1");
+    assert.equal(result.sync, null);
+  });
+});
+
+describe("claim with a real remote", () => {
+  const FOLDER = "nautilus-logbook/NLO-0001-example";
+  const APPROVED = "status: approved\napproved: 2026-11-01";
+  type Machine = { root: string; changes: string; ports: { store: FileStore; git: GitCli } };
+  type Remote = { outside: string; remote: string; a: Machine; b: Machine };
+
+  async function machine(root: string): Promise<Machine> {
+    await mkdir(root, { recursive: true });
+    const changes = join(root, "changes");
+    return { root, changes, ports: { store: new FileStore(root), git: new GitCli(changes, { timeoutSeconds: 20 }) } };
+  }
+
+  async function addChange(changes: string): Promise<void> {
+    await put(join(changes, FOLDER, "spec.md"), documentText(APPROVED));
+    await put(join(changes, FOLDER, "plan.md"), documentText(APPROVED));
+    await put(join(changes, FOLDER, "tasks.md"), documentText("status: approved\napproved: 2026-11-02"));
+    git(changes, "add", ".");
+    git(changes, "commit", "--quiet", "-m", "add NLO-0001");
+  }
+
+  /** Two machines whose changes/ are clones of one bare remote with an approved change. */
+  async function withRemote(run: (setup: Remote) => Promise<void>): Promise<void> {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-claim-"));
+    try {
+      const remote = await bareRemote(outside);
+      const seed = cloneRemote(remote, join(outside, "seeded"));
+      await addChange(seed);
+      git(seed, "push", "--quiet", "origin", "HEAD:main");
+      const a = await machine(join(outside, "a"));
+      const b = await machine(join(outside, "b"));
+      cloneRemote(remote, a.changes);
+      cloneRemote(remote, b.changes);
+      await run({ outside, remote, a, b });
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  }
+
+  const spec = (book: Machine) => readFile(join(book.changes, FOLDER, "spec.md"), "utf8");
+  const claimOn = (book: Machine, name: string, setting: SyncSetting = DEFAULT_SYNC_SETTING) =>
+    claim(book.ports, setting, { changeId: "NLO-0001", machine: name });
+
+  test("of two machines, only the first claim reaches the remote", async () => {
+    await withRemote(async ({ remote, a, b }) => {
+      const first = await claimOn(a, "laptop-1");
+      assert.equal(first.sync?.pushed, true);
+      assert.equal(subjects(remote, "main")[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
+      await assert.rejects(claimOn(b, "desktop"), new CommandError("cannot claim NLO-0001: it is claimed by laptop-1"));
+      assert.ok(!subjects(b.changes).some((subject) => subject.includes("desktop")));
+      assert.match(await spec(b), /\nclaimed-by: laptop-1\n/);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+    });
+  });
+
+  test("a claim whose push loses the race and whose rebase conflicts leaves no commit", async () => {
+    await withRemote(async ({ outside, remote, a, b }) => {
+      // A claims without pushing. B's pre-push hook pushes A's claim first, so B's push is rejected.
+      await put(join(a.changes, FOLDER, "spec.md"), documentText(`${APPROVED}\nclaimed-by: laptop-1`));
+      git(a.changes, "commit", "--quiet", "-am", "🔧 chore(logbook): claim NLO-0001 on laptop-1");
+      const hook = join(b.changes, ".git", "hooks", "pre-push");
+      const marker = join(outside, "pushed");
+      await put(
+        hook,
+        `#!/bin/sh\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\nif [ ! -e "${marker}" ]; then touch "${marker}"; git -C "${a.changes}" push --quiet origin HEAD:main || exit 1; fi\n`,
+      );
+      await chmod(hook, 0o755);
+      const before = git(b.changes, "rev-parse", "HEAD");
+      const original = await spec(b);
+
+      await assert.rejects(claimOn(b, "desktop"), (error: Error) => {
+        assert.match(error.message, /^no claim was made: the local commits in changes\/ conflict with its remote; the rebase was aborted/);
+        return true;
+      });
+      assert.equal(subjects(remote, "main")[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
+      assert.equal(await spec(b), original);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+      assert.ok(!existsSync(join(b.changes, ".git", "rebase-merge")) && !existsSync(join(b.changes, ".git", "rebase-apply")));
+    });
+  });
+
+  test("fails without a commit when the remote cannot be reached", async () => {
+    await withRemote(async ({ outside, b }) => {
+      git(b.changes, "remote", "set-url", "origin", join(outside, "missing.git"));
+      const before = git(b.changes, "rev-parse", "HEAD");
+      await assert.rejects(claimOn(b, "desktop"), /^Error: cannot reach the remote of changes\//);
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+    });
+  });
+
+  test("commits without an upstream, and refuses with syncing off and an upstream", async () => {
+    await withRemote(async ({ outside, b }) => {
+      const before = git(b.changes, "rev-parse", "HEAD");
+      await assert.rejects(claimOn(b, "desktop", OFF), /^Error: syncing is off, but changes\/ has a remote/);
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
+
+      const local = await machine(join(outside, "local"));
+      git(outside, "init", "--quiet", "--initial-branch=main", local.changes);
+      await addChange(local.changes);
+      const result = await claimOn(local, "desktop");
+      assert.equal(result.sync, null);
+      assert.equal(subjects(local.changes)[0], "🔧 chore(logbook): claim NLO-0001 on desktop");
+      assert.equal((await claimOn(local, "desktop", OFF)).commit, null);
+    });
   });
 });

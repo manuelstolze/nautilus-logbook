@@ -4,7 +4,16 @@ import { findChange } from "../domain/records.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
 import { checkLogbook, SETUP_HINT } from "../domain/validation.ts";
 import type { ChangeStore, ChangesGit } from "./ports.ts";
-import { emptyReport, LOCK_TIMEOUT_SECONDS, pull, push, syncs, type SyncReport, type SyncSetting } from "./sync.ts";
+import {
+  emptyReport,
+  LOCK_TIMEOUT_SECONDS,
+  pull,
+  push,
+  syncs,
+  type SyncReport,
+  type SyncSetting,
+  type Unreachable,
+} from "./sync.ts";
 
 export type WritePorts = { store: ChangeStore; git: ChangesGit };
 /** What a write command changes: the new texts of documents by their paths relative to `changes/`, and the commit message. */
@@ -20,6 +29,20 @@ export type WriteResult = {
   commit: string | null;
   /** What the sync did, or null when the command did not sync. */
   sync: SyncReport | null;
+};
+
+/** How strictly a write syncs. By default it warns and works locally when the remote cannot be reached. */
+export type WriteFlowOptions = {
+  /**
+   * How the pull and push treat a remote that cannot be reached. With `fail`,
+   * the write also refuses when syncing is off and there is an upstream.
+   */
+  unreachable?: Unreachable;
+  /**
+   * When set, any error after the commit removes the commit and restores the
+   * documents, and the error starts with this text, for example `no claim was made`.
+   */
+  undoOnPushFailure?: string;
 };
 
 /** The files of an edit's new texts in a change folder. */
@@ -58,6 +81,28 @@ export async function withLock<T>(git: ChangesGit, work: () => Promise<T>): Prom
 }
 
 /**
+ * Removes a commit that was not pushed and restores the documents as they
+ * were before the write. Always throws: the push error after `outcome`, or
+ * why the commit could not be removed.
+ */
+async function undoCommit(
+  { store, git }: WritePorts,
+  commit: string,
+  previous: Array<{ path: string; text: string | null }>,
+  outcome: string,
+  error: unknown,
+): Promise<never> {
+  const reason = error instanceof Error ? error.message : String(error);
+  await store.restore(previous);
+  const undone = await git.undoLastCommit();
+  if (undone.type !== "ok") {
+    const why = undone.type === "failed" || undone.type === "unreachable" ? undone.message : undone.type;
+    throw new CommandError(`the push failed (${reason}), and commit ${commit} in ${CHANGES_DIR}/ could not be removed: ${why}`);
+  }
+  throw new CommandError(`${outcome}: ${reason}`);
+}
+
+/**
  * The shared flow of the write commands: require a Git repository, take the
  * lock, pull, apply the edit, refuse documents with uncommitted edits, write,
  * check, restore on errors, commit only the touched documents, and push.
@@ -66,26 +111,32 @@ export async function runWrite(
   ports: WritePorts,
   setting: SyncSetting,
   edit: (snapshot: Snapshot) => WritePlan | Promise<WritePlan>,
+  options: WriteFlowOptions = {},
 ): Promise<WriteResult> {
   const { store, git } = ports;
+  const unreachable = options.unreachable ?? "warn";
   await requireRepository(git);
+  if (unreachable === "fail" && setting.type === "off" && (await git.upstream()) !== null) {
+    throw new CommandError(`syncing is off, but ${CHANGES_DIR}/ has a remote; this command must reach it so that other machines see it`);
+  }
   return withLock(git, async () => {
     const syncing = await syncs(git, setting);
     const report = emptyReport();
-    if (syncing) await pull(ports, report, "warn");
+    if (syncing) await pull(ports, report, unreachable);
 
     const before = await store.load();
     const plan = await edit(before);
     const changed = plan.files.filter((file) => file.text !== currentText(before, file.path));
     const paths = changed.map((file) => file.path);
     let commit: string | null = null;
+    let previous: Array<{ path: string; text: string | null }> = [];
     if (changed.length > 0) {
       const dirty = await git.isDirty(paths);
       if (dirty.length > 0) {
         const labels = dirty.map((path) => `${CHANGES_DIR}/${path}`).join(", ");
         throw new CommandError(`uncommitted edits in ${labels}; commit or discard them first`);
       }
-      const previous = paths.map((path) => ({ path, text: currentText(before, path) }));
+      previous = paths.map((path) => ({ path, text: currentText(before, path) }));
       const errorsBefore = checkLogbook(before).errors;
       await store.writeDocuments(changed);
       try {
@@ -101,9 +152,11 @@ export async function runWrite(
     }
     if (syncing) {
       try {
-        await push(ports, report, "warn");
+        await push(ports, report, unreachable);
       } catch (error) {
-        if (commit === null || !(error instanceof CommandError)) throw error;
+        if (commit === null) throw error;
+        if (options.undoOnPushFailure !== undefined) await undoCommit(ports, commit, previous, options.undoOnPushFailure, error);
+        if (!(error instanceof CommandError)) throw error;
         throw new CommandError(`committed ${commit} in ${CHANGES_DIR}/ but did not push it: ${error.message}`);
       }
       // A rebase after a rejected push gives the new commit another ID.
