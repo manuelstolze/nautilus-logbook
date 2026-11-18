@@ -1,4 +1,5 @@
 import { CHANGES_DIR, CommandError } from "../domain/change.ts";
+import type { Snapshot } from "../domain/snapshot.ts";
 import { checkLogbook } from "../domain/validation.ts";
 import type { ChangeStore, ChangesGit } from "./ports.ts";
 
@@ -41,12 +42,15 @@ function offline(outcome: GitOutcome, report: SyncReport, unreachable: Unreachab
   return true;
 }
 
+/** Checks the Logbook after a rebase and throws a CommandError when the local commits no longer fit it. */
+export type RebaseCheck = (snapshot: Snapshot) => void;
+
 /**
  * Rebases the local commits onto the fetched upstream once and checks the
- * result. Stops on a conflict, after aborting the rebase, and on errors that
- * the rebase added.
+ * result. Stops on a conflict, after aborting the rebase, on errors that the
+ * rebase added, and when `verify` throws.
  */
-async function rebaseAndCheck({ store, git }: Ports): Promise<void> {
+async function rebaseAndCheck({ store, git }: Ports, verify?: RebaseCheck): Promise<void> {
   const before = checkLogbook(await store.load()).errors;
   const rebase = await git.rebaseOntoUpstream();
   if (rebase.type === "conflict") {
@@ -62,6 +66,7 @@ async function rebaseAndCheck({ store, git }: Ports): Promise<void> {
       [`logbook check fails after rebasing ${CHANGES_DIR}/ onto its remote; nothing was pushed:`, ...added].join("\n"),
     );
   }
+  verify?.(await store.load());
 }
 
 /** Brings in the remote's commits: a fast-forward, or for a diverged branch one rebase and a check. */
@@ -79,15 +84,18 @@ export async function pull(ports: Ports, report: SyncReport, unreachable: Unreac
   report.pulled = true;
 }
 
-/** Pushes the local commits. A rejected push is rebased once, checked, and pushed again. It never forces. */
-export async function push(ports: Ports, report: SyncReport, unreachable: Unreachable): Promise<void> {
+/**
+ * Pushes the local commits. A rejected push is rebased once, checked, also
+ * with `verify` when given, and pushed again. It never forces.
+ */
+export async function push(ports: Ports, report: SyncReport, unreachable: Unreachable, verify?: RebaseCheck): Promise<void> {
   const local = "the commit stays local until a later write or logbook sync pushes it";
   let pushed = await ports.git.push();
   if (offline(pushed, report, unreachable, local)) return;
   if (pushed.type === "rejected") {
     const fetched = await ports.git.fetchRemote();
     if (offline(fetched, report, unreachable, local)) return;
-    await rebaseAndCheck(ports);
+    await rebaseAndCheck(ports, verify);
     report.pulled = true;
     pushed = await ports.git.push();
     if (offline(pushed, report, unreachable, local)) return;

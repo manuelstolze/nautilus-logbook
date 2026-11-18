@@ -11,13 +11,20 @@ import {
   push,
   syncs,
   type SyncReport,
+  type RebaseCheck,
   type SyncSetting,
   type Unreachable,
 } from "./sync.ts";
 
 export type WritePorts = { store: ChangeStore; git: ChangesGit };
 /** What a write command changes: the new texts of documents by their paths relative to `changes/`, and the commit message. */
-export type WritePlan = { changeId: string; files: Array<{ path: string; text: string }>; message: string };
+export type WritePlan = {
+  changeId: string;
+  files: Array<{ path: string; text: string }>;
+  message: string;
+  /** Checks the edit's rules again when a rejected push rebased the new commit onto other commits. */
+  verify?: RebaseCheck;
+};
 export type WriteResult = {
   exitCode: 0;
   changeId: string;
@@ -39,10 +46,11 @@ export type WriteFlowOptions = {
    */
   unreachable?: Unreachable;
   /**
-   * When set, any error after the commit removes the commit and restores the
-   * documents, and the error starts with this text, for example `no claim was made`.
+   * When set, any error after the commit removes the commit, which sets its
+   * documents back as well, and the error starts with `outcome`, for example
+   * `no claim was made`.
    */
-  undoOnPushFailure?: string;
+  undoOnPushFailure?: { outcome: string };
 };
 
 /** The files of an edit's new texts in a change folder. */
@@ -81,19 +89,13 @@ export async function withLock<T>(git: ChangesGit, work: () => Promise<T>): Prom
 }
 
 /**
- * Removes a commit that was not pushed and restores the documents as they
- * were before the write. Always throws: the push error after `outcome`, or
- * why the commit could not be removed.
+ * Removes a commit that was not pushed. The Git port sets its documents back
+ * to the commit before it, also when a rebase moved the commit. Always throws:
+ * the push error after `outcome`, or why the commit could not be removed, in
+ * which case the commit and its documents stay as they are.
  */
-async function undoCommit(
-  { store, git }: WritePorts,
-  commit: string,
-  previous: Array<{ path: string; text: string | null }>,
-  outcome: string,
-  error: unknown,
-): Promise<never> {
+async function undoCommit(git: ChangesGit, commit: string, outcome: string, error: unknown): Promise<never> {
   const reason = error instanceof Error ? error.message : String(error);
-  await store.restore(previous);
   const undone = await git.undoLastCommit();
   if (undone.type !== "ok") {
     const why = undone.type === "failed" || undone.type === "unreachable" ? undone.message : undone.type;
@@ -129,14 +131,13 @@ export async function runWrite(
     const changed = plan.files.filter((file) => file.text !== currentText(before, file.path));
     const paths = changed.map((file) => file.path);
     let commit: string | null = null;
-    let previous: Array<{ path: string; text: string | null }> = [];
     if (changed.length > 0) {
       const dirty = await git.isDirty(paths);
       if (dirty.length > 0) {
         const labels = dirty.map((path) => `${CHANGES_DIR}/${path}`).join(", ");
         throw new CommandError(`uncommitted edits in ${labels}; commit or discard them first`);
       }
-      previous = paths.map((path) => ({ path, text: currentText(before, path) }));
+      const previous = paths.map((path) => ({ path, text: currentText(before, path) }));
       const errorsBefore = checkLogbook(before).errors;
       await store.writeDocuments(changed);
       try {
@@ -152,10 +153,10 @@ export async function runWrite(
     }
     if (syncing) {
       try {
-        await push(ports, report, unreachable);
+        await push(ports, report, unreachable, plan.verify);
       } catch (error) {
         if (commit === null) throw error;
-        if (options.undoOnPushFailure !== undefined) await undoCommit(ports, commit, previous, options.undoOnPushFailure, error);
+        if (options.undoOnPushFailure !== undefined) await undoCommit(git, commit, options.undoOnPushFailure.outcome, error);
         if (!(error instanceof CommandError)) throw error;
         throw new CommandError(`committed ${commit} in ${CHANGES_DIR}/ but did not push it: ${error.message}`);
       }

@@ -259,6 +259,7 @@ describe("claim", () => {
   test("removes its commit and restores spec.md when the push is rejected again", async () => {
     const { store, git } = approved();
     const before = store.text(SPEC);
+    git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
     git.rejectPushes = 2;
     await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
       assert.match(error.message, /^no claim was made: the remote of changes\/ rejected the push again/);
@@ -268,6 +269,30 @@ describe("claim", () => {
     assert.ok(!git.local.includes("commit-1"));
     assert.equal(store.text(SPEC), before);
     assert.equal(git.held, false);
+  });
+
+  test("checks the claim again after a rebase and removes its commit when the remote changed the change", async () => {
+    const { store, git } = approved();
+    const before = store.text(SPEC);
+    git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    git.rejectPushes = 1;
+    git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", documentText("status: abandoned\nreason: x\nclaimed-by: laptop-1"));
+    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("no claim was made: cannot claim NLO-0001: it is abandoned"));
+    assert.deepEqual(git.commits, []);
+    assert.ok(!git.remote.includes("commit-1"));
+    assert.equal(store.text(SPEC), before);
+  });
+
+  test("removes its commit when the push cannot reach the remote or times out", async () => {
+    for (const outcome of [{ type: "unreachable", message: "remote not found" }, { type: "timeout" }] as const) {
+      const { store, git } = approved();
+      const before = store.text(SPEC);
+      git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+      git.push = async () => outcome;
+      await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), /^Error: no claim was made: cannot reach the remote of changes\//);
+      assert.deepEqual(git.commits, []);
+      assert.equal(store.text(SPEC), before);
+    }
   });
 
   test("fails without a commit when the remote cannot be reached", async () => {
@@ -367,6 +392,33 @@ describe("claim with a real remote", () => {
       assert.equal(await spec(b), original);
       assert.equal(git(b.changes, "status", "--porcelain"), "");
       assert.ok(!existsSync(join(b.changes, ".git", "rebase-merge")) && !existsSync(join(b.changes, ".git", "rebase-apply")));
+    });
+  });
+
+  test("a claim whose push loses the race to a reset of the change is checked again and leaves no commit", async () => {
+    await withRemote(async ({ outside, remote, a, b }) => {
+      // The fields between status and the claim keep the rebase clean.
+      const fields = "ticket: NLO-1\nremote: https://example.com/x.git\nbranch: feat/x";
+      await put(join(a.changes, FOLDER, "spec.md"), documentText(`${APPROVED}\n${fields}`));
+      git(a.changes, "commit", "--quiet", "-am", "record fields");
+      git(a.changes, "push", "--quiet");
+      git(b.changes, "pull", "--quiet");
+      for (const document of ["plan", "tasks"]) await put(join(a.changes, FOLDER, `${document}.md`), documentText("status: draft"));
+      await put(join(a.changes, FOLDER, "spec.md"), documentText(`status: draft\n${fields}`));
+      git(a.changes, "commit", "--quiet", "-am", "📝 docs(logbook): draft NLO-0001 plan");
+      const hook = join(b.changes, ".git", "hooks", "pre-push");
+      const marker = join(outside, "pushed");
+      await put(
+        hook,
+        `#!/bin/sh\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\nif [ ! -e "${marker}" ]; then touch "${marker}"; git -C "${a.changes}" push --quiet origin HEAD:main || exit 1; fi\n`,
+      );
+      await chmod(hook, 0o755);
+
+      await assert.rejects(claimOn(b, "desktop"), new CommandError("no claim was made: cannot claim NLO-0001: spec, plan, tasks must be approved"));
+      assert.equal(subjects(remote, "main")[0], "📝 docs(logbook): draft NLO-0001 plan");
+      assert.ok(!subjects(b.changes).some((subject) => subject.includes("desktop")));
+      assert.doesNotMatch(await spec(b), /claimed-by/);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
     });
   });
 

@@ -31,6 +31,8 @@ export class FakeGit implements ChangesGit {
   lockHeld = false;
   /** Runs after a successful rebase, for example to change the store as the rebased commits would. */
   onRebase: (() => void) | null = null;
+  /** Runs after undoLastCommit, for example to set the store back as Git sets back the commit's files. */
+  onUndo: (() => void) | null = null;
   rebaseInProgress = false;
   held = false;
   readonly calls: string[] = [];
@@ -124,6 +126,7 @@ export class FakeGit implements ChangesGit {
     const last = this.local.pop();
     const index = this.commits.findIndex((commit) => commit.id === last);
     if (index !== -1) this.commits.splice(index, 1);
+    this.onUndo?.();
     return { type: "ok", changed: true };
   }
 
