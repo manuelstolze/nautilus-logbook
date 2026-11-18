@@ -5,11 +5,12 @@ Sync Impact Report
 - Version: 3.3.0 → 3.4.0
 - Changed rules: I adds `agent`, the implementation agent that the change owner
   chose, to the implementation fields in `spec.md` that need no new approval
-  (NLO-0012).
+  (NLO-0012). III adds agent names and machine names to the values whose form
+  the checks validate, and states that the Logbook does not know which agents
+  exist.
 - Affected guidance: docs/structure.md and the logbook-status skill.
 - Open follow-up: the Bridge change that uses the field (nautilus-bridge
-  NBR-0025). Rule III does not name agent names among the values whose form the
-  checks validate.
+  NBR-0025).
 
 3.3.0 (2026-11-18)
 - Version: 3.2.0 → 3.3.0
@@ -111,7 +112,7 @@ Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `change
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, and merge requests. It never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, agent names, and machine names. It does not know which agents exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
 
 ### IV. The Logbook stays within its responsibilities
 
