@@ -466,6 +466,15 @@ describe("edits", () => {
     assert.throws(() => newChange(templates, "  "), new CommandError("title must be one non-empty line"));
   });
 
+  test("newChange adds a valid ticket only to the specification", () => {
+    const templates = { spec: doc("status: draft", "# Specification: <title>\n"), plan: doc("status: draft", "# Plan: <title>\n") };
+    assert.deepEqual(newChange(templates, "Example", "ABC-12"), {
+      spec: doc("status: draft\nticket: ABC-12", "# Specification: Example\n"),
+      plan: doc("status: draft", "# Plan: Example\n"),
+    });
+    assert.throws(() => newChange(templates, "Example", "abc-12"), new CommandError("ticket must look like ABC-123"));
+  });
+
   test("writeBody replaces the body and keeps the frontmatter of a draft", () => {
     const current = texts("status: draft\nticket: ABC-1", "status: draft");
     assert.deepEqual(writeBody(ID, current, "spec", "# New\n"), { spec: doc("status: draft\nticket: ABC-1", "# New\n") });
