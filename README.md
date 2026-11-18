@@ -36,12 +36,13 @@ The Bridge is the only module that uses the Logbook. It writes the documents, re
 | `plan.md` | How the change will be made and checked | `draft` → `approved` |
 | `tasks.md` | The ordered tasks that implement the plan | `draft` → `approved` |
 
-- Each change has a folder `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`, for example `changes/nautilus-bridge/NBR-0013-merge-requests/`.
+- Each change has a folder `<repository-id>/<KEY>-<NNNN>-<slug>/` inside its volume, for example `nautilus-bridge/NBR-0013-merge-requests/`.
+- A volume is an independent Git repository for recorded changes. It has a name, its own history, and an optional remote.
+- Every target repository's changes live in one volume. A new target repository needs `--volume` when more than one volume is registered. There is no default volume.
 - The change ID is the repository key followed by a four-digit number counted per key, for example `NBR-0013`.
 - The specification and plan are drafted and approved together. The task list follows once both are approved. Only the change owner approves.
 - The specification's status is the status of the whole change.
-- `templates/` holds one template per document.
-- `changes/` is a separate Git repository that the Logbook ignores, so the tool can be shared without your change documents.
+- `templates/` holds one template per document. The Logbook ignores each volume, so it can be shared without change documents.
 
 ```markdown
 ---
@@ -62,11 +63,13 @@ Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and dr
 Or run the script directly from the Logbook root:
 
 ```bash
-npm run --silent logbook -- list              # filters: --repo, --status
+npm run --silent logbook -- init <name> [<path>]
+npm run --silent logbook -- volumes [--json]
+npm run --silent logbook -- list              # filters: --repo, --status, --volume
 npm run --silent logbook -- show <change-id> [--document spec|plan|tasks]
-npm run --silent logbook -- next <key> [--repo <id> --slug <slug>]
+npm run --silent logbook -- next <key> [--repo <id> --slug <slug>] [--volume <name>]
 npm run --silent logbook -- check
-npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>]
+npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]
 npm run --silent logbook -- write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
 npm run --silent logbook -- approve <change-id> spec plan        # or: tasks
 npm run --silent logbook -- done <change-id>
@@ -79,26 +82,26 @@ npm run --silent logbook -- release <change-id>
 npm run --silent logbook -- sync
 ```
 
-`--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in `changes/`, and syncs `changes/` with its remote. Do not edit the files or commit with `git -C changes` yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
+`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 
 | Needs | Without it |
 | --- | --- |
 | Node 26 or later | The `logbook` script does not run. The Markdown documents stay readable. |
-| Git and `changes/` as a Git repository | `list` and `show` behave as for an empty Logbook, and `check` warns. The write commands stop with the setup hint. |
-| A remote for `changes/` | Every command works locally, and nothing is synced between machines. |
+| Git and at least one registered volume | `list` and `show` behave as for an empty Logbook, and `check` gives the setup hint. Write commands need a registered volume. |
+| A remote for a volume | Commands work locally, but that volume does not sync between machines. |
 
 ## Setup
 
 ```bash
 cd "$NAUTILUS_HOME/nautilus-logbook"
 npm ci
-git init changes          # or: git clone <url> changes
+npm run logbook -- init private
 npm run check
 ```
 
-Choose the changes repository once: `git init changes` keeps it local, and `git clone <url> changes` uses a remote of your choice as backup and for sharing. With a remote, the Logbook pulls before and pushes after every write, and reads pull at most every 30 seconds; `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns syncing off. `logbook sync` syncs at once.
+There is no default volume. Register a volume for each target repository group, for example `npm run logbook -- init work` and `npm run logbook -- init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, the Logbook pulls before and pushes after writes in that volume, and reads pull at most every 30 seconds. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns syncing off. `logbook sync` syncs every volume at once. For the later move from `changes/` to volumes, follow [the migration guide](docs/migrating-to-volumes.md).
 
 Skills live in `.agents/skills/`. For Claude Code, link them into the ignored `.claude/skills/`:
 
