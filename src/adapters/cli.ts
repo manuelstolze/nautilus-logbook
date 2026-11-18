@@ -58,7 +58,7 @@ export function helpText(): string {
     "  prerequisites <change-id> [<change-id>...]",
     "  queue <change-id>",
     "  unqueue <change-id>",
-    "  claim <change-id> --machine <name> [--remote <url> --branch <name>]",
+    "  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]",
     "  release <change-id>",
     "  sync",
   ].join("\n");
@@ -199,8 +199,14 @@ export function parseCommand(args: string[]): Command {
     const parsed = parseChangeCommand("claim", commandArgs, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
     const { machine, remote, branch } = parsed.options;
     if (machine === undefined) throw new CommandError("claim needs --machine");
-    if ((remote === undefined) !== (branch === undefined)) throw new CommandError("claim needs both --remote and --branch, or neither");
-    return { name: "claim", changeId: parsed.changeId, machine, ...(remote === undefined ? {} : { remote, branch }) };
+    if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote");
+    return {
+      name: "claim",
+      changeId: parsed.changeId,
+      machine,
+      ...(remote === undefined ? {} : { remote }),
+      ...(branch === undefined ? {} : { branch }),
+    };
   }
   if (command === "sync") {
     if (commandArgs.length > 0) throw new Error("sync takes no arguments");

@@ -74,7 +74,7 @@ npm run --silent logbook -- abandon <change-id> --reason "<one line>"
 npm run --silent logbook -- record <change-id> --remote <url> --branch <name>
 npm run --silent logbook -- prerequisites <change-id> [<change-id>...]   # none: remove them
 npm run --silent logbook -- queue <change-id>                 # or: unqueue
-npm run --silent logbook -- claim <change-id> --machine <name> [--remote <url> --branch <name>]
+npm run --silent logbook -- claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
 npm run --silent logbook -- release <change-id>
 npm run --silent logbook -- sync
 ```

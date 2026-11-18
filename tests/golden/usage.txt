@@ -16,7 +16,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -42,7 +42,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -68,7 +68,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -94,7 +94,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -120,7 +120,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -146,7 +146,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -172,7 +172,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 
@@ -198,7 +198,7 @@ Commands:
   prerequisites <change-id> [<change-id>...]
   queue <change-id>
   unqueue <change-id>
-  claim <change-id> --machine <name> [--remote <url> --branch <name>]
+  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   sync
 

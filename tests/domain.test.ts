@@ -646,6 +646,9 @@ describe("edits", () => {
     const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
     assert.deepEqual(claimChange(ID, all(), claim), { spec: doc(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`) });
     assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), { spec: doc(`${approved()}\nclaimed-by: laptop-1`) });
+    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1", branch: "feat/x" }), {
+      spec: doc(`${approved()}\nclaimed-by: laptop-1\nbranch: feat/x`),
+    });
   });
 
   test("claim by the same machine with the same remote and branch changes nothing", () => {
