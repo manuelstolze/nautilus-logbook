@@ -133,26 +133,26 @@ describe("implementation fields", () => {
     assert.deepEqual(implementationErrors({ branch: "main" }), []);
   });
 
-  test("accepts a lowercase agent name of at most 32 characters", () => {
-    for (const agent of ["pi", "claude", "codex-2", `a${"b".repeat(31)}`]) {
-      assert.deepEqual(implementationErrors({ agent }), [], agent);
+  test("accepts a lowercase harness type of at most 32 characters", () => {
+    for (const harnessType of ["pi", "claude", "codex-2", `a${"b".repeat(31)}`]) {
+      assert.deepEqual(implementationErrors({ "harness-type": harnessType }), [], harnessType);
     }
   });
 
-  test("rejects an agent name of another form", () => {
-    for (const agent of ["Pi", "2pi", "pi_x", "", `a${"b".repeat(32)}`]) {
+  test("rejects a harness type of another form", () => {
+    for (const harnessType of ["Pi", "2pi", "pi_x", "", `a${"b".repeat(32)}`]) {
       assert.deepEqual(
-        implementationErrors({ agent }),
-        [`${LABEL}: agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${agent}`],
-        agent,
+        implementationErrors({ "harness-type": harnessType }),
+        [`${LABEL}: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${harnessType}`],
+        harnessType,
       );
     }
   });
 
-  test("allows the agent only in spec.md", () => {
-    assert.deepEqual(validate("spec", "status: draft\nagent: pi"), []);
+  test("allows the harness type only in spec.md", () => {
+    assert.deepEqual(validate("spec", "status: draft\nharness-type: pi"), []);
     for (const kind of ["plan", "tasks"] as const) {
-      assert.deepEqual(validate(kind, "status: draft\nagent: pi"), [`${LABEL}: unknown frontmatter field 'agent'`], kind);
+      assert.deepEqual(validate(kind, "status: draft\nharness-type: pi"), [`${LABEL}: unknown frontmatter field 'harness-type'`], kind);
     }
   });
 

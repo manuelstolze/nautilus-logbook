@@ -1,6 +1,6 @@
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, TICKET, type DocumentKind } from "./change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument, type DocumentParts } from "./document.ts";
-import { agentError } from "./validation.ts";
+import { harnessTypeError } from "./validation.ts";
 
 // What each write command changes, as pure functions from the current
 // document texts to the new ones. A missing document is null.
@@ -160,12 +160,12 @@ export function abandon(changeId: string, texts: ChangeTexts, reason: string | u
 }
 
 /** The fields whose change alone gives the `branch` commit message. */
-const BRANCH_FIELDS = new Set<ImplementationField>(["remote", "branch", "agent"]);
+const BRANCH_FIELDS = new Set<ImplementationField>(["remote", "branch", "harness-type"]);
 
 /**
  * Sets implementation fields in the specification and keeps its status and
  * approval date. `merge request` names a change beyond `remote`, `branch`,
- * and `agent`. Refuses an agent name of another form before any write.
+ * and `harness-type`. Refuses a harness type of another form before any write.
  */
 export function recordFields(
   changeId: string,
@@ -174,14 +174,14 @@ export function recordFields(
 ): { texts: NewTexts; what: "branch" | "merge request" } {
   const given = IMPLEMENTATION_FIELDS.filter((field) => values[field] !== undefined);
   if (given.length === 0) {
-    throw new CommandError("record needs at least one of --remote, --branch, --merge-request, --merge-request-status, --agent");
+    throw new CommandError("record needs at least one of --remote, --branch, --merge-request, --merge-request-status, --harness-type");
   }
   let spec = parts(changeId, texts, "spec");
   const before = documentFields(spec);
   const changed: ImplementationField[] = [];
   for (const field of given) {
     const value = requireOneLine(`--${field}`, values[field]);
-    const problem = field === "agent" ? agentError(value) : null;
+    const problem = field === "harness-type" ? harnessTypeError(value) : null;
     if (problem !== null) throw new CommandError(problem);
     if (before[field] !== value) changed.push(field);
     spec = setField(spec, field, value);

@@ -75,7 +75,7 @@ describe("show", () => {
       branch: "feat/x",
       merge_request: null,
       merge_request_status: null,
-      agent: null,
+      harness_type: null,
       prerequisites: [],
       queued: false,
       claimed_by: null,
@@ -344,28 +344,28 @@ describe("record", () => {
 
   const messages = (git: FakeGit) => git.commits.map((commit) => commit.message);
 
-  test("records the agent with the branch message, keeps the approval, and the same value makes no commit", async () => {
+  test("records the harness type with the branch message, keeps the approval, and the same value makes no commit", async () => {
     const { store, git, ports } = setup();
-    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "pi" } });
+    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "pi" } });
     assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
-    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nagent: pi`));
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nharness-type: pi`));
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
-    assert.equal((await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "pi" } })).commit, null);
+    assert.equal((await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "pi" } })).commit, null);
     assert.equal(git.commits.length, 1);
   });
 
-  test("records a branch and an agent without a remote in one commit", async () => {
+  test("records a branch and a harness type without a remote in one commit", async () => {
     const { store, git, ports } = setup();
-    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x", agent: "pi" } });
-    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nbranch: feat/x\nagent: pi`));
+    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x", "harness-type": "pi" } });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nbranch: feat/x\nharness-type: pi`));
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
   });
 
-  test("refuses an invalid agent name and changes nothing", async () => {
+  test("refuses an invalid harness type and changes nothing", async () => {
     const { store, git, ports } = setup();
     await assert.rejects(
-      record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "Pi" } }),
-      new CommandError("agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi"),
+      record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "Pi" } }),
+      new CommandError("harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi"),
     );
     assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
     assert.deepEqual(store.written, []);
@@ -382,19 +382,19 @@ describe("record", () => {
     assert.deepEqual(git.commits, []);
   });
 
-  test("records the agent on a done change and keeps it done", async () => {
+  test("records the harness type on a done change and keeps it done", async () => {
     const done = "status: done\napproved: 2026-11-01";
     const { store, ports } = setup(done);
-    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "claude" } });
+    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "claude" } });
     assert.equal(result.statuses.spec, "done");
-    assert.equal(store.text(SPEC), documentText(`${done}\nagent: claude`));
+    assert.equal(store.text(SPEC), documentText(`${done}\nharness-type: claude`));
   });
 
-  test("uses the merge request message when a merge request changes with the agent", async () => {
+  test("uses the merge request message when a merge request changes with the harness type", async () => {
     const { git, ports } = setup(`${APPROVED_SPEC}\nremote: https://example.com/x.git\nbranch: feat/x`);
     await record(ports, DEFAULT_SYNC_SETTING, {
       changeId: "NLO-0002",
-      values: { agent: "pi", "merge-request": "https://example.com/x/pull/1", "merge-request-status": "draft" },
+      values: { "harness-type": "pi", "merge-request": "https://example.com/x/pull/1", "merge-request-status": "draft" },
     });
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 merge request"]);
   });

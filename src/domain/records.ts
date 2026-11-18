@@ -64,7 +64,7 @@ export function changeRecord(snapshot: Snapshot, repository: string, change: Cha
     branch: spec.values?.branch ?? null,
     merge_request: spec.values?.["merge-request"] ?? null,
     merge_request_status: spec.values?.["merge-request-status"] ?? null,
-    agent: spec.values?.agent ?? null,
+    harness_type: spec.values?.["harness-type"] ?? null,
     prerequisites: prerequisiteEntries(spec.values?.prerequisites).map((id) => ({ id, status: specificationStatus(snapshot, id) })),
     queued: spec.values?.queued === "yes",
     claimed_by: spec.values?.["claimed-by"] ?? null,

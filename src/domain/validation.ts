@@ -1,5 +1,4 @@
 import {
-  AGENT_NAME,
   ALLOWED_FILES,
   CHANGE_ID,
   CHANGE_NAME,
@@ -9,6 +8,7 @@ import {
   documentLabel,
   entryLabel,
   FIELDS,
+  HARNESS_TYPE,
   HTTPS_URL,
   MACHINE,
   MERGE_REQUEST_STATUSES,
@@ -97,16 +97,19 @@ export function validateDocument(
   return values;
 }
 
-/** The form error of an agent name, or null when the name is valid. */
-export function agentError(agent: string): string | null {
-  return AGENT_NAME.test(agent) ? null : `agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${agent}`;
+/** The form error of a harness type, or null when it is valid. */
+export function harnessTypeError(harnessType: string): string | null {
+  return HARNESS_TYPE.test(harnessType)
+    ? null
+    : `harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${harnessType}`;
 }
 
-/** Validates the form and pairing of `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent`. */
+/** Validates the form and pairing of `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. */
 export function validateImplementationFields(label: string, values: Frontmatter, errors: string[]): void {
-  const { remote, branch, agent } = values;
+  const { remote, branch } = values;
   const mergeRequest = values["merge-request"];
   const mergeRequestStatus = values["merge-request-status"];
+  const harnessType = values["harness-type"];
   if (remote !== undefined && branch === undefined) errors.push(`${label}: remote requires branch`);
   // A branch alone is valid, but a merge request needs the remote it was opened on.
   if (mergeRequest !== undefined && remote === undefined) {
@@ -137,8 +140,8 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   ) {
     errors.push(`${label}: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'`);
   }
-  const agentProblem = agent === undefined ? null : agentError(agent);
-  if (agentProblem !== null) errors.push(`${label}: ${agentProblem}`);
+  const harnessTypeProblem = harnessType === undefined ? null : harnessTypeError(harnessType);
+  if (harnessTypeProblem !== null) errors.push(`${label}: ${harnessTypeProblem}`);
 }
 
 /** Validates the form of the queue flag and the claim. */

@@ -489,15 +489,15 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].branch, null);
     assert.equal(records[0].merge_request, null);
     assert.equal(records[0].merge_request_status, null);
-    assert.equal(records[0].agent, null);
+    assert.equal(records[0].harness_type, null);
     assert.deepEqual(records[0].prerequisites, []);
     assert.equal(records[0].queued, false);
     assert.equal(records[0].claimed_by, null);
     assert.deepEqual(Object.keys(records[0]).sort(), [
-      "agent",
       "branch",
       "claimed_by",
       "documents",
+      "harness_type",
       "id",
       "key",
       "merge_request",
@@ -540,10 +540,10 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.slug, "example");
     assert.equal(record.path, "changes/other-repo/NCH-0007-example");
     assert.deepEqual(Object.keys(record).sort(), [
-      "agent",
       "branch",
       "claimed_by",
       "documents",
+      "harness_type",
       "id",
       "key",
       "merge_request",
@@ -665,7 +665,7 @@ const IMPLEMENTATION_FIELDS = [
   "branch: feat/NBR-0013-merge-requests",
   "merge-request: https://gitlab.example/billing/billing-api/-/merge_requests/12",
   "merge-request-status: open",
-  "agent: pi",
+  "harness-type: pi",
 ];
 
 function specWith(fields: Record<string, string>): string {
@@ -723,7 +723,7 @@ test("show and list return the implementation fields as JSON", async () => {
       branch: "feat/NBR-0013-merge-requests",
       merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
       merge_request_status: "open",
-      agent: "pi",
+      harness_type: "pi",
     };
 
     const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
