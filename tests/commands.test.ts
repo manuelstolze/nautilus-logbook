@@ -75,6 +75,7 @@ describe("show", () => {
       branch: "feat/x",
       merge_request: null,
       merge_request_status: null,
+      agent: null,
       prerequisites: [],
       queued: false,
       claimed_by: null,

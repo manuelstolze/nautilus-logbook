@@ -55,6 +55,7 @@ export type ChangeRecord = {
   branch: string | null;
   merge_request: string | null;
   merge_request_status: string | null;
+  agent: string | null;
   /** The prerequisites in their recorded order, with the status of each one's specification, or null for an ID that no change has. */
   prerequisites: Array<{ id: string; status: string | null }>;
   queued: boolean;

@@ -63,6 +63,7 @@ async function makeFixture(): Promise<Fixture> {
       "branch: feat/NBR-0004-after-gap",
       "merge-request: https://github.com/example/nautilus-bridge/pull/4",
       "merge-request-status: merged",
+      "agent: claude",
     ].join("\n"),
     plan: "status: approved\napproved: 2026-11-03",
     tasks: "status: approved\napproved: 2026-11-04",
