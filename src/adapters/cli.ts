@@ -140,9 +140,9 @@ export function parseShowOptions(args: string[]): Extract<Command, { name: "show
 export function parseNewOptions(args: string[]): NewOptions {
   const { values, rest } = positionals(args);
   if (values.length !== 1) throw new Error("new requires a key");
-  const options = parseOptions("new", rest, ["repo", "slug", "title"]);
+  const options = parseOptions("new", rest, ["repo", "slug", "title", "ticket"]);
   if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title");
-  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title };
+  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket };
 }
 
 /** Parses `<change-id>` with the given number of further positional arguments and options. */

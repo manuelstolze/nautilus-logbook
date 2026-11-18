@@ -88,7 +88,22 @@ describe("new", () => {
     });
   });
 
-  test("rejects an invalid key, repository ID, slug, and title, and creates nothing", async () => {
+  test("creates a ticketed specification and returns the ticket in JSON", async () => {
+    await withLogbook(async (book) => {
+      const result = ok(logbook(book, [...NEW, "--ticket", "NLO-13"]));
+      assert.match(result.stdout, /^NLO-0001 spec=draft plan=draft commit [0-9a-f]{7}\n$/);
+      assert.match(await read(book, "spec"), /^---\nstatus: draft\nticket: NLO-13\n---\n\n# Specification: Example\n/);
+      assert.match(await read(book, "plan"), /^---\nstatus: draft\n---\n/);
+      assert.deepEqual(subjects(book.changes), ["📝 docs(logbook): draft NLO-0001 spec and plan", "start"]);
+
+      const listed = JSON.parse(ok(logbook(book, ["list", "--json"])).stdout);
+      assert.equal(listed[0].ticket, "NLO-13");
+      const shown = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
+      assert.equal(shown.ticket, "NLO-13");
+    });
+  });
+
+  test("rejects an invalid key, repository ID, slug, title, and ticket, and creates nothing", async () => {
     await withLogbook(async (book) => {
       const cases: Array<[string[], string]> = [
         [["new", "nlo", "--repo", "nautilus-logbook", "--slug", "x", "--title", "X"], "invalid repository key: nlo"],
@@ -96,6 +111,7 @@ describe("new", () => {
         [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "Bad", "--title", "X"], "invalid slug: Bad"],
         [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "x"], "title must be one non-empty line"],
         [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "x", "--title", " "], "title must be one non-empty line"],
+        [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "x", "--title", "X", "--ticket", "nlo-13"], "ticket must look like ABC-123"],
       ];
       for (const [args, message] of cases) {
         const result = logbook(book, args);
