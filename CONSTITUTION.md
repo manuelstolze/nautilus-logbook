@@ -1,6 +1,19 @@
 <!--
 Sync Impact Report
 
+3.3.0 (2026-11-18)
+- Version: 3.2.0 → 3.3.0
+- Changed rules: I names the queue flag `queued` and the claim `claimed-by` in
+  `spec.md`, alongside the implementation fields, as workflow state that needs no
+  new approval. It also makes a merged merge request of a change with an approved
+  specification, plan, and task list the change owner's confirmation that the
+  change is done (nautilus-bridge ADR 0010). IV adds recording prerequisites, the
+  queue flag, and claims.
+- Affected guidance: docs/structure.md, README.md, and the logbook-status skill.
+- Open follow-up: the Bridge changes that use the fields: delegation that stops on
+  unfinished prerequisites, the merge request watcher, and queued delegation with
+  the claim. The list of checks in CONTRIBUTING.md does not name the new fields yet.
+
 3.2.0 (2026-11-13)
 - Version: 3.1.0 → 3.2.0
 - Changed rules: new rule VI. The Logbook uses lean hexagonal architecture: the core
@@ -70,7 +83,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 3.2.0
+Version 3.3.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -78,9 +91,9 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 ### I. Only the change owner approves
 
-Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it.
+Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, and `merge-request-status`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, and `merge-request-status`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The queue flag `queued` and the claim `claimed-by` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change, including the prerequisites, sets the documents back to `draft` and needs a new approval.
 
 ### II. Change documents live only in `changes/`
 
@@ -97,6 +110,7 @@ The Logbook is responsible for:
 - Storing specifications, plans, and task lists, one folder per change.
 - Defining their layout, templates, and statuses.
 - Recording each document's status and approval.
+- Recording each change's prerequisites, the queue flag, and claims.
 - Checking that the documents follow the format and approval order.
 - Setting a change to done or abandoned after the change owner confirms.
 - Committing in `changes/` and keeping it in sync with its remote.
