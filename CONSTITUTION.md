@@ -3,11 +3,11 @@ Sync Impact Report
 
 3.4.0 (2026-11-18)
 - Version: 3.3.0 → 3.4.0
-- Changed rules: I adds `agent`, the implementation agent that the change owner
-  chose, to the implementation fields in `spec.md` that need no new approval
-  (NLO-0012). III adds agent names and machine names to the values whose form
-  the checks validate, and states that the Logbook does not know which agents
-  exist.
+- Changed rules: I adds `harness-type`, the harness type of the implementation
+  agent that the change owner chose, to the implementation fields in `spec.md`
+  that need no new approval (NLO-0012). III adds harness types and machine names
+  to the values whose form the checks validate, and states that the Logbook does
+  not know which harness types exist.
 - Affected guidance: docs/structure.md and the logbook-status skill.
 - Open follow-up: the Bridge change that uses the field (nautilus-bridge
   NBR-0025).
@@ -104,7 +104,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The queue flag `queued` and the claim `claimed-by` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The queue flag `queued` and the claim `claimed-by` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
 ### II. Change documents live only in `changes/`
 
@@ -112,7 +112,7 @@ Change documents live in `changes/<repository-id>/<KEY>-<NNNN>-<slug>/`. `change
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, agent names, and machine names. It does not know which agents exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, and machine names. It does not know which harness types exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
 
 ### IV. The Logbook stays within its responsibilities
 

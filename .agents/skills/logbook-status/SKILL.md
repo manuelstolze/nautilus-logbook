@@ -15,7 +15,7 @@ Use this skill when the change owner asks to finish or abandon a Logbook change,
 
 Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
-A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent`. The Bridge records them as facts about the implementation. This skill never changes them.
+A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. The Bridge records them as facts about the implementation. This skill never changes them.
 
 A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, and name the machine that claimed it in `claimed-by`. The Bridge sets them with the Logbook's commands. This skill only removes a claim with `release`.
 
