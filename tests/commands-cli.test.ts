@@ -283,6 +283,60 @@ describe("approve, done, abandon, and record", () => {
   });
 });
 
+describe("prerequisites, queue, unqueue, claim, and release", () => {
+  test("each command runs and prints its line or JSON", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      ok(logbook(book, ["new", "NLO", "--repo", "nautilus-logbook", "--slug", "second", "--title", "Second"]));
+      const queued = JSON.parse(ok(logbook(book, ["queue", "NLO-0001", "--json"])).stdout);
+      assert.deepEqual({ ...queued, commit: typeof queued.commit }, {
+        id: "NLO-0001",
+        documents: ["spec"],
+        statuses: { spec: "approved", plan: "approved", tasks: "approved" },
+        commit: "string",
+      });
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): queue NLO-0001");
+
+      const claim = ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git", "--branch", "feat/x"];
+      assert.match(ok(logbook(book, claim)).stdout, /^NLO-0001 spec=approved plan=approved tasks=approved commit [0-9a-f]{7}\n$/);
+      assert.match(await read(book, "spec"), /\nqueued: yes\nclaimed-by: laptop-1\nremote: https:\/\/github\.com\/example\/x\.git\nbranch: feat\/x\n---/);
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
+      assert.match(ok(logbook(book, claim)).stdout, / no change\n$/);
+      fails(logbook(book, ["claim", "NLO-0001", "--machine", "desktop"]), "cannot claim NLO-0001: it is claimed by laptop-1");
+      fails(logbook(book, ["unqueue", "NLO-0001"]), "cannot unqueue NLO-0001: it is claimed by laptop-1");
+
+      assert.match(ok(logbook(book, ["release", "NLO-0001"])).stdout, /^NLO-0001 spec=approved .* commit [0-9a-f]{7}\n$/);
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): release NLO-0001 claim");
+      assert.match(ok(logbook(book, ["unqueue", "NLO-0001"])).stdout, / commit [0-9a-f]{7}\n$/);
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): unqueue NLO-0001");
+
+      const set = JSON.parse(ok(logbook(book, ["prerequisites", "NLO-0001", "NLO-0002", "--json"])).stdout);
+      assert.deepEqual(set.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
+      assert.equal(subjects(book.changes)[0], "📝 docs(logbook): set NLO-0001 prerequisites");
+      const record = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
+      assert.deepEqual(record.prerequisites, [{ id: "NLO-0002", status: "draft" }]);
+      assert.equal(record.queued, false);
+      assert.equal(record.claimed_by, null);
+      ok(logbook(book, ["prerequisites", "NLO-0001"]));
+      assert.doesNotMatch(await read(book, "spec"), /prerequisites/);
+    });
+  });
+
+  test("refuses missing or unpaired options and invalid change IDs with exit code 1", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      const count = subjects(book.changes).length;
+      fails(logbook(book, ["claim", "NLO-0001"]), "claim needs --machine");
+      fails(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git"]), "claim needs both --remote and --branch, or neither");
+      for (const command of ["queue", "unqueue", "release", "prerequisites"]) fails(logbook(book, [command, "nlo-1"]), "expected <KEY>-<NNNN>");
+      fails(logbook(book, ["claim", "nlo-1", "--machine", "laptop-1"]), "expected <KEY>-<NNNN>");
+      fails(logbook(book, ["prerequisites", "NLO-0001", "nlo-1"]), /^ERROR: logbook check fails after the write; nothing was changed:\n.*prerequisite 'nlo-1' is not a change ID/);
+      assert.equal(subjects(book.changes).length, count);
+      assert.equal(git(book.changes, "status", "--porcelain"), "");
+    });
+  });
+});
+
 describe("write commands", () => {
   const COMMANDS: Array<{ args: string[]; input?: string }> = [
     { args: ["write", "NLO-0001", "spec"], input: SPEC_BODY },
@@ -506,10 +560,15 @@ describe("sync on read", () => {
         { args: ["next", "NLO"] },
         { args: ["check"] },
         { args: ["write", "NLO-0001", "spec"], input: SPEC_BODY },
+        { args: ["prerequisites", "NLO-0001"] },
         { args: ["approve", "NLO-0001", "spec", "plan"] },
         { args: ["write", "NLO-0001", "tasks"], input: TASKS_BODY },
         { args: ["approve", "NLO-0001", "tasks"] },
         { args: ["record", "NLO-0001", "--remote", "https://github.com/example/x.git", "--branch", "feat/x"] },
+        { args: ["queue", "NLO-0001"] },
+        { args: ["claim", "NLO-0001", "--machine", "laptop-1"] },
+        { args: ["release", "NLO-0001"] },
+        { args: ["unqueue", "NLO-0001"] },
         { args: ["done", "NLO-0001"] },
         { args: ["abandon", "NLO-0001", "--reason", "Dropped"] },
       ];
