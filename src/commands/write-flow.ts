@@ -101,7 +101,9 @@ async function undoCommit(git: ChangesGit, commit: string, outcome: string, erro
     const why = undone.type === "failed" || undone.type === "unreachable" ? undone.message : undone.type;
     throw new CommandError(`the push failed (${reason}), and commit ${commit} in ${CHANGES_DIR}/ could not be removed: ${why}`);
   }
-  throw new CommandError(`${outcome}: ${reason}`);
+  const message = `${outcome}: ${reason}`;
+  if (error instanceof CommandError) throw new CommandError(message);
+  throw new Error(message);
 }
 
 /**

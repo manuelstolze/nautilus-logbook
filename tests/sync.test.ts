@@ -271,6 +271,39 @@ describe("claim", () => {
     assert.equal(git.held, false);
   });
 
+  test("keeps the undo failure message and names the commit", async () => {
+    const { store, git } = approved();
+    git.rejectPushes = 2;
+    git.undoLastCommit = async () => ({ type: "failed", message: "restore broke" });
+
+    await assert.rejects(
+      claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP),
+      new CommandError(
+        "the push failed (the remote of changes/ rejected the push again; run logbook sync), and commit commit-1 in changes/ could not be removed: restore broke",
+      ),
+    );
+    assert.ok(git.local.includes("commit-1"));
+  });
+
+  test("keeps an unexpected push error after removing the claim commit", async () => {
+    const { store, git } = approved();
+    const before = store.text(SPEC);
+    git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    git.push = async () => {
+      throw new Error("unexpected push crash");
+    };
+
+    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
+      assert.equal(error.message, "no claim was made: unexpected push crash");
+      assert.ok(!(error instanceof CommandError));
+      return true;
+    });
+    assert.deepEqual(git.commits, []);
+    assert.ok(!git.local.includes("commit-1"));
+    assert.ok(git.calls.includes("undoLastCommit"));
+    assert.equal(store.text(SPEC), before);
+  });
+
   test("checks the claim again after a rebase and removes its commit when the remote changed the change", async () => {
     const { store, git } = approved();
     const before = store.text(SPEC);
