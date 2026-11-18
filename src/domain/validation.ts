@@ -28,7 +28,7 @@ import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type CheckFindings = { errors: string[]; warnings: string[] };
 
-export const SETUP_HINT = `Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`;
+export const SETUP_HINT = "Create one with: logbook init <name>";
 
 /**
  * Validates one document's frontmatter and adds the errors. Returns its fields,
@@ -243,13 +243,15 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const repositoriesByKey = new Map<string, Set<string>>();
   const foldersByChangeId = new Map<string, string[]>();
   const prerequisitesByChangeId = new Map<string, { label: string; ids: string[] }>();
-  if (!snapshot.rootExists) {
-    return { errors: [`Logbook root not found: ${snapshot.root}`], warnings };
+  if (!snapshot.rootExists) return { errors: [`Logbook root not found: ${snapshot.root}`], warnings };
+
+  if (snapshot.volumes.length === 0) warnings.push(`no volumes are registered. ${SETUP_HINT}`);
+  for (const volume of snapshot.volumes) {
+    if (!volume.exists) warnings.push(`volume '${volume.name}' is not available`);
+    else if (!volume.isGitRepository) warnings.push(`volume '${volume.name}' is not a Git repository`);
   }
-  if (!snapshot.changesExists) {
-    warnings.push(`${CHANGES_DIR}/ not found; the Logbook has no changes. ${SETUP_HINT}`);
-  } else if (!snapshot.changesIsGitRepository) {
-    warnings.push(`${CHANGES_DIR}/ is not a Git repository; approvals cannot be committed. ${SETUP_HINT}`);
+  if (snapshot.legacyChangesExists) {
+    warnings.push(`${CHANGES_DIR}/ still exists; move it using docs/migrating-to-volumes.md`);
   }
 
   if ("error" in snapshot.rootFolders) throw new Error(snapshot.rootFolders.error);
@@ -257,72 +259,77 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     for (const subfolder of folder.subfolders) {
       if (NUMBER_PREFIX.test(subfolder)) {
         const path = `${folder.name}/${subfolder}`;
-        errors.push(`change folder outside ${CHANGES_DIR}/: ${path}; move it to ${CHANGES_DIR}/${path}`);
+        errors.push(`change folder outside volumes: ${path}; move it into a registered volume`);
       }
     }
   }
 
+  const repositoryIds = new Map<string, Set<string>>();
   for (const repository of snapshot.repositories) {
     const repositoryName = repository.name;
+    const volumeLabel = `volume '${repository.volume}': `;
+    const label = (path: string) => `${volumeLabel}${path}`;
+    const repositoryPlaces = repositoryIds.get(repositoryName) ?? new Set<string>();
+    repositoryPlaces.add(repository.volume);
+    repositoryIds.set(repositoryName, repositoryPlaces);
     if (!REPOSITORY_ID.test(repositoryName)) {
-      errors.push(`invalid repository folder name: ${repositoryName} (expected lowercase kebab-case)`);
+      errors.push(`${label(`invalid repository folder name: ${repositoryName} (expected lowercase kebab-case)`)}`);
     }
 
     const repositoryKeys = new Set<string>();
     for (const change of repository.changes) {
-      const label = changeLabel(repositoryName, change.name);
+      const changePath = changeLabel(repositoryName, change.name);
+      const changeName = `${repository.volume}:${changePath}`;
       const match = CHANGE_NAME.exec(change.name);
       let changeId: string | undefined;
       if (!match?.groups?.key || !match.groups.number) {
-        errors.push(`invalid change folder name: ${label} (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)`);
+        errors.push(`${label(`invalid change folder name: ${changePath} (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)`)}`);
       } else {
         const key = match.groups.key;
         const number = match.groups.number;
-        if (Number(number) === 0) {
-          errors.push(`invalid change folder number in ${label}: numbering starts at 0001`);
-        }
+        if (Number(number) === 0) errors.push(`${label(`invalid change folder number in ${changePath}: numbering starts at 0001`)}`);
         repositoryKeys.add(key);
         const repositories = repositoriesByKey.get(key) ?? new Set<string>();
-        repositories.add(repositoryName);
+        repositories.add(`${repository.volume}:${repositoryName}`);
         repositoriesByKey.set(key, repositories);
         changeId = `${key}-${number}`;
         const folders = foldersByChangeId.get(changeId) ?? [];
-        folders.push(label);
+        folders.push(changeName);
         foldersByChangeId.set(changeId, folders);
       }
 
       if ("error" in change.entries) {
-        errors.push(`cannot read ${label}: ${change.entries.error}`);
+        errors.push(`${label(`cannot read ${changePath}: ${change.entries.error}`)}`);
         continue;
       }
       for (const entry of change.entries) {
-        if (!ALLOWED_FILES.has(entry.name)) {
-          errors.push(`unexpected entry in ${label}: ${entry.name}`);
-        } else if (!entry.isFile) {
-          errors.push(`document path is not a file: ${entryLabel(repositoryName, change.name, entry.name)}`);
-        }
+        if (!ALLOWED_FILES.has(entry.name)) errors.push(`${label(`unexpected entry in ${changePath}: ${entry.name}`)}`);
+        else if (!entry.isFile) errors.push(`${label(`document path is not a file: ${entryLabel(repositoryName, change.name, entry.name)}`)}`);
       }
 
       for (const required of REQUIRED_DOCUMENTS) {
         if (change.documents[required].type === "missing") {
-          errors.push(`missing required document: ${documentLabel(repositoryName, change.name, required)}`);
+          errors.push(`${label(`missing required document: ${documentLabel(repositoryName, change.name, required)}`)}`);
         }
       }
 
       const metadata = {} as Record<DocumentKind, Frontmatter | null>;
       for (const kind of DOCUMENTS) {
         const document = change.documents[kind];
+        const documentPath = documentLabel(repositoryName, change.name, kind);
+        const findings: string[] = [];
         metadata[kind] = document.type === "missing"
           ? null
-          : validateDocument(documentLabel(repositoryName, change.name, kind), kind, document, errors, changeId);
+          : validateDocument(documentPath, kind, document, findings, changeId);
+        errors.push(...findings.map((finding) => label(finding)));
       }
       if (changeId !== undefined && metadata.spec?.prerequisites !== undefined) {
         const ids = [...new Set(prerequisiteEntries(metadata.spec.prerequisites))].filter(
           (id) => CHANGE_ID.test(id) && id !== changeId,
         );
-        const label = documentLabel(repositoryName, change.name, "spec");
+        const specPath = documentLabel(repositoryName, change.name, "spec");
         const known = prerequisitesByChangeId.get(changeId);
-        prerequisitesByChangeId.set(changeId, { label: known?.label ?? label, ids: [...(known?.ids ?? []), ...ids] });
+        prerequisitesByChangeId.set(changeId, { label: known?.label ?? label(specPath), ids: [...(known?.ids ?? []), ...ids] });
       }
 
       const specStatus = metadata.spec?.status;
@@ -331,56 +338,62 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       if (specStatus && STATUSES.spec.has(specStatus as never) && specStatus !== "abandoned") {
         const specIsApproved = specStatus === "approved" || specStatus === "done";
         const planIsApproved = planStatus === "approved";
-        if (specIsApproved !== planIsApproved) {
-          errors.push(`specification and plan approval states differ in ${label}`);
-        } else if (specIsApproved && metadata.plan !== null) {
-          if (metadata.spec?.approved !== metadata.plan.approved) {
-            errors.push(`specification and plan approval dates differ in ${label}`);
-          }
+        if (specIsApproved !== planIsApproved) errors.push(`${label(`specification and plan approval states differ in ${changePath}`)}`);
+        else if (specIsApproved && metadata.plan !== null && metadata.spec?.approved !== metadata.plan.approved) {
+          errors.push(`${label(`specification and plan approval dates differ in ${changePath}`)}`);
         }
       }
-
-      // A draft task list may follow a spec and plan that went back to draft after a change.
       if (
         metadata.tasks !== null &&
         tasksStatus !== "draft" &&
         specStatus !== "abandoned" &&
         ((specStatus !== "approved" && specStatus !== "done") || planStatus !== "approved")
-      ) {
-        errors.push(`task list requires an approved specification and plan in ${label}`);
-      }
+      ) errors.push(`${label(`task list requires an approved specification and plan in ${changePath}`)}`);
       if (specStatus === "done" && tasksStatus !== "approved") {
-        errors.push(`done specification requires an approved task list in ${label}`);
+        errors.push(`${label(`done specification requires an approved task list in ${changePath}`)}`);
       }
     }
 
     if (repositoryKeys.size > 1) {
-      errors.push(`repository folder '${repositoryName}' uses more than one key: ${[...repositoryKeys].sort().join(", ")}`);
+      errors.push(`${label(`repository folder '${repositoryName}' uses more than one key: ${[...repositoryKeys].sort().join(", ")}`)}`);
     }
   }
 
-  const sortedRepositoriesByKey = [...repositoriesByKey.entries()].sort(([left], [right]) => left.localeCompare(right));
-  for (const [key, repositories] of sortedRepositoriesByKey) {
+  for (const [repository, volumes] of repositoryIds) {
+    if (volumes.size > 1) errors.push(`repository '${repository}' has folders in more than one volume: ${[...volumes].sort().join(", ")}`);
+  }
+  for (const [key, repositories] of [...repositoriesByKey.entries()].sort(([left], [right]) => left.localeCompare(right))) {
     if (repositories.size > 1) {
-      errors.push(`key '${key}' is used in more than one repository folder: ${[...repositories].sort().join(", ")}`);
+      const volumes = [...new Set([...repositories].map((repository) => repository.split(":", 1)[0]))].sort();
+      errors.push(`volume ${volumes.join(", ")}: key '${key}' is used in more than one repository: ${[...repositories].sort().join(", ")}`);
     }
   }
-  const sortedFoldersByChangeId = [...foldersByChangeId.entries()].sort(([left], [right]) => left.localeCompare(right));
-  for (const [changeId, folders] of sortedFoldersByChangeId) {
+  for (const [changeId, folders] of [...foldersByChangeId.entries()].sort(([left], [right]) => left.localeCompare(right))) {
     if (folders.length > 1) {
-      errors.push(`change ID '${changeId}' is used by more than one change folder: ${folders.join(", ")}`);
+      const volumes = [...new Set(folders.map((folder) => folder.slice(0, folder.indexOf(":"))))].sort();
+      errors.push(`volume ${volumes.join(", ")}: change ID '${changeId}' is used by more than one change folder: ${folders.join(", ")}`);
     }
   }
 
   const graph = new Map<string, string[]>();
   for (const [changeId, { label, ids }] of prerequisitesByChangeId) {
-    for (const id of ids) {
-      if (!foldersByChangeId.has(id)) errors.push(`${label}: prerequisite '${id}' is not a change in the Logbook`);
-    }
+    for (const id of ids) if (!foldersByChangeId.has(id)) errors.push(`${label}: prerequisite '${id}' is not a change in the Logbook`);
     graph.set(changeId, ids.filter((id) => foldersByChangeId.has(id)));
   }
+  const volumeByChange = new Map<string, string[]>();
+  for (const repository of snapshot.repositories) {
+    for (const change of repository.changes) {
+      const match = CHANGE_NAME.exec(change.name);
+      if (!match?.groups?.key || !match.groups.number) continue;
+      const id = `${match.groups.key}-${match.groups.number}`;
+      const volumes = volumeByChange.get(id) ?? [];
+      if (!volumes.includes(repository.volume)) volumes.push(repository.volume);
+      volumeByChange.set(id, volumes);
+    }
+  }
   for (const cycle of prerequisiteCycles(graph)) {
-    errors.push(`prerequisites form a cycle: ${[...cycle, cycle[0]].join(" -> ")}`);
+    const volumes = [...new Set(cycle.flatMap((id) => volumeByChange.get(id) ?? []))].sort();
+    errors.push(`volume ${volumes.join(", ")}: prerequisites form a cycle: ${[...cycle, cycle[0]].join(" -> ")}`);
   }
   return { errors, warnings };
 }

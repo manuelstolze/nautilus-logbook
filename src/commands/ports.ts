@@ -1,30 +1,26 @@
 import type { DocumentKind } from "../domain/change.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
 
-/** A document file to write, with its path relative to `changes/`. */
+/** A document file to write, with its path relative to its volume. */
 type DocumentFile = { path: string; text: string };
 /** A document file as it was before a write. `null` means it did not exist. */
 type PreviousFile = { path: string; text: string | null };
 
-/**
- * The change store: the Logbook root, `changes/` and whether it is a Git
- * repository, its repository and change folders with their entries and
- * document texts, and the root folders that `check` scans for the old layout.
- */
 export type VolumeRegistration = { name: string; path: string };
 
-/** Reads and registers volumes in the machine-local registry. Paths stay inside the adapter boundary. */
+/** Reads and registers volumes in the machine-local registry. Paths are not command output. */
 export interface VolumeRegistry {
   list(): Promise<VolumeRegistration[]>;
   register(name: string, path?: string): Promise<VolumeRegistration>;
 }
 
+/** Reads the Logbook root and one volume, and writes documents relative to that volume. */
 export interface ChangeStore {
   /** Reads the whole Logbook. Read errors become data in the snapshot. */
   load(): Promise<Snapshot>;
   /** The text of a document template. */
   readTemplate(kind: DocumentKind): Promise<string>;
-  /** Writes documents in `changes/`, creating their folders when needed. */
+  /** Writes documents relative to this volume, creating their folders when needed. */
   writeDocuments(files: DocumentFile[]): Promise<void>;
   /** Writes back the previous bytes, removes files that did not exist, and removes the folders left empty. */
   restore(previous: PreviousFile[]): Promise<void>;
@@ -47,13 +43,13 @@ type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message:
 
 type LockOutcome = { type: "ok"; release(): Promise<void> } | { type: "locked"; lock: string };
 
-/** Git in `changes/`, including the lock that write commands hold there. */
+/** Git for one volume, including the lock that its write commands hold. */
 export interface ChangesGit {
-  /** Whether `changes/` is a Git repository of its own. */
+  /** Whether this volume is a Git repository of its own. */
   isRepository(): Promise<boolean>;
   /** The upstream of the current branch, such as `origin/main`, or null without one. */
   upstream(): Promise<string | null>;
-  /** The paths, relative to `changes/`, that have uncommitted edits or are untracked. */
+  /** The paths, relative to this volume, that have uncommitted edits or are untracked. */
   isDirty(paths: string[]): Promise<string[]>;
   /** Seconds since the remote was last fetched, or null when it never was. */
   secondsSinceFetch(): Promise<number | null>;
@@ -80,3 +76,6 @@ export interface ChangesGit {
   /** Takes the lock in this volume, waiting up to `timeoutSeconds`. */
   lock(timeoutSeconds: number): Promise<LockOutcome>;
 }
+
+export type Volume = { name: string; store: ChangeStore; git: ChangesGit };
+export type VolumePorts = { rootStore: ChangeStore; volumes: Volume[] };

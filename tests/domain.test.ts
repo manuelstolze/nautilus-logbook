@@ -70,10 +70,10 @@ function snapshot(repositories: Record<string, ChangeFolder[]>): Snapshot {
   return {
     root: "/logbook",
     rootExists: true,
-    changesExists: true,
-    changesIsGitRepository: true,
+    legacyChangesExists: false,
     rootFolders: [],
-    repositories: Object.entries(repositories).map(([name, changes]) => ({ name, changes })),
+    volumes: [{ name: "private", exists: true, isGitRepository: true }],
+    repositories: Object.entries(repositories).map(([name, changes]) => ({ volume: "private", name, changes })),
   };
 }
 
@@ -221,7 +221,7 @@ describe("implementation fields", () => {
 });
 
 describe("prerequisites and workflow fields", () => {
-  const SPEC = "changes/repo/ABC-0001-x/spec.md";
+  const SPEC = "volume 'private': repo/ABC-0001-x/spec.md";
   const errorsOf = (frontmatter: string) => changeErrors({ spec: `status: draft\n${frontmatter}`, plan: "status: draft" });
   const other = folder("ABC-0002-y");
 
@@ -272,19 +272,19 @@ describe("prerequisites and workflow fields", () => {
 
   test("reports each cycle once with its changes in order", () => {
     assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0001" }), [
-      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0001",
+      "volume private: prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0001",
     ]);
     assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0001" }), [
-      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0003 -> ABC-0001",
+      "volume private: prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0003 -> ABC-0001",
     ]);
     assert.deepEqual(graph({ "ABC-0001-a": "ABC-0003", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0002" }), [
-      "prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0002",
+      "volume private: prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0002",
     ]);
   });
 
   test("reports the same cycle when an edge outside it goes away", () => {
     const loop = { "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0004", "ABC-0004-d": "ABC-0002, ABC-0003" };
-    const expected = ["prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0004 -> ABC-0002"];
+    const expected = ["volume private: prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0004 -> ABC-0002"];
     assert.deepEqual(graph({ "ABC-0001-a": "ABC-0004", ...loop }), expected);
     assert.deepEqual(graph({ "ABC-0001-a": "", ...loop }), expected);
   });
@@ -331,18 +331,18 @@ describe("statuses, approval, and reasons", () => {
 
   test("keeps the specification and plan approval together", () => {
     assert.deepEqual(changeErrors({ spec: "status: approved\napproved: 2026-11-01", plan: "status: draft" }), [
-      "specification and plan approval states differ in changes/repo/ABC-0001-x",
+      "volume 'private': specification and plan approval states differ in repo/ABC-0001-x",
     ]);
     assert.deepEqual(
       changeErrors({ spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-02" }),
-      ["specification and plan approval dates differ in changes/repo/ABC-0001-x"],
+      ["volume 'private': specification and plan approval dates differ in repo/ABC-0001-x"],
     );
     assert.deepEqual(changeErrors({ spec: "status: abandoned\nreason: x", plan: "status: approved\napproved: 2026-11-01" }), []);
   });
 
   test("requires an approved specification and plan for an approved task list", () => {
     assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: approved\napproved: 2026-11-01" }), [
-      "task list requires an approved specification and plan in changes/repo/ABC-0001-x",
+      "volume 'private': task list requires an approved specification and plan in repo/ABC-0001-x",
     ]);
     assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: draft" }), []);
     const approved = { spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
@@ -351,9 +351,9 @@ describe("statuses, approval, and reasons", () => {
 
   test("requires an approved task list for done", () => {
     const done = { spec: "status: done\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
-    assert.deepEqual(changeErrors(done), ["done specification requires an approved task list in changes/repo/ABC-0001-x"]);
+    assert.deepEqual(changeErrors(done), ["volume 'private': done specification requires an approved task list in repo/ABC-0001-x"]);
     assert.deepEqual(changeErrors({ ...done, tasks: "status: draft" }), [
-      "done specification requires an approved task list in changes/repo/ABC-0001-x",
+      "volume 'private': done specification requires an approved task list in repo/ABC-0001-x",
     ]);
     assert.deepEqual(changeErrors({ ...done, tasks: "status: approved\napproved: 2026-11-02" }), []);
   });
@@ -382,20 +382,20 @@ describe("tickets, keys, change IDs, and folders", () => {
     requireSlug("hexagonal-architecture");
     assert.throws(() => requireRepositoryId("Nautilus"), CommandError);
     assert.throws(() => requireSlug("a--b"), CommandError);
-    assert.equal(changePath("nautilus-logbook", "NLO-0008", "x"), "changes/nautilus-logbook/NLO-0008-x");
+    assert.equal(changePath("nautilus-logbook", "NLO-0008", "x"), "nautilus-logbook/NLO-0008-x");
   });
 
   test("reports invalid folder names, number 0000, and repository folder names", () => {
     const result = checkLogbook(snapshot({ Bad_Repo: [folder("bad"), folder("ABC-0000-zero")] }));
     assert.deepEqual(result.errors, [
-      "invalid repository folder name: Bad_Repo (expected lowercase kebab-case)",
-      "invalid change folder name: changes/Bad_Repo/bad (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)",
-      "invalid change folder number in changes/Bad_Repo/ABC-0000-zero: numbering starts at 0001",
+      "volume 'private': invalid repository folder name: Bad_Repo (expected lowercase kebab-case)",
+      "volume 'private': invalid change folder name: Bad_Repo/bad (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)",
+      "volume 'private': invalid change folder number in Bad_Repo/ABC-0000-zero: numbering starts at 0001",
     ]);
   });
 
   test("reports missing required documents", () => {
-    assert.deepEqual(changeErrors({ plan: "status: draft" }), ["missing required document: changes/repo/ABC-0001-x/spec.md"]);
+    assert.deepEqual(changeErrors({ plan: "status: draft" }), ["volume 'private': missing required document: repo/ABC-0001-x/spec.md"]);
   });
 
   test("reports duplicate change IDs and keys in two repository folders", () => {
@@ -406,9 +406,9 @@ describe("tickets, keys, change IDs, and folders", () => {
       }),
     );
     assert.deepEqual(result.errors, [
-      "repository folder 'repo-a' uses more than one key: ABC, XYZ",
-      "key 'ABC' is used in more than one repository folder: repo-a, repo-b",
-      "change ID 'ABC-0001' is used by more than one change folder: changes/repo-a/ABC-0001-one, changes/repo-a/ABC-0001-two",
+      "volume 'private': repository folder 'repo-a' uses more than one key: ABC, XYZ",
+      "volume private: key 'ABC' is used in more than one repository: private:repo-a, private:repo-b",
+      "volume private: change ID 'ABC-0001' is used by more than one change folder: private:repo-a/ABC-0001-one, private:repo-a/ABC-0001-two",
     ]);
   });
 });

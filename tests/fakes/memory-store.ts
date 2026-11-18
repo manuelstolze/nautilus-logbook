@@ -16,12 +16,13 @@ export function documentText(frontmatter: string): string {
   return `---\n${frontmatter}\n---\n\n# Document\n`;
 }
 
-/** An in-memory change store for use-case tests. It builds a Snapshot from literals. */
+/** An in-memory change store for use-case tests. It builds a snapshot for one volume. */
 export class MemoryStore implements ChangeStore {
   root = "/logbook";
   rootExists = true;
   changesExists = true;
   changesIsGitRepository = true;
+  legacyChangesExists = false;
   rootFolders: RootFolder[] | { error: string } = [];
   templates: Record<DocumentKind, string> = {
     spec: "---\nstatus: draft\n---\n\n# Specification: <title>\n\n## Problem and outcome\n",
@@ -32,16 +33,15 @@ export class MemoryStore implements ChangeStore {
   readonly written: string[] = [];
   private readonly repositories = new Map<string, Map<string, FakeChange>>();
 
-  /** Adds an empty repository folder in `changes/`. */
+  constructor(readonly volumeName = "private") {}
+
+  /** Adds an empty target repository folder in this volume. */
   addRepository(repository: string): this {
     if (!this.repositories.has(repository)) this.repositories.set(repository, new Map());
     return this;
   }
 
-  /**
-   * Adds a change folder. Each document is its frontmatter body; a document
-   * left out is missing. By default the specification and plan are drafts.
-   */
+  /** Adds a change folder. Each document is its frontmatter body; omitted documents are missing. */
   addChange(
     repository: string,
     folder: string,
@@ -84,14 +84,14 @@ export class MemoryStore implements ChangeStore {
     return this;
   }
 
-  /** Adds a folder at the Logbook root that `check` scans, with its subfolders. */
+  /** Adds a folder at the Logbook root that `check` scans. */
   addRootFolder(name: string, subfolders: string[]): this {
     if ("error" in this.rootFolders) this.rootFolders = [];
     this.rootFolders.push({ name, subfolders });
     return this;
   }
 
-  /** The text of a document by its path relative to `changes/`, or null when it is missing. */
+  /** The text of a document by its path relative to the volume, or null when it is missing. */
   text(path: string): string | null {
     const { repository, folder, kind } = this.parsePath(path);
     const document = this.repositories.get(repository)?.get(folder)?.documents[kind];
@@ -125,6 +125,7 @@ export class MemoryStore implements ChangeStore {
     const byName = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([left], [right]) => (left < right ? -1 : 1));
     const repositories = this.changesExists
       ? byName(this.repositories).map(([name, changes]) => ({
+          volume: this.volumeName,
           name,
           changes: byName(changes).map(([folder, change]) => this.changeFolder(folder, change)),
         }))
@@ -135,9 +136,9 @@ export class MemoryStore implements ChangeStore {
     return structuredClone({
       root: this.root,
       rootExists: this.rootExists,
-      changesExists: this.changesExists,
-      changesIsGitRepository: this.changesExists && this.changesIsGitRepository,
+      legacyChangesExists: this.legacyChangesExists,
       rootFolders,
+      volumes: [{ name: this.volumeName, exists: this.changesExists, isGitRepository: this.changesExists && this.changesIsGitRepository }],
       repositories,
     });
   }
@@ -151,7 +152,7 @@ export class MemoryStore implements ChangeStore {
 
   private change(repository: string, folder: string): FakeChange {
     const change = this.repositories.get(repository)?.get(folder);
-    if (!change) throw new Error(`no change folder ${repository}/${folder} in the fake store`);
+    if (!change) throw new Error(`no change folder ${repository}/${folder} in the fake volume`);
     return change;
   }
 

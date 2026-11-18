@@ -42,13 +42,14 @@ export const PREREQUISITE_SEPARATOR = ", ";
 /** The folder at the Logbook root that holds every change folder. */
 export const CHANGES_DIR = "changes";
 /** Folders at the Logbook root that `check` does not scan for the old layout. */
-export const TOOL_DIRS = new Set(["brand", "docs", "templates", "scripts", "tests", "node_modules", "dist", "coverage"]);
+export const TOOL_DIRS = new Set(["brand", "docs", "templates", "scripts", "tests", "node_modules", "dist", "coverage", "local"]);
 
 export type DocumentKind = (typeof DOCUMENTS)[number];
 export type Frontmatter = Record<string, string>;
 export type DocumentStatus = { status: string; path: string };
 export type ChangeRecord = {
   id: string;
+  volume: string;
   key: string;
   ticket: string | null;
   remote: string | null;
@@ -75,24 +76,24 @@ export function prerequisiteEntries(value: string | undefined): string[] {
 /** An error that the CLI reports with exit code 1. Any other error, including an argument parsing error, exits with code 2. */
 export class CommandError extends Error {}
 
-// Labels are paths relative to the Logbook root, joined with `/`.
+// Paths stored in change records are relative to their volume.
 
-/** The label of a change folder in `changes/`. */
+/** The path of a change folder relative to its volume. */
 export function changeLabel(repository: string, change: string): string {
-  return `${CHANGES_DIR}/${repository}/${change}`;
+  return `${repository}/${change}`;
 }
 
-/** The label of an entry, such as a document, in a change folder in `changes/`. */
+/** The label of an entry, such as a document, in a change folder. */
 export function entryLabel(repository: string, change: string, entry: string): string {
   return `${changeLabel(repository, change)}/${entry}`;
 }
 
-/** The path of a document relative to `changes/`, as the change store and Git use it. */
+/** The path of a document relative to its volume, as the change store and Git use it. */
 export function documentFile(repository: string, change: string, kind: DocumentKind): string {
   return `${repository}/${change}/${kind}.md`;
 }
 
-/** The label of a document in a change folder in `changes/`. */
+/** The label of a document in a change folder. */
 export function documentLabel(repository: string, change: string, kind: DocumentKind): string {
   return entryLabel(repository, change, `${kind}.md`);
 }
