@@ -8,6 +8,7 @@ import {
   documentLabel,
   entryLabel,
   FIELDS,
+  HARNESS_TYPE,
   HTTPS_URL,
   MACHINE,
   MERGE_REQUEST_STATUSES,
@@ -96,14 +97,22 @@ export function validateDocument(
   return values;
 }
 
-/** Validates the form and pairing of `remote`, `branch`, `merge-request`, and `merge-request-status`. */
+/** The form error of a harness type, or null when it is valid. */
+export function harnessTypeError(harnessType: string): string | null {
+  return HARNESS_TYPE.test(harnessType)
+    ? null
+    : `harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${harnessType}`;
+}
+
+/** Validates the form and pairing of `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. */
 export function validateImplementationFields(label: string, values: Frontmatter, errors: string[]): void {
   const { remote, branch } = values;
   const mergeRequest = values["merge-request"];
   const mergeRequestStatus = values["merge-request-status"];
+  const harnessType = values["harness-type"];
   if (remote !== undefined && branch === undefined) errors.push(`${label}: remote requires branch`);
-  if (branch !== undefined && remote === undefined) errors.push(`${label}: branch requires remote`);
-  if (mergeRequest !== undefined && remote === undefined && branch === undefined) {
+  // A branch alone is valid, but a merge request needs the remote it was opened on.
+  if (mergeRequest !== undefined && remote === undefined) {
     errors.push(`${label}: merge-request requires remote and branch`);
   }
   if (mergeRequest !== undefined && mergeRequestStatus === undefined) {
@@ -131,6 +140,8 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   ) {
     errors.push(`${label}: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'`);
   }
+  const harnessTypeProblem = harnessType === undefined ? null : harnessTypeError(harnessType);
+  if (harnessTypeProblem !== null) errors.push(`${label}: ${harnessTypeProblem}`);
 }
 
 /** Validates the form of the queue flag and the claim. */

@@ -128,13 +128,39 @@ describe("implementation fields", () => {
     }
   });
 
-  test("pairs remote and branch", () => {
+  test("requires a branch with a remote, and accepts a branch without a remote", () => {
     assert.deepEqual(implementationErrors({ remote }), [`${LABEL}: remote requires branch`]);
-    assert.deepEqual(implementationErrors({ branch: "main" }), [`${LABEL}: branch requires remote`]);
+    assert.deepEqual(implementationErrors({ branch: "main" }), []);
+  });
+
+  test("accepts a lowercase harness type of at most 32 characters", () => {
+    for (const harnessType of ["pi", "claude", "codex-2", `a${"b".repeat(31)}`]) {
+      assert.deepEqual(implementationErrors({ "harness-type": harnessType }), [], harnessType);
+    }
+  });
+
+  test("rejects a harness type of another form", () => {
+    for (const harnessType of ["Pi", "2pi", "pi_x", "", `a${"b".repeat(32)}`]) {
+      assert.deepEqual(
+        implementationErrors({ "harness-type": harnessType }),
+        [`${LABEL}: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${harnessType}`],
+        harnessType,
+      );
+    }
+  });
+
+  test("allows the harness type only in spec.md", () => {
+    assert.deepEqual(validate("spec", "status: draft\nharness-type: pi"), []);
+    for (const kind of ["plan", "tasks"] as const) {
+      assert.deepEqual(validate(kind, "status: draft\nharness-type: pi"), [`${LABEL}: unknown frontmatter field 'harness-type'`], kind);
+    }
   });
 
   test("pairs the merge request with its status, remote, and branch", () => {
     assert.deepEqual(implementationErrors({ "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
+      `${LABEL}: merge-request requires remote and branch`,
+    ]);
+    assert.deepEqual(implementationErrors({ branch: "main", "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
       `${LABEL}: merge-request requires remote and branch`,
     ]);
     assert.deepEqual(implementationErrors({ remote, branch: "main", "merge-request": "https://example.com/mr/1" }), [
@@ -620,6 +646,9 @@ describe("edits", () => {
     const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
     assert.deepEqual(claimChange(ID, all(), claim), { spec: doc(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`) });
     assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), { spec: doc(`${approved()}\nclaimed-by: laptop-1`) });
+    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1", branch: "feat/x" }), {
+      spec: doc(`${approved()}\nclaimed-by: laptop-1\nbranch: feat/x`),
+    });
   });
 
   test("claim by the same machine with the same remote and branch changes nothing", () => {

@@ -20,7 +20,7 @@ export const STATUSES = {
   plan: new Set(["draft", "approved"]),
   tasks: new Set(["draft", "approved"]),
 } as const;
-export const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status"] as const;
+export const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status", "harness-type"] as const;
 /** Fields that record workflow state, not the change's meaning. Setting them keeps every approval. */
 export const WORKFLOW_FIELDS = ["queued", "claimed-by"] as const;
 export const FIELDS = {
@@ -32,6 +32,8 @@ export const MERGE_REQUEST_STATUSES = new Set(["draft", "open", "merged", "close
 export const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
 export const SSH_URL = /^ssh:\/\/(?:[^\s/?#@:]+@)?[^\s/?#@]+(?:[/?#]\S*)?$/;
 export const SCP_REMOTE = /^[^\s/@:]+@[^\s/@:]+:\S+$/;
+/** The harness type of the implementation agent that the change owner chose, such as `claude` or `pi`. */
+export const HARNESS_TYPE = /^[a-z][a-z0-9-]{0,31}$/;
 /** The name of a machine that claims a change. */
 export const MACHINE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 /** The separator of the change IDs in `prerequisites`. */
@@ -53,6 +55,7 @@ export type ChangeRecord = {
   branch: string | null;
   merge_request: string | null;
   merge_request_status: string | null;
+  harness_type: string | null;
   /** The prerequisites in their recorded order, with the status of each one's specification, or null for an ID that no change has. */
   prerequisites: Array<{ id: string; status: string | null }>;
   queued: boolean;

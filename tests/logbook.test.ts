@@ -489,6 +489,7 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].branch, null);
     assert.equal(records[0].merge_request, null);
     assert.equal(records[0].merge_request_status, null);
+    assert.equal(records[0].harness_type, null);
     assert.deepEqual(records[0].prerequisites, []);
     assert.equal(records[0].queued, false);
     assert.equal(records[0].claimed_by, null);
@@ -496,6 +497,7 @@ test("list filters by repository and status", async () => {
       "branch",
       "claimed_by",
       "documents",
+      "harness_type",
       "id",
       "key",
       "merge_request",
@@ -541,6 +543,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "branch",
       "claimed_by",
       "documents",
+      "harness_type",
       "id",
       "key",
       "merge_request",
@@ -662,6 +665,7 @@ const IMPLEMENTATION_FIELDS = [
   "branch: feat/NBR-0013-merge-requests",
   "merge-request: https://gitlab.example/billing/billing-api/-/merge_requests/12",
   "merge-request-status: open",
+  "harness-type: pi",
 ];
 
 function specWith(fields: Record<string, string>): string {
@@ -719,6 +723,7 @@ test("show and list return the implementation fields as JSON", async () => {
       branch: "feat/NBR-0013-merge-requests",
       merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
       merge_request_status: "open",
+      harness_type: "pi",
     };
 
     const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
@@ -739,6 +744,15 @@ test("show and list return the implementation fields as JSON", async () => {
         "tasks=missing:changes/demo-repo/NBR-0001-first-change/tasks.md\n",
     );
     assert.equal(runCli(fixture, ["list"]).stdout, "demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
+  });
+});
+
+test("check accepts a branch without a remote", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: specWith({ branch: "feat/x" }) });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
   });
 });
 
@@ -775,8 +789,7 @@ test("check reports each invalid implementation field", async () => {
   const remoteError = "remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment";
   const cases: Array<[Record<string, string>, string]> = [
     [{ remote }, "remote requires branch"],
-    [{ branch }, "branch requires remote"],
-    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "branch requires remote"],
+    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ remote, branch, "merge-request": mergeRequest }, "merge-request requires merge-request-status"],
     [{ remote, branch, "merge-request-status": "open" }, "merge-request-status requires merge-request"],

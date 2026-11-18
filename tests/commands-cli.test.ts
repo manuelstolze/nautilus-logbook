@@ -285,6 +285,20 @@ describe("approve, done, abandon, and record", () => {
     });
   });
 
+  test("record with an invalid harness type exits with code 1 and changes nothing", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const before = await readFile(join(book.changes, FOLDER, "spec.md"));
+      const head = git(book.changes, "rev-parse", "HEAD");
+      fails(logbook(book, ["record", "NLO-0001", "--harness-type", "Pi"]), /harness-type must be a lowercase name/);
+      assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+      assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+      ok(logbook(book, ["record", "NLO-0001", "--harness-type", "pi"]));
+      assert.match(await read(book, "spec"), /^---\nstatus: approved\napproved: .*\nharness-type: pi\n---/);
+      assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): record NLO-0001 branch");
+    });
+  });
+
   test("record with credentials in the remote leaves spec.md unchanged and makes no commit", async () => {
     await withLogbook(async (book) => {
       approvedChange(book, false);
@@ -338,12 +352,21 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
     });
   });
 
+  test("claim records a branch without a remote in the same commit", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      ok(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--branch", "feat/x"]));
+      assert.match(await read(book, "spec"), /^---\nstatus: approved\napproved: .*\nclaimed-by: laptop-1\nbranch: feat\/x\n---/);
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
+    });
+  });
+
   test("refuses missing or unpaired options and invalid change IDs with exit code 1", async () => {
     await withLogbook(async (book) => {
       approvedChange(book);
       const count = subjects(book.changes).length;
       fails(logbook(book, ["claim", "NLO-0001"]), "claim needs --machine");
-      fails(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git"]), "claim needs both --remote and --branch, or neither");
+      fails(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git"]), "claim needs --branch with --remote");
       for (const command of ["queue", "unqueue", "release", "prerequisites"]) fails(logbook(book, [command, "nlo-1"]), "expected <KEY>-<NNNN>");
       fails(logbook(book, ["claim", "nlo-1", "--machine", "laptop-1"]), "expected <KEY>-<NNNN>");
       fails(logbook(book, ["prerequisites", "NLO-0001", "nlo-1"]), /^ERROR: logbook check fails after the write; nothing was changed:\n.*prerequisite 'nlo-1' is not a change ID/);

@@ -63,6 +63,7 @@ async function makeFixture(): Promise<Fixture> {
       "branch: feat/NBR-0004-after-gap",
       "merge-request: https://github.com/example/nautilus-bridge/pull/4",
       "merge-request-status: merged",
+      "harness-type: claude",
     ].join("\n"),
     plan: "status: approved\napproved: 2026-11-03",
     tasks: "status: approved\napproved: 2026-11-04",
@@ -310,6 +311,8 @@ const CASES: Record<string, Case[]> = {
           "remote: https://example.com/a.git\nbranch: /feat",
           "remote: https://example.com/a.git\nbranch: feat/",
           "remote: https://example.com/a.git\nbranch: feat.lock",
+          "branch: main\nmerge-request: https://example.com/mr/1\nmerge-request-status: open",
+          "harness-type: Pi",
         ];
         for (const [index, fields] of specs.entries()) {
           const number = String(index + 1).padStart(4, "0");
@@ -324,6 +327,7 @@ const CASES: Record<string, Case[]> = {
             "branch: main",
             "merge-request: https://example.com/mr/1",
             "merge-request-status: open",
+            "harness-type: pi",
           ].join("\n"),
           tasks: "status: draft\nmerge-request-status: open",
         });
