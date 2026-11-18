@@ -11,6 +11,14 @@ type PreviousFile = { path: string; text: string | null };
  * repository, its repository and change folders with their entries and
  * document texts, and the root folders that `check` scans for the old layout.
  */
+export type VolumeRegistration = { name: string; path: string };
+
+/** Reads and registers volumes in the machine-local registry. Paths stay inside the adapter boundary. */
+export interface VolumeRegistry {
+  list(): Promise<VolumeRegistration[]>;
+  register(name: string, path?: string): Promise<VolumeRegistration>;
+}
+
 export interface ChangeStore {
   /** Reads the whole Logbook. Read errors become data in the snapshot. */
   load(): Promise<Snapshot>;
@@ -67,6 +75,8 @@ export interface ChangesGit {
    * working tree.
    */
   undoLastCommit(): Promise<GitOutcome>;
-  /** Takes the lock on `changes/`, waiting up to `timeoutSeconds`. */
+  /** Creates an empty Git repository at this volume path when it has none. */
+  init(): Promise<void>;
+  /** Takes the lock in this volume, waiting up to `timeoutSeconds`. */
   lock(timeoutSeconds: number): Promise<LockOutcome>;
 }

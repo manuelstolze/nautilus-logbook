@@ -1,0 +1,85 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, test } from "node:test";
+import { GitCli } from "../src/adapters/git-cli.ts";
+import { VolumeRegistryFile } from "../src/adapters/volume-registry.ts";
+import { git } from "./helpers/git.ts";
+
+const PROJECT_ROOT = resolve(import.meta.dirname, "..");
+let temporary: string;
+
+afterEach(async () => {
+  if (temporary) await rm(temporary, { recursive: true, force: true });
+});
+
+async function root(): Promise<string> {
+  temporary = await mkdtemp(join(tmpdir(), "logbook-volumes-"));
+  return temporary;
+}
+
+test("registers the default volume and ignores its local registry", async () => {
+  const path = await root();
+  const volume = await new VolumeRegistryFile(path).register("work");
+  assert.deepEqual(volume, { name: "work", path: join(path, "local/volumes/work") });
+  assert.deepEqual(await new VolumeRegistryFile(path).list(), [volume]);
+  assert.equal(execFileSync("git", ["check-ignore", "local/volumes.toml"], {
+    cwd: PROJECT_ROOT,
+    encoding: "utf8",
+  }).trim(), "local/volumes.toml");
+});
+
+test("resolves relative paths from the Logbook root and keeps absolute paths", async () => {
+  const path = await root();
+  const registry = new VolumeRegistryFile(path);
+  assert.equal((await registry.register("work", "../shared-volume")).path, resolve(path, "../shared-volume"));
+  const absolute = join(path, "absolute");
+  assert.equal((await registry.register("private", absolute)).path, absolute);
+});
+
+test("registers an existing Git repository without changing its history or files", async () => {
+  const path = await root();
+  const volumePath = join(path, "existing");
+  await mkdir(volumePath);
+  await writeFile(join(volumePath, "keep.txt"), "keep\n");
+  git(volumePath, "init", "--quiet", "--initial-branch=main");
+  git(volumePath, "add", "keep.txt");
+  git(volumePath, "commit", "--quiet", "-m", "existing");
+  const head = git(volumePath, "rev-parse", "HEAD");
+
+  const volume = await new VolumeRegistryFile(path).register("work", volumePath);
+  assert.equal(volume.path, volumePath);
+  assert.equal(git(volumePath, "rev-parse", "HEAD"), head);
+  assert.equal(await readFile(join(volumePath, "keep.txt"), "utf8"), "keep\n");
+});
+
+test("refuses invalid names, duplicate names, and a path used by another volume", async () => {
+  const path = await root();
+  const registry = new VolumeRegistryFile(path);
+  await assert.rejects(registry.register("Bad_Name"), /invalid volume name/);
+  const first = await registry.register("work");
+  await assert.rejects(registry.register("work"), /already registered/);
+  await assert.rejects(registry.register("private", first.path), /already registered as volume "work"/);
+});
+
+test("does not replace files in an existing volume folder", async () => {
+  const path = await root();
+  const volumePath = join(path, "folder");
+  await mkdir(volumePath);
+  await writeFile(join(volumePath, "data.txt"), "original\n");
+  await new VolumeRegistryFile(path).register("work", volumePath);
+  assert.equal(await readFile(join(volumePath, "data.txt"), "utf8"), "original\n");
+});
+
+test("initializes a Git repository without making a commit", async () => {
+  const path = await root();
+  const volumePath = join(path, "volume");
+  await mkdir(volumePath);
+  const gitAdapter = new GitCli(volumePath);
+  await gitAdapter.init();
+  assert.equal(await gitAdapter.isRepository(), true);
+  const head = spawnSync("git", ["-C", volumePath, "rev-parse", "HEAD"], { encoding: "utf8" });
+  assert.notEqual(head.status, 0);
+});

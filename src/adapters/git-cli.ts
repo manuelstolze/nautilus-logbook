@@ -108,6 +108,19 @@ export class GitCli implements ChangesGit {
     return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
   }
 
+  async init(): Promise<void> {
+    const env = { ...this.env };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    const result = spawnSync("git", ["init", "--quiet", this.changesRoot], {
+      cwd: dirname(this.changesRoot),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (result.status !== 0) throw new Error(`cannot initialize Git repository: ${lastLine(result.stderr ?? "")}`);
+  }
+
   async upstream(): Promise<string | null> {
     const tracking = this.tracking();
     return tracking && `${tracking.remote}/${tracking.merge.replace(/^refs\/heads\//, "")}`;
