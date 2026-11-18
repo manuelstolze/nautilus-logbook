@@ -2,7 +2,20 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
-import { abandon, approve, markDone, newChange, recordFields, writeBody, type ChangeTexts } from "../src/domain/edits.ts";
+import {
+  abandon,
+  approve,
+  claimChange,
+  markDone,
+  newChange,
+  queueChange,
+  recordFields,
+  releaseChange,
+  setPrerequisites,
+  unqueueChange,
+  writeBody,
+  type ChangeTexts,
+} from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
 import {
   abandonMessage,
@@ -529,6 +542,88 @@ describe("edits", () => {
     );
     assert.deepEqual(recordFields(ID, withBranch, { branch: "feat/x" }).texts, { spec: withBranch.spec });
     assert.throws(() => recordFields(ID, current, {}), CommandError);
+  });
+
+  const all = (spec = approved()) => texts(spec, approved(), approved("2026-11-02"));
+  const REMOTE = "remote: https://example.com/a.git\nbranch: feat/x";
+
+  test("writeBody without --fix removes the queue flag, and with --fix keeps it", () => {
+    const queued = all(`${approved()}\nqueued: yes`);
+    assert.equal(writeBody(ID, queued, "plan", "# New\n").spec, doc("status: draft"));
+    assert.deepEqual(writeBody(ID, queued, "plan", "# New\n", "typo"), { plan: doc(approved(), "# New\n") });
+  });
+
+  test("setPrerequisites on an approved, queued change sets every document back to draft", () => {
+    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes`), ["ABC-0002", "XYZ-0001"]);
+    assert.deepEqual(result, {
+      spec: doc("status: draft\nprerequisites: ABC-0002, XYZ-0001"),
+      plan: doc("status: draft"),
+      tasks: doc("status: draft"),
+    });
+  });
+
+  test("setPrerequisites replaces or removes the field and changes nothing for the same list", () => {
+    const draft = texts("status: draft\nprerequisites: ABC-0002", "status: draft");
+    assert.deepEqual(setPrerequisites(ID, draft, ["ABC-0003"]), { spec: doc("status: draft\nprerequisites: ABC-0003") });
+    assert.deepEqual(setPrerequisites(ID, draft, []), { spec: doc("status: draft") });
+    const current = all(`${approved()}\nprerequisites: ABC-0002\nqueued: yes`);
+    assert.deepEqual(setPrerequisites(ID, current, ["ABC-0002"]), { spec: current.spec });
+  });
+
+  test("setPrerequisites refuses a done or abandoned change", () => {
+    assert.throws(() => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []), new CommandError(`cannot set the prerequisites of ${ID}: it is done`));
+    assert.throws(() => setPrerequisites(ID, all("status: abandoned\nreason: x"), ["ABC-0002"]), CommandError);
+  });
+
+  test("queue and unqueue keep every status and date", () => {
+    const queued = queueChange(ID, all());
+    assert.deepEqual(queued, { spec: doc(`${approved()}\nqueued: yes`) });
+    assert.deepEqual(unqueueChange(ID, { ...all(), spec: queued.spec! }), { spec: doc(approved()) });
+  });
+
+  test("queue refuses an unapproved task list and a done or abandoned change", () => {
+    assert.throws(() => queueChange(ID, texts(approved(), approved(), "status: draft")), new CommandError(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, texts(approved(), approved())), new CommandError(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, all("status: done\napproved: 2026-11-01")), new CommandError(`cannot queue ${ID}: it is done`));
+    assert.throws(() => queueChange(ID, all("status: abandoned\nreason: x")), new CommandError(`cannot queue ${ID}: it is abandoned`));
+  });
+
+  test("unqueue refuses a claimed change", () => {
+    assert.throws(
+      () => unqueueChange(ID, all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1`)),
+      new CommandError(`cannot unqueue ${ID}: it is claimed by laptop-1`),
+    );
+  });
+
+  test("claim sets the machine, remote, and branch and keeps every status and date", () => {
+    const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
+    assert.deepEqual(claimChange(ID, all(), claim), { spec: doc(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`) });
+    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), { spec: doc(`${approved()}\nclaimed-by: laptop-1`) });
+  });
+
+  test("claim by the same machine with the same remote and branch changes nothing", () => {
+    const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
+    const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
+    assert.deepEqual(claimChange(ID, claimed, claim), { spec: claimed.spec });
+    assert.deepEqual(claimChange(ID, claimed, { machine: "laptop-1" }), { spec: claimed.spec });
+  });
+
+  test("claim refuses another machine, another remote or branch, and an unapproved or finished change", () => {
+    const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
+    assert.throws(() => claimChange(ID, claimed, { machine: "desktop" }), new CommandError(`cannot claim ${ID}: it is claimed by laptop-1`));
+    assert.throws(
+      () => claimChange(ID, claimed, { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/y" }),
+      new CommandError(`cannot claim ${ID}: laptop-1 claimed it with remote https://example.com/a.git and branch feat/x`),
+    );
+    assert.throws(() => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: tasks must be approved`));
+    assert.throws(() => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: it is done`));
+    assert.throws(() => claimChange(ID, all(), { machine: " " }), new CommandError("--machine must be one non-empty line"));
+  });
+
+  test("release removes only the claim and refuses an unclaimed change", () => {
+    const claimed = all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1\n${REMOTE}`);
+    assert.deepEqual(releaseChange(ID, claimed), { spec: doc(`${approved()}\nqueued: yes\n${REMOTE}`) });
+    assert.throws(() => releaseChange(ID, all()), new CommandError(`cannot release ${ID}: it is not claimed`));
   });
 
   test("commit messages", () => {
