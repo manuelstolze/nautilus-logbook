@@ -80,14 +80,15 @@ status: draft
 | `reason` | spec | One line explaining why the change was abandoned. Present only when the status is `abandoned`. |
 | `ticket` | spec | Optional external tracker reference, such as `ABC-12345`. Form: uppercase letters or digits starting with a letter, a hyphen, then digits. The Logbook does not contact the tracker. |
 | `remote` | spec | Optional URL of the target repository's remote that the change's branch is pushed to, such as `git@gitlab.example:billing/billing-api.git`. Form: an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`, each without a query or fragment. Requires `branch`. |
-| `branch` | spec | Optional name of the change's branch on `remote`, such as `feat/NBR-0013-merge-requests`. It must not contain spaces or `..`, start with `-` or `/`, or end with `/` or `.lock`. Requires `remote`. |
+| `branch` | spec | Optional name of the change's branch on `remote`, such as `feat/NBR-0013-merge-requests`. It must not contain spaces or `..`, start with `-` or `/`, or end with `/` or `.lock`. It may be recorded without `remote`, for a target repository without an `origin` remote. |
 | `merge-request` | spec | Optional URL of the change's merge request, such as `https://gitlab.example/billing/billing-api/-/merge_requests/12`. Form: an `https://` URL without user information. Requires `remote`, `branch`, and `merge-request-status`. |
 | `merge-request-status` | spec | Status of the merge request: `draft`, `open`, `merged`, or `closed`. Present only with `merge-request`. |
+| `agent` | spec | Optional name of the implementation agent that the change owner chose, such as `pi` or `claude`. Form: a lowercase letter, then lowercase letters, digits, or hyphens, at most 32 characters. The Logbook does not know which agents exist. |
 | `prerequisites` | spec | Optional change IDs that must be done before this change may be delegated, separated by a comma and a space, for example `NBR-0019, NLI-0005`. Each must be a change in the Logbook, listed once, other than the change itself, and the prerequisites must not form a cycle. |
 | `queued` | spec | Optional queue flag. Its only value is `yes`: the change owner queued the change for the Bridge's watcher. |
 | `claimed-by` | spec | Optional name of the machine that took the change for delegation, such as `laptop-1`. Lowercase letters, digits, dots, and hyphens, starting with a letter or digit, at most 63 characters. |
 
-`remote`, `branch`, `merge-request`, and `merge-request-status` are the implementation fields. The Bridge writes them; the Logbook checks only their form and does not contact the Git host. They are allowed with every specification status and never required.
+`remote`, `branch`, `merge-request`, `merge-request-status`, and `agent` are the implementation fields. The Bridge writes them; the Logbook checks only their form and does not contact the Git host or know which agents exist. They are allowed with every specification status and never required.
 
 `queued` and `claimed-by` are the workflow fields. They record workflow state for the Bridge's watcher, not the change's meaning. `prerequisites` is part of the change's meaning. The Logbook only records these fields; the Bridge decides when a change is ready and delegates it. Set them only with `logbook prerequisites`, `queue`, `unqueue`, `claim`, and `release`.
 
@@ -131,7 +132,7 @@ Any other change to an approved document needs a new approval. This includes cha
 3. Shows the change owner the changes compared with the approved version, using the history of the `changes/` repository.
 4. Approves again with `logbook approve` only after the change owner approves.
 
-The implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status` do not need a new approval either, in an `approved` or a `done` specification. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). The workflow fields `queued` and `claimed-by` need no new approval either: `queue`, `unqueue`, `claim`, and `release` keep every status and `approved` date.
+The implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent` do not need a new approval either, in an `approved` or a `done` specification. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). The workflow fields `queued` and `claimed-by` need no new approval either: `queue`, `unqueue`, `claim`, and `release` keep every status and `approved` date.
 
 Prerequisites are part of the change's meaning. `logbook prerequisites` on an approved specification sets the documents back to `draft` like `write` without `--fix`: it removes the `approved` dates, sets an existing task list to `draft`, and removes `queued`.
 
@@ -155,7 +156,7 @@ A claim stays after a change is done; it records which machine delegated it. `lo
 
 `scripts/logbook.ts` is the entry point over the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)): `list`, `show`, `next`, and `check` read, and `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write. They read and write change folders only in `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
-The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `prerequisites`, `queued`, `claimed_by`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the four implementation fields come from `spec.md` and are `null` when absent. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, and `claimed_by` is the machine name or `null`. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
+The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `agent`, `prerequisites`, `queued`, `claimed_by`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the five implementation fields come from `spec.md` and are `null` when absent. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, and `claimed_by` is the machine name or `null`. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
 `path` and the document paths in `documents` are deprecated. Other modules read and write document text through the commands instead. NLO-0007 keeps the paths so that the Bridge keeps working until it switches to the commands; a later Logbook change removes them after that switch.
 
@@ -171,7 +172,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
 | `abandon <change-id> --reason <one line>` | Set the specification to `abandoned` with the reason. |
-| `record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>]` | Set implementation fields in `spec.md`. The status and `approved` date stay. |
+| `record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--agent <name>]` | Set implementation fields in `spec.md` in one commit. The status and `approved` date stay, also in a `done` specification. It refuses an `--agent` name of another form before it writes anything. |
 | `prerequisites <change-id> [<change-id>...]` | Replace the prerequisites; without IDs, remove the field. An approved change goes back to `draft` and loses `queued`. It refuses a `done` or `abandoned` change and a list that fails the checks. |
 | `queue <change-id>` | Set `queued: yes`. It needs an approved specification, plan, and task list and refuses a `done` or `abandoned` change. |
 | `unqueue <change-id>` | Remove `queued`. It refuses while the change is claimed. |
@@ -194,11 +195,12 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - A repository folder whose changes use more than one key, or a key used in more than one repository folder.
 - A `ticket` value outside the form `^[A-Z][A-Z0-9]*-[0-9]+$`, or a `ticket` field in `plan.md` or `tasks.md`.
 - An implementation field in `plan.md` or `tasks.md`.
-- `remote` without `branch`, `branch` without `remote`, `merge-request` without `remote` and `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`.
+- `remote` without `branch`, `merge-request` without `remote` or `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`. A `branch` without `remote` is valid.
 - A `merge-request-status` other than `draft`, `open`, `merged`, or `closed`.
 - A `remote` that is not an `https://` URL without user information, an `ssh://` URL without a password, or `<user>@<host>:<path>`, or a `remote` with a query or fragment. This keeps passwords and tokens out of the Logbook's remotes.
 - A `merge-request` that is not an `https://` URL without user information.
 - A `branch` that contains spaces or `..`, starts with `-` or `/`, or ends with `/` or `.lock`.
+- An `agent` that is not a lowercase letter followed by lowercase letters, digits, or hyphens, with at most 32 characters.
 - A `prerequisites` entry that is not a change ID of the form `<KEY>-<NNNN>`, an ID listed twice, the change's own ID, or an ID that no change in the Logbook has.
 - Prerequisites that form a cycle, where a change needs itself through other changes. The error names the changes in the cycle, for example `prerequisites form a cycle: NBR-0001 -> NBR-0002 -> NBR-0001`.
 - A `queued` value other than `yes`, or a `claimed-by` value that is not a machine name.
@@ -232,7 +234,7 @@ Each write command prints one line by default. With `--json`, it returns `id`, t
   | `approve` | `📝 docs(logbook): approve <change-id> spec and plan` or `📝 docs(logbook): approve <change-id> tasks` |
   | `done` | `✅ chore(logbook): mark <change-id> done` |
   | `abandon` | `🚫 chore(logbook): abandon <change-id>` |
-  | `record` | `🔗 chore(logbook): record <change-id> branch` when only `remote` or `branch` change, otherwise `🔗 chore(logbook): record <change-id> merge request` |
+  | `record` | `🔗 chore(logbook): record <change-id> branch` when only `remote`, `branch`, or `agent` change, otherwise `🔗 chore(logbook): record <change-id> merge request` |
   | `prerequisites` | `📝 docs(logbook): set <change-id> prerequisites` |
   | `queue` | `🔧 chore(logbook): queue <change-id>` |
   | `unqueue` | `🔧 chore(logbook): unqueue <change-id>` |
