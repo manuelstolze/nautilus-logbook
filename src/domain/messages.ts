@@ -29,3 +29,23 @@ export function abandonMessage(changeId: string): string {
 export function recordMessage(changeId: string, what: "branch" | "merge request"): string {
   return `🔗 chore(logbook): record ${changeId} ${what}`;
 }
+
+export function prerequisitesMessage(changeId: string): string {
+  return `📝 docs(logbook): set ${changeId} prerequisites`;
+}
+
+export function queueMessage(changeId: string): string {
+  return `🔧 chore(logbook): queue ${changeId}`;
+}
+
+export function unqueueMessage(changeId: string): string {
+  return `🔧 chore(logbook): unqueue ${changeId}`;
+}
+
+export function claimMessage(changeId: string, machine: string): string {
+  return `🔧 chore(logbook): claim ${changeId} on ${machine}`;
+}
+
+export function releaseMessage(changeId: string): string {
+  return `🔧 chore(logbook): release ${changeId} claim`;
+}

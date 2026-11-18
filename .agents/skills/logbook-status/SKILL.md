@@ -1,11 +1,11 @@
 ---
 name: logbook-status
-description: Set a Logbook specification to done or abandoned after the change owner confirms.
+description: Set a Logbook specification to done or abandoned, or release a change's claim, after the change owner confirms.
 ---
 
 # Logbook status
 
-Use this skill when the change owner asks to finish or abandon a Logbook change. The Logbook is the record of specifications, plans, and task lists for Nautilus repositories.
+Use this skill when the change owner asks to finish or abandon a Logbook change, or to release the claim on one. The Logbook is the record of specifications, plans, and task lists for Nautilus repositories.
 
 ## Find the change
 
@@ -17,13 +17,15 @@ Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters
 
 A spec may also have the implementation fields `remote`, `branch`, `merge-request`, and `merge-request-status`. The Bridge records them as facts about the implementation. This skill never changes them.
 
+A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, and name the machine that claimed it in `claimed-by`. The Bridge sets them with the Logbook's commands. This skill only removes a claim with `release`.
+
 ## Other ways to done
 
-The Bridge's `bridge merge-request` command also sets an `approved` specification to `done` when its merge request is merged and the plan and task list are approved. The change owner running that command is the confirmation. This skill does not rely on that: it still asks the change owner to confirm.
+A merged merge request of a change with an approved specification, plan, and task list counts as the change owner's confirmation that the change is done, because the change owner merges it on the host ([rule I of the constitution](../../../CONSTITUTION.md#i-only-the-change-owner-approves)). The Bridge's `bridge merge-request` command sets such a specification to `done` without asking again. When the change owner asks this skill to mark a change done, still ask them to confirm: the request alone is not a merged merge request.
 
 ## Confirm with the change owner
 
-Always ask the change owner to confirm before changing a status. State the repository, change, target status, and exact reason if the target is `abandoned`. Do not treat the original request as confirmation.
+Always ask the change owner to confirm before changing a status or releasing a claim. State the repository, change, target status, and exact reason if the target is `abandoned`. Do not treat the original request as confirmation.
 
 For example:
 
@@ -31,17 +33,23 @@ For example:
 
 For abandonment, ask the change owner to confirm the one-line reason too. Do not invent a reason.
 
+To release a claim, name the machine from `claimed-by` in `show --json`, for example:
+
+> Confirm releasing the claim of `laptop-1` on `NBR-0001`?
+
 ## Set the status
 
 After the change owner confirms, run one command from the Logbook root:
 
 - **Done:** `npm run --silent logbook -- done <change-id>`
 - **Abandoned:** `npm run --silent logbook -- abandon <change-id> --reason "<change owner's one-line reason>"`
+- **Release the claim:** `npm run --silent logbook -- release <change-id>`
 
 The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in `changes/`, and syncs `changes/` with its remote:
 
 - `done` needs an approved specification, plan, and task list. It keeps the `approved` date and commits with `✅ chore(logbook): mark <change-id> done`.
 - `abandon` works from any status. It removes the `approved` date, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
+- `release` needs a claimed change. It removes `claimed-by`, keeps `remote`, `branch`, the merge request fields, and every status and date, and commits with `🔧 chore(logbook): release <change-id> claim`.
 
 Do not edit the documents or run Git in `changes/` yourself.
 
@@ -49,4 +57,4 @@ If the command fails, nothing is changed. Report its error to the change owner, 
 
 ## Report
 
-Report the new status, the commit from the command's output, and any sync warning it printed, for example that the remote of `changes/` could not be reached and the commit stays local until a later write or `logbook sync`.
+Report the new status or the released claim, the commit from the command's output, and any sync warning it printed, for example that the remote of `changes/` could not be reached and the commit stays local until a later write or `logbook sync`.

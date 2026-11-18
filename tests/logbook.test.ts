@@ -489,8 +489,12 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].branch, null);
     assert.equal(records[0].merge_request, null);
     assert.equal(records[0].merge_request_status, null);
+    assert.deepEqual(records[0].prerequisites, []);
+    assert.equal(records[0].queued, false);
+    assert.equal(records[0].claimed_by, null);
     assert.deepEqual(Object.keys(records[0]).sort(), [
       "branch",
+      "claimed_by",
       "documents",
       "id",
       "key",
@@ -498,6 +502,8 @@ test("list filters by repository and status", async () => {
       "merge_request_status",
       "number",
       "path",
+      "prerequisites",
+      "queued",
       "remote",
       "repository",
       "slug",
@@ -524,12 +530,16 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.branch, null);
     assert.equal(record.merge_request, null);
     assert.equal(record.merge_request_status, null);
+    assert.deepEqual(record.prerequisites, []);
+    assert.equal(record.queued, false);
+    assert.equal(record.claimed_by, null);
     assert.equal(record.repository, "other-repo");
     assert.equal(record.number, "0007");
     assert.equal(record.slug, "example");
     assert.equal(record.path, "changes/other-repo/NCH-0007-example");
     assert.deepEqual(Object.keys(record).sort(), [
       "branch",
+      "claimed_by",
       "documents",
       "id",
       "key",
@@ -537,6 +547,8 @@ test("show finds a change by ID and returns each document status and path", asyn
       "merge_request_status",
       "number",
       "path",
+      "prerequisites",
+      "queued",
       "remote",
       "repository",
       "slug",

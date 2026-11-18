@@ -7,6 +7,7 @@ import {
   documentLabel,
   KEY,
   NUMBER_PREFIX,
+  prerequisiteEntries,
   REPOSITORY_ID,
   SLUG,
   type ChangeRecord,
@@ -24,8 +25,23 @@ function documentStatus(document: DocumentRead, frontmatter: FrontmatterResult):
   return frontmatter.values.status ?? "invalid";
 }
 
-/** The record of a change folder. Throws when the folder name is not a change name. */
-export function changeRecord(repository: string, change: ChangeFolder): ChangeRecord {
+/** The status of the specification of the first change with this change ID, or null when no change has it. */
+function specificationStatus(snapshot: Snapshot, changeId: string): string | null {
+  for (const repository of snapshot.repositories) {
+    for (const change of repository.changes) {
+      if (!change.name.startsWith(`${changeId}-`) || !CHANGE_NAME.test(change.name)) continue;
+      const document = change.documents.spec;
+      return documentStatus(document, documentFrontmatter(documentLabel(repository.name, change.name, "spec"), document));
+    }
+  }
+  return null;
+}
+
+/**
+ * The record of a change folder. Its prerequisites are resolved against the
+ * snapshot. Throws when the folder name is not a change name.
+ */
+export function changeRecord(snapshot: Snapshot, repository: string, change: ChangeFolder): ChangeRecord {
   const match = CHANGE_NAME.exec(change.name);
   if (!match?.groups?.key || !match.groups.number || !match.groups.slug) {
     throw new Error(`invalid change folder name: ${changeLabel(repository, change.name)}`);
@@ -48,6 +64,9 @@ export function changeRecord(repository: string, change: ChangeFolder): ChangeRe
     branch: spec.values?.branch ?? null,
     merge_request: spec.values?.["merge-request"] ?? null,
     merge_request_status: spec.values?.["merge-request-status"] ?? null,
+    prerequisites: prerequisiteEntries(spec.values?.prerequisites).map((id) => ({ id, status: specificationStatus(snapshot, id) })),
+    queued: spec.values?.queued === "yes",
+    claimed_by: spec.values?.["claimed-by"] ?? null,
     repository,
     number,
     slug: match.groups.slug,
@@ -63,7 +82,7 @@ export function listChanges(snapshot: Snapshot, filters: ListFilters = {}): Chan
     if (filters.repository && repository.name !== filters.repository) continue;
     for (const change of repository.changes) {
       if (!CHANGE_NAME.test(change.name)) continue;
-      const record = changeRecord(repository.name, change);
+      const record = changeRecord(snapshot, repository.name, change);
       const statuses = new Set(Object.values(record.documents).map((document) => document.status));
       if (filters.status && !statuses.has(filters.status)) continue;
       results.push(record);
@@ -93,7 +112,7 @@ export function findChange(snapshot: Snapshot, changeId: string): ChangeRecord {
     const paths = matches.map(({ repository, change }) => changeLabel(repository, change.name));
     throw new CommandError(`change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`);
   }
-  return changeRecord(matches[0].repository, matches[0].change);
+  return changeRecord(snapshot, matches[0].repository, matches[0].change);
 }
 
 /** The texts of a change's documents, with its record and folder name. Throws a CommandError for a document that cannot be read. */

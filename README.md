@@ -55,9 +55,9 @@ ticket: ABC-12345
 
 ## Use
 
-Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). From this repository, the `logbook-status` skill handles one request:
+Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). From this repository, the `logbook-status` skill handles these requests:
 
-- "Mark `<change-id>` as done" or "Abandon `<change-id>` because …" asks you to confirm before it changes the status.
+- "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
 Or run the script directly from the Logbook root:
 
@@ -72,6 +72,10 @@ npm run --silent logbook -- approve <change-id> spec plan        # or: tasks
 npm run --silent logbook -- done <change-id>
 npm run --silent logbook -- abandon <change-id> --reason "<one line>"
 npm run --silent logbook -- record <change-id> --remote <url> --branch <name>
+npm run --silent logbook -- prerequisites <change-id> [<change-id>...]   # none: remove them
+npm run --silent logbook -- queue <change-id>                 # or: unqueue
+npm run --silent logbook -- claim <change-id> --machine <name> [--remote <url> --branch <name>]
+npm run --silent logbook -- release <change-id>
 npm run --silent logbook -- sync
 ```
 

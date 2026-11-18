@@ -27,12 +27,16 @@ import { GitCli } from "../src/adapters/git-cli.ts";
 import { abandon } from "../src/commands/abandon.ts";
 import { approve } from "../src/commands/approve.ts";
 import { check } from "../src/commands/check.ts";
+import { claim } from "../src/commands/claim.ts";
 import { done } from "../src/commands/done.ts";
 import { list } from "../src/commands/list.ts";
 import { createChange } from "../src/commands/new.ts";
 import { next } from "../src/commands/next.ts";
+import { prerequisites } from "../src/commands/prerequisites.ts";
+import { queue, unqueue } from "../src/commands/queue.ts";
 import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { record } from "../src/commands/record.ts";
+import { release } from "../src/commands/release.ts";
 import { show, showDocument } from "../src/commands/show.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { writeDocument } from "../src/commands/write.ts";
@@ -82,6 +86,16 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
         return renderWrite(output, json, await abandon(ports, setting, command));
       case "record":
         return renderWrite(output, json, await record(ports, setting, command));
+      case "prerequisites":
+        return renderWrite(output, json, await prerequisites(ports, setting, command));
+      case "queue":
+        return renderWrite(output, json, await queue(ports, setting, command.changeId));
+      case "unqueue":
+        return renderWrite(output, json, await unqueue(ports, setting, command.changeId));
+      case "claim":
+        return renderWrite(output, json, await claim(ports, setting, command));
+      case "release":
+        return renderWrite(output, json, await release(ports, setting, command.changeId));
       case "sync":
         return renderSync(output, json, await sync(ports, setting));
     }

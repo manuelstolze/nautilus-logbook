@@ -2,16 +2,34 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
-import { abandon, approve, markDone, newChange, recordFields, writeBody, type ChangeTexts } from "../src/domain/edits.ts";
+import {
+  abandon,
+  approve,
+  claimChange,
+  markDone,
+  newChange,
+  queueChange,
+  recordFields,
+  releaseChange,
+  setPrerequisites,
+  unqueueChange,
+  writeBody,
+  type ChangeTexts,
+} from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
 import {
   abandonMessage,
   approveMessage,
+  claimMessage,
   doneMessage,
   draftMessage,
   fixMessage,
   newChangeMessage,
+  prerequisitesMessage,
+  queueMessage,
   recordMessage,
+  releaseMessage,
+  unqueueMessage,
 } from "../src/domain/messages.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
@@ -173,6 +191,81 @@ describe("implementation fields", () => {
     assert.deepEqual(validate("plan", "status: draft\nremote: https://example.com/a.git"), [
       `${LABEL}: unknown frontmatter field 'remote'`,
     ]);
+  });
+});
+
+describe("prerequisites and workflow fields", () => {
+  const SPEC = "changes/repo/ABC-0001-x/spec.md";
+  const errorsOf = (frontmatter: string) => changeErrors({ spec: `status: draft\n${frontmatter}`, plan: "status: draft" });
+  const other = folder("ABC-0002-y");
+
+  test("reports each wrong prerequisite with its own error", () => {
+    assert.deepEqual(errorsOf("prerequisites: nlo-1"), [
+      `${SPEC}: prerequisite 'nlo-1' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`,
+    ]);
+    const twice = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002, ABC-0002", plan: "status: draft" }), other] }));
+    assert.deepEqual(twice.errors, [`${SPEC}: prerequisite 'ABC-0002' is listed twice`]);
+    assert.deepEqual(errorsOf("prerequisites: ABC-0001"), [`${SPEC}: prerequisite 'ABC-0001' is the change itself`]);
+  });
+
+  test("accepts a prerequisite that is another change", () => {
+    const result = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), other] }));
+    assert.deepEqual(result.errors, []);
+  });
+
+  test("checks the queue flag and the machine name", () => {
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home"), []);
+    assert.deepEqual(validate("spec", "status: draft\nqueued: no"), [`${LABEL}: queued must be yes`]);
+    const machine = `${LABEL}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
+    for (const name of ["Laptop_1", "a".repeat(64), "-laptop", ".laptop"]) {
+      assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${name}`), [machine], name);
+    }
+    assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${"a".repeat(63)}`), []);
+  });
+
+  test("allows the new fields only in the specification", () => {
+    assert.deepEqual(validate("plan", "status: draft\nqueued: yes"), [`${LABEL}: unknown frontmatter field 'queued'`]);
+    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1"), [
+      `${LABEL}: unknown frontmatter field 'prerequisites'`,
+      `${LABEL}: unknown frontmatter field 'claimed-by'`,
+    ]);
+  });
+
+  const graph = (prerequisites: Record<string, string>) =>
+    checkLogbook(
+      snapshot({
+        repo: Object.entries(prerequisites).map(([name, value]) =>
+          folder(name, { spec: value ? `status: draft\nprerequisites: ${value}` : "status: draft", plan: "status: draft" }),
+        ),
+      }),
+    ).errors;
+
+  test("reports a prerequisite that no change has", () => {
+    assert.deepEqual(errorsOf("prerequisites: NLO-9999"), [`${SPEC}: prerequisite 'NLO-9999' is not a change in the Logbook`]);
+  });
+
+  test("reports each cycle once with its changes in order", () => {
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0001" }), [
+      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0001",
+    ]);
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0001" }), [
+      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0003 -> ABC-0001",
+    ]);
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0003", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0002" }), [
+      "prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0002",
+    ]);
+  });
+
+  test("reports the same cycle when an edge outside it goes away", () => {
+    const loop = { "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0004", "ABC-0004-d": "ABC-0002, ABC-0003" };
+    const expected = ["prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0004 -> ABC-0002"];
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0004", ...loop }), expected);
+    assert.deepEqual(graph({ "ABC-0001-a": "", ...loop }), expected);
+  });
+
+  test("passes a chain without a cycle and a Logbook without the field", () => {
+    assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "ABC-0001", "ABC-0003-c": "ABC-0001, ABC-0002" }), []);
+    assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "" }), []);
   });
 });
 
@@ -463,6 +556,88 @@ describe("edits", () => {
     assert.throws(() => recordFields(ID, current, {}), CommandError);
   });
 
+  const all = (spec = approved()) => texts(spec, approved(), approved("2026-11-02"));
+  const REMOTE = "remote: https://example.com/a.git\nbranch: feat/x";
+
+  test("writeBody without --fix removes the queue flag, and with --fix keeps it", () => {
+    const queued = all(`${approved()}\nqueued: yes`);
+    assert.equal(writeBody(ID, queued, "plan", "# New\n").spec, doc("status: draft"));
+    assert.deepEqual(writeBody(ID, queued, "plan", "# New\n", "typo"), { plan: doc(approved(), "# New\n") });
+  });
+
+  test("setPrerequisites on an approved, queued change sets every document back to draft", () => {
+    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes`), ["ABC-0002", "XYZ-0001"]);
+    assert.deepEqual(result, {
+      spec: doc("status: draft\nprerequisites: ABC-0002, XYZ-0001"),
+      plan: doc("status: draft"),
+      tasks: doc("status: draft"),
+    });
+  });
+
+  test("setPrerequisites replaces or removes the field and changes nothing for the same list", () => {
+    const draft = texts("status: draft\nprerequisites: ABC-0002", "status: draft");
+    assert.deepEqual(setPrerequisites(ID, draft, ["ABC-0003"]), { spec: doc("status: draft\nprerequisites: ABC-0003") });
+    assert.deepEqual(setPrerequisites(ID, draft, []), { spec: doc("status: draft") });
+    const current = all(`${approved()}\nprerequisites: ABC-0002\nqueued: yes`);
+    assert.deepEqual(setPrerequisites(ID, current, ["ABC-0002"]), { spec: current.spec });
+  });
+
+  test("setPrerequisites refuses a done or abandoned change", () => {
+    assert.throws(() => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []), new CommandError(`cannot set the prerequisites of ${ID}: it is done`));
+    assert.throws(() => setPrerequisites(ID, all("status: abandoned\nreason: x"), ["ABC-0002"]), CommandError);
+  });
+
+  test("queue and unqueue keep every status and date", () => {
+    const queued = queueChange(ID, all());
+    assert.deepEqual(queued, { spec: doc(`${approved()}\nqueued: yes`) });
+    assert.deepEqual(unqueueChange(ID, { ...all(), spec: queued.spec! }), { spec: doc(approved()) });
+  });
+
+  test("queue refuses an unapproved task list and a done or abandoned change", () => {
+    assert.throws(() => queueChange(ID, texts(approved(), approved(), "status: draft")), new CommandError(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, texts(approved(), approved())), new CommandError(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, all("status: done\napproved: 2026-11-01")), new CommandError(`cannot queue ${ID}: it is done`));
+    assert.throws(() => queueChange(ID, all("status: abandoned\nreason: x")), new CommandError(`cannot queue ${ID}: it is abandoned`));
+  });
+
+  test("unqueue refuses a claimed change", () => {
+    assert.throws(
+      () => unqueueChange(ID, all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1`)),
+      new CommandError(`cannot unqueue ${ID}: it is claimed by laptop-1`),
+    );
+  });
+
+  test("claim sets the machine, remote, and branch and keeps every status and date", () => {
+    const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
+    assert.deepEqual(claimChange(ID, all(), claim), { spec: doc(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`) });
+    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), { spec: doc(`${approved()}\nclaimed-by: laptop-1`) });
+  });
+
+  test("claim by the same machine with the same remote and branch changes nothing", () => {
+    const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
+    const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
+    assert.deepEqual(claimChange(ID, claimed, claim), { spec: claimed.spec });
+    assert.deepEqual(claimChange(ID, claimed, { machine: "laptop-1" }), { spec: claimed.spec });
+  });
+
+  test("claim refuses another machine, another remote or branch, and an unapproved or finished change", () => {
+    const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
+    assert.throws(() => claimChange(ID, claimed, { machine: "desktop" }), new CommandError(`cannot claim ${ID}: it is claimed by laptop-1`));
+    assert.throws(
+      () => claimChange(ID, claimed, { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/y" }),
+      new CommandError(`cannot claim ${ID}: laptop-1 claimed it with remote https://example.com/a.git and branch feat/x`),
+    );
+    assert.throws(() => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: tasks must be approved`));
+    assert.throws(() => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: it is done`));
+    assert.throws(() => claimChange(ID, all(), { machine: " " }), new CommandError("--machine must be one non-empty line"));
+  });
+
+  test("release removes only the claim and refuses an unclaimed change", () => {
+    const claimed = all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1\n${REMOTE}`);
+    assert.deepEqual(releaseChange(ID, claimed), { spec: doc(`${approved()}\nqueued: yes\n${REMOTE}`) });
+    assert.throws(() => releaseChange(ID, all()), new CommandError(`cannot release ${ID}: it is not claimed`));
+  });
+
   test("commit messages", () => {
     assert.equal(newChangeMessage(ID), "📝 docs(logbook): draft ABC-0001 spec and plan");
     assert.equal(draftMessage(ID, "tasks"), "📝 docs(logbook): draft ABC-0001 tasks");
@@ -473,5 +648,10 @@ describe("edits", () => {
     assert.equal(abandonMessage(ID), "🚫 chore(logbook): abandon ABC-0001");
     assert.equal(recordMessage(ID, "branch"), "🔗 chore(logbook): record ABC-0001 branch");
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
+    assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
+    assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
+    assert.equal(unqueueMessage(ID), "🔧 chore(logbook): unqueue ABC-0001");
+    assert.equal(claimMessage(ID, "laptop-1"), "🔧 chore(logbook): claim ABC-0001 on laptop-1");
+    assert.equal(releaseMessage(ID), "🔧 chore(logbook): release ABC-0001 claim");
   });
 });

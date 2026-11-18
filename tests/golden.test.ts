@@ -112,6 +112,14 @@ const CASES: Record<string, Case[]> = {
     { name: "change without tasks", argv: ["show", "NBR-0002"] },
     { name: "change with ticket and implementation fields", argv: ["show", "NBR-0004"] },
     { name: "abandoned change", argv: ["show", "NLO-0001"] },
+    {
+      name: "change with prerequisites, queue flag, and claim",
+      argv: ["show", "NBR-0001"],
+      setup: ({ root }) =>
+        change(root, "changes/nautilus-bridge/NBR-0001-first-change", {
+          spec: "status: approved\napproved: 2026-11-01\nprerequisites: NLO-0001, NLO-9999\nqueued: yes\nclaimed-by: laptop-1",
+        }),
+    },
     { name: "invalid change ID", argv: ["show", "nbr-1"] },
     { name: "unknown change", argv: ["show", "NBR-0099"] },
     {

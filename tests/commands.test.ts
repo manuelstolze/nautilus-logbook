@@ -3,9 +3,14 @@ import { describe, test } from "node:test";
 import { check } from "../src/commands/check.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
+import { prerequisites } from "../src/commands/prerequisites.ts";
+import { queue, unqueue } from "../src/commands/queue.ts";
+import { release } from "../src/commands/release.ts";
 import { show } from "../src/commands/show.ts";
+import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { CommandError } from "../src/domain/change.ts";
-import { MemoryStore } from "./fakes/memory-store.ts";
+import { FakeGit } from "./fakes/fake-git.ts";
+import { documentText, MemoryStore } from "./fakes/memory-store.ts";
 
 // The use cases through the in-memory change store, without temporary folders.
 
@@ -69,6 +74,9 @@ describe("show", () => {
       branch: "feat/x",
       merge_request: null,
       merge_request_status: null,
+      prerequisites: [],
+      queued: false,
+      claimed_by: null,
       repository: "nautilus-logbook",
       number: "0001",
       slug: "with-fields",
@@ -79,6 +87,21 @@ describe("show", () => {
         tasks: { status: "missing", path: "changes/nautilus-logbook/NLO-0001-with-fields/tasks.md" },
       },
     });
+  });
+
+  test("resolves the prerequisites and returns the queue flag and the claim", async () => {
+    const store = sampleStore().addChange("nautilus-logbook", "NLO-0002-later", {
+      spec: "status: draft\nprerequisites: NBR-0001, NLO-9999, NBR-0003\nqueued: yes\nclaimed-by: laptop-1",
+      plan: "status: draft",
+    });
+    const { record } = await show({ store }, "NLO-0002");
+    assert.deepEqual(record.prerequisites, [
+      { id: "NBR-0001", status: "approved" },
+      { id: "NLO-9999", status: null },
+      { id: "NBR-0003", status: "draft" },
+    ]);
+    assert.equal(record.queued, true);
+    assert.equal(record.claimed_by, "laptop-1");
   });
 
   test("reports unreadable and invalid documents as invalid", async () => {
@@ -215,5 +238,91 @@ describe("check", () => {
     const store = sampleStore();
     store.rootFolders = { error: "EACCES: permission denied" };
     await assert.rejects(check({ store }), new Error("EACCES: permission denied"));
+  });
+});
+
+describe("prerequisites, queue, unqueue, and release", () => {
+  const REPO = "nautilus-logbook";
+  const FOLDER = "NLO-0002-example";
+  const SPEC = `${REPO}/${FOLDER}/spec.md`;
+  const DATES = { plan: "status: approved\napproved: 2026-11-01", tasks: "status: approved\napproved: 2026-11-02" };
+
+  function setup(spec: string): { store: MemoryStore; git: FakeGit; ports: { store: MemoryStore; git: FakeGit } } {
+    const store = new MemoryStore()
+      .addChange(REPO, "NLO-0001-other")
+      .addChange(REPO, FOLDER, { spec, ...DATES });
+    const git = new FakeGit();
+    return { store, git, ports: { store, git } };
+  }
+
+  const approvedSpec = (extra = "") => `status: approved\napproved: 2026-11-01${extra}`;
+
+  test("prerequisites resets an approved, queued change in one commit, and the same list makes none", async () => {
+    const { store, git, ports } = setup(approvedSpec("\nqueued: yes"));
+    const result = await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] });
+    assert.deepEqual(result.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
+    assert.equal(store.text(SPEC), documentText("status: draft\nprerequisites: NLO-0001"));
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["📝 docs(logbook): set NLO-0002 prerequisites"]);
+    assert.equal((await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] })).commit, null);
+    await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: [] });
+    assert.equal(store.text(SPEC), documentText("status: draft"));
+    assert.equal(git.commits.length, 2);
+  });
+
+  test("prerequisites refuses a done change, an unknown ID, and a cycle, and writes nothing", async () => {
+    const done = setup("status: done\napproved: 2026-11-01");
+    await assert.rejects(
+      prerequisites(done.ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] }),
+      new CommandError("cannot set the prerequisites of NLO-0002: it is done"),
+    );
+    assert.deepEqual(done.store.written, []);
+    assert.deepEqual(done.git.commits, []);
+
+    const { store, git, ports } = setup("status: draft");
+    store.setDocument(REPO, "NLO-0001-other", "spec", documentText("status: draft\nprerequisites: NLO-0002"));
+    const before = store.text(SPEC);
+    for (const [ids, error] of [
+      [["NLO-9999"], /prerequisite 'NLO-9999' is not a change in the Logbook/],
+      [["NLO-0001"], /prerequisites form a cycle: NLO-0001 -> NLO-0002 -> NLO-0001/],
+      [["nlo-1"], /prerequisite 'nlo-1' is not a change ID/],
+    ] as const) {
+      await assert.rejects(prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: [...ids] }), error);
+    }
+    assert.equal(store.text(SPEC), before);
+    assert.deepEqual(git.commits, []);
+  });
+
+  test("queue and unqueue keep every status and date and commit once each", async () => {
+    const { store, git, ports } = setup(approvedSpec());
+    const queued = await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
+    assert.deepEqual(queued.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(approvedSpec("\nqueued: yes")));
+    assert.equal((await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002")).commit, null);
+    await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
+    assert.equal(store.text(SPEC), documentText(approvedSpec()));
+    assert.equal((await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002")).commit, null);
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): queue NLO-0002", "🔧 chore(logbook): unqueue NLO-0002"]);
+  });
+
+  test("queue refuses a draft task list and unqueue a claimed change, and both write nothing", async () => {
+    const draft = setup(approvedSpec());
+    draft.store.setDocument(REPO, FOLDER, "tasks", documentText("status: draft"));
+    await assert.rejects(queue(draft.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot queue NLO-0002: tasks must be approved"));
+    const claimed = setup(approvedSpec("\nqueued: yes\nclaimed-by: laptop-1"));
+    await assert.rejects(unqueue(claimed.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot unqueue NLO-0002: it is claimed by laptop-1"));
+    for (const { store, git } of [draft, claimed]) {
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
+  test("release removes the claim, keeps the remote, branch, and dates, and refuses an unclaimed change", async () => {
+    const fields = "\nremote: https://example.com/x.git\nbranch: feat/x";
+    const { store, git, ports } = setup(approvedSpec(`\nclaimed-by: laptop-1${fields}`));
+    await release(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
+    assert.equal(store.text(SPEC), documentText(approvedSpec(fields)));
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): release NLO-0002 claim"]);
+    await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot release NLO-0002: it is not claimed"));
+    assert.equal(git.commits.length, 1);
   });
 });

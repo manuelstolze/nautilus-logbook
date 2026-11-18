@@ -44,6 +44,20 @@ describe("GitCli", () => {
     });
   });
 
+  test("undoes the last commit and leaves nothing staged or changed", async () => {
+    await withRemote(async ({ a }) => {
+      await commitFile(a, "repo/ABC-0001-x/spec.md", "before\n");
+      const before = git(a, "rev-parse", "HEAD");
+      await put(join(a, "repo/ABC-0001-x/spec.md"), "claimed\n");
+      const adapter = new GitCli(a);
+      assert.equal((await adapter.commit(["repo/ABC-0001-x/spec.md"], "🔧 chore(logbook): claim ABC-0001 on laptop-1")).type, "ok");
+      assert.deepEqual(await adapter.undoLastCommit(), { type: "ok", changed: true });
+      assert.equal(git(a, "rev-parse", "HEAD"), before);
+      assert.equal(await readFile(join(a, "repo/ABC-0001-x/spec.md"), "utf8"), "before\n");
+      assert.equal(git(a, "status", "--porcelain", "--untracked-files=all"), "");
+    });
+  });
+
   test("finds the upstream, or reports none without output", async () => {
     await withRemote(async ({ outside, a }) => {
       assert.equal(await new GitCli(a).upstream(), "origin/main");

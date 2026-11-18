@@ -1,5 +1,6 @@
 import {
   ALLOWED_FILES,
+  CHANGE_ID,
   CHANGE_NAME,
   changeLabel,
   CHANGES_DIR,
@@ -8,8 +9,10 @@ import {
   entryLabel,
   FIELDS,
   HTTPS_URL,
+  MACHINE,
   MERGE_REQUEST_STATUSES,
   NUMBER_PREFIX,
+  prerequisiteEntries,
   REPOSITORY_ID,
   REQUIRED_DOCUMENTS,
   SCP_REMOTE,
@@ -26,12 +29,17 @@ export type CheckFindings = { errors: string[]; warnings: string[] };
 
 export const SETUP_HINT = `Set it up with: git init ${CHANGES_DIR}, or git clone <url> ${CHANGES_DIR}`;
 
-/** Validates one document's frontmatter and adds the errors. Returns its fields, or null when it has none. */
+/**
+ * Validates one document's frontmatter and adds the errors. Returns its fields,
+ * or null when it has none. `changeId` is the ID of the document's change, when
+ * its folder name has one.
+ */
 export function validateDocument(
   label: string,
   kind: DocumentKind,
   document: DocumentRead,
   errors: string[],
+  changeId?: string,
 ): Frontmatter | null {
   const { values, errors: parseErrors } = documentFrontmatter(label, document);
   errors.push(...parseErrors);
@@ -47,7 +55,11 @@ export function validateDocument(
   if (kind === "spec" && ticket !== undefined && !TICKET.test(ticket)) {
     errors.push(`${label}: ticket must look like ABC-123`);
   }
-  if (kind === "spec") validateImplementationFields(label, values, errors);
+  if (kind === "spec") {
+    validateImplementationFields(label, values, errors);
+    validateWorkflowFields(label, values, errors);
+    validatePrerequisites(label, changeId, values, errors);
+  }
 
   const status = values.status;
   if (!status || !STATUSES[kind].has(status as never)) {
@@ -121,6 +133,95 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   }
 }
 
+/** Validates the form of the queue flag and the claim. */
+export function validateWorkflowFields(label: string, values: Frontmatter, errors: string[]): void {
+  if (values.queued !== undefined && values.queued !== "yes") errors.push(`${label}: queued must be yes`);
+  const machine = values["claimed-by"];
+  if (machine !== undefined && !MACHINE.test(machine)) {
+    errors.push(
+      `${label}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`,
+    );
+  }
+}
+
+/** Validates the form of the prerequisites of one change: change IDs, each once, and not the change's own ID. */
+export function validatePrerequisites(label: string, changeId: string | undefined, values: Frontmatter, errors: string[]): void {
+  const seen = new Set<string>();
+  for (const entry of prerequisiteEntries(values.prerequisites)) {
+    if (!CHANGE_ID.test(entry)) {
+      errors.push(`${label}: prerequisite '${entry}' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`);
+    } else if (seen.has(entry)) {
+      errors.push(`${label}: prerequisite '${entry}' is listed twice`);
+    } else if (entry === changeId) {
+      errors.push(`${label}: prerequisite '${entry}' is the change itself`);
+    }
+    seen.add(entry);
+  }
+}
+
+/**
+ * One cycle for each group of changes that need each other: the shortest
+ * cycle through the group's lowest change ID, in order. Changes outside a
+ * group do not change its cycle, so an unrelated edit never reports a cycle
+ * that was there before as a new one.
+ */
+function prerequisiteCycles(graph: Map<string, string[]>): string[][] {
+  // Tarjan's algorithm for the strongly connected components.
+  const index = new Map<string, number>();
+  const lowest = new Map<string, number>();
+  const stack: string[] = [];
+  const groups: string[][] = [];
+  const visit = (id: string): void => {
+    index.set(id, index.size);
+    lowest.set(id, index.get(id)!);
+    stack.push(id);
+    for (const next of graph.get(id) ?? []) {
+      if (!index.has(next)) {
+        visit(next);
+        lowest.set(id, Math.min(lowest.get(id)!, lowest.get(next)!));
+      } else if (stack.includes(next)) {
+        lowest.set(id, Math.min(lowest.get(id)!, index.get(next)!));
+      }
+    }
+    if (lowest.get(id) === index.get(id)) {
+      const group: string[] = [];
+      let member: string;
+      do {
+        member = stack.pop()!;
+        group.push(member);
+      } while (member !== id);
+      if (group.length > 1) groups.push(group);
+    }
+  };
+  for (const id of [...graph.keys()].sort()) {
+    if (!index.has(id)) visit(id);
+  }
+
+  return groups
+    .map((group) => {
+      const members = new Set(group);
+      const start = [...group].sort()[0];
+      // Breadth-first search from the lowest ID back to itself, inside the group.
+      const previous = new Map<string, string>();
+      const queue = [start];
+      while (queue.length > 0) {
+        const id = queue.shift()!;
+        for (const next of graph.get(id) ?? []) {
+          if (!members.has(next) || previous.has(next)) continue;
+          previous.set(next, id);
+          if (next === start) {
+            const cycle = [start];
+            for (let step = previous.get(start)!; step !== start; step = previous.get(step)!) cycle.splice(1, 0, step);
+            return cycle;
+          }
+          queue.push(next);
+        }
+      }
+      throw new Error(`no cycle through ${start}`);
+    })
+    .sort((left, right) => left[0].localeCompare(right[0]));
+}
+
 /**
  * Validates the whole Logbook. Throws when the Logbook root could not be read,
  * after the root itself was found.
@@ -130,6 +231,7 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const warnings: string[] = [];
   const repositoriesByKey = new Map<string, Set<string>>();
   const foldersByChangeId = new Map<string, string[]>();
+  const prerequisitesByChangeId = new Map<string, { label: string; ids: string[] }>();
   if (!snapshot.rootExists) {
     return { errors: [`Logbook root not found: ${snapshot.root}`], warnings };
   }
@@ -159,6 +261,7 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     for (const change of repository.changes) {
       const label = changeLabel(repositoryName, change.name);
       const match = CHANGE_NAME.exec(change.name);
+      let changeId: string | undefined;
       if (!match?.groups?.key || !match.groups.number) {
         errors.push(`invalid change folder name: ${label} (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)`);
       } else {
@@ -171,7 +274,7 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         const repositories = repositoriesByKey.get(key) ?? new Set<string>();
         repositories.add(repositoryName);
         repositoriesByKey.set(key, repositories);
-        const changeId = `${key}-${number}`;
+        changeId = `${key}-${number}`;
         const folders = foldersByChangeId.get(changeId) ?? [];
         folders.push(label);
         foldersByChangeId.set(changeId, folders);
@@ -200,7 +303,15 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         const document = change.documents[kind];
         metadata[kind] = document.type === "missing"
           ? null
-          : validateDocument(documentLabel(repositoryName, change.name, kind), kind, document, errors);
+          : validateDocument(documentLabel(repositoryName, change.name, kind), kind, document, errors, changeId);
+      }
+      if (changeId !== undefined && metadata.spec?.prerequisites !== undefined) {
+        const ids = [...new Set(prerequisiteEntries(metadata.spec.prerequisites))].filter(
+          (id) => CHANGE_ID.test(id) && id !== changeId,
+        );
+        const label = documentLabel(repositoryName, change.name, "spec");
+        const known = prerequisitesByChangeId.get(changeId);
+        prerequisitesByChangeId.set(changeId, { label: known?.label ?? label, ids: [...(known?.ids ?? []), ...ids] });
       }
 
       const specStatus = metadata.spec?.status;
@@ -248,6 +359,17 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     if (folders.length > 1) {
       errors.push(`change ID '${changeId}' is used by more than one change folder: ${folders.join(", ")}`);
     }
+  }
+
+  const graph = new Map<string, string[]>();
+  for (const [changeId, { label, ids }] of prerequisitesByChangeId) {
+    for (const id of ids) {
+      if (!foldersByChangeId.has(id)) errors.push(`${label}: prerequisite '${id}' is not a change in the Logbook`);
+    }
+    graph.set(changeId, ids.filter((id) => foldersByChangeId.has(id)));
+  }
+  for (const cycle of prerequisiteCycles(graph)) {
+    errors.push(`prerequisites form a cycle: ${[...cycle, cycle[0]].join(" -> ")}`);
   }
   return { errors, warnings };
 }

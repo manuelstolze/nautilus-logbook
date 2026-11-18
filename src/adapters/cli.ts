@@ -7,7 +7,7 @@ import type { SyncResult } from "../commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
-import type { ImplementationValues } from "../domain/edits.ts";
+import type { ClaimValues, ImplementationValues } from "../domain/edits.ts";
 import type { ListFilters } from "../domain/records.ts";
 
 // The terminal adapter: argument parsing, help text, and text or JSON output.
@@ -28,6 +28,9 @@ export type Command =
   | { name: "done"; changeId: string }
   | { name: "abandon"; changeId: string; reason?: string }
   | { name: "record"; changeId: string; values: ImplementationValues }
+  | { name: "prerequisites"; changeId: string; prerequisites: string[] }
+  | { name: "queue" | "unqueue" | "release"; changeId: string }
+  | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
@@ -52,6 +55,11 @@ export function helpText(): string {
     "  done <change-id>",
     "  abandon <change-id> --reason <reason>",
     "  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>]",
+    "  prerequisites <change-id> [<change-id>...]",
+    "  queue <change-id>",
+    "  unqueue <change-id>",
+    "  claim <change-id> --machine <name> [--remote <url> --branch <name>]",
+    "  release <change-id>",
     "  sync",
   ].join("\n");
 }
@@ -179,6 +187,20 @@ export function parseCommand(args: string[]): Command {
   if (command === "record") {
     const parsed = parseChangeCommand("record", commandArgs, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
     return { name: "record", changeId: parsed.changeId, values: parsed.options };
+  }
+  if (command === "prerequisites") {
+    const parsed = parseChangeCommand("prerequisites", commandArgs, "<change-id> [<change-id>...]", [], () => true);
+    return { name: "prerequisites", changeId: parsed.changeId, prerequisites: parsed.values };
+  }
+  if (command === "queue" || command === "unqueue" || command === "release") {
+    return { name: command, changeId: parseChangeCommand(command, commandArgs, "<change-id>", [], (count) => count === 0).changeId };
+  }
+  if (command === "claim") {
+    const parsed = parseChangeCommand("claim", commandArgs, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
+    const { machine, remote, branch } = parsed.options;
+    if (machine === undefined) throw new CommandError("claim needs --machine");
+    if ((remote === undefined) !== (branch === undefined)) throw new CommandError("claim needs both --remote and --branch, or neither");
+    return { name: "claim", changeId: parsed.changeId, machine, ...(remote === undefined ? {} : { remote, branch }) };
   }
   if (command === "sync") {
     if (commandArgs.length > 0) throw new Error("sync takes no arguments");

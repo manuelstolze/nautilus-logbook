@@ -1,4 +1,4 @@
-import { CommandError, IMPLEMENTATION_FIELDS, type DocumentKind } from "./change.ts";
+import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, type DocumentKind } from "./change.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument, type DocumentParts } from "./document.ts";
 
 // What each write command changes, as pure functions from the current
@@ -33,6 +33,37 @@ function requireOneLine(name: string, value: string | undefined): string {
   return trimmed;
 }
 
+/** Throws a CommandError when the change is done or abandoned. */
+function requireOpen(changeId: string, texts: ChangeTexts, what: string): void {
+  const status = statusOf(changeId, texts, "spec");
+  if (status === "done" || status === "abandoned") throw new CommandError(`cannot ${what} ${changeId}: it is ${status}`);
+}
+
+/** Throws a CommandError unless the change is open and its specification, plan, and task list are approved. */
+function requireApprovedChange(changeId: string, texts: ChangeTexts, what: string): void {
+  requireOpen(changeId, texts, what);
+  const missing = DOCUMENTS.filter((kind) => statusOf(changeId, texts, kind) !== "approved");
+  if (missing.length > 0) throw new CommandError(`cannot ${what} ${changeId}: ${missing.join(", ")} must be approved`);
+}
+
+/**
+ * Sets every approved document of a change back to draft, and a task list in
+ * any case, and removes the queue flag. Starts from the new texts in `result`.
+ */
+function resetApprovals(changeId: string, texts: ChangeTexts, result: NewTexts): NewTexts {
+  for (const kind of DOCUMENTS) {
+    const text = result[kind] ?? texts[kind];
+    if (text === null) continue;
+    const current = splitDocument(`${changeId} ${kind}`, text);
+    const fields = documentFields(current);
+    let reset = current;
+    if (kind === "tasks" || APPROVED.has(fields.status ?? "")) reset = withStatus(reset, "draft");
+    if (kind === "spec" && fields.queued !== undefined) reset = removeField(reset, "queued");
+    if (reset !== current) result[kind] = joinDocument(reset);
+  }
+  return result;
+}
+
 function requireApprovedSpecAndPlan(changeId: string, texts: ChangeTexts, what: string): void {
   if (statusOf(changeId, texts, "spec") !== "approved" || statusOf(changeId, texts, "plan") !== "approved") {
     throw new CommandError(`${what} needs an approved spec and plan in ${changeId}`);
@@ -53,8 +84,9 @@ export function newChange(templates: { spec: string; plan: string }, title: stri
 
 /**
  * Replaces a document's body and keeps its frontmatter. Writing to an approved
- * document sets every approved document of the change back to draft, unless
- * `fix` names a small fix. A missing task list is created as a draft.
+ * document sets every approved document of the change back to draft and
+ * removes the queue flag, unless `fix` names a small fix. A missing task list
+ * is created as a draft.
  */
 export function writeBody(
   changeId: string,
@@ -78,16 +110,7 @@ export function writeBody(
   const result: NewTexts = { [kind]: joinDocument(setBody(document, body)) };
   if (result[kind] === texts[kind] || fix !== undefined) return result;
   if (!APPROVED.has(documentFields(document).status ?? "")) return result;
-
-  for (const other of ["spec", "plan", "tasks"] as const) {
-    const text = result[other] ?? texts[other];
-    if (text === null) continue;
-    const current = splitDocument(`${changeId} ${other}`, text);
-    if (other === "tasks" || APPROVED.has(documentFields(current).status ?? "")) {
-      result[other] = joinDocument(withStatus(current, "draft"));
-    }
-  }
-  return result;
+  return resetApprovals(changeId, texts, result);
 }
 
 /** Approves the specification and plan together, or the task list alone, on `date`. */
@@ -152,4 +175,71 @@ export function recordFields(
   }
   const what = changed.every((field) => field === "remote" || field === "branch") ? "branch" : "merge request";
   return { texts: { spec: joinDocument(spec) }, what };
+}
+
+/**
+ * Replaces the prerequisites of an open change, or removes them without IDs.
+ * Prerequisites are part of the change's meaning: on an approved
+ * specification, every approval goes back to draft and the queue flag goes.
+ */
+export function setPrerequisites(changeId: string, texts: ChangeTexts, ids: string[]): NewTexts {
+  requireOpen(changeId, texts, "set the prerequisites of");
+  const spec = parts(changeId, texts, "spec");
+  const updated = joinDocument(
+    ids.length === 0 ? removeField(spec, "prerequisites") : setField(spec, "prerequisites", ids.join(PREREQUISITE_SEPARATOR)),
+  );
+  if (updated === texts.spec || documentFields(spec).status !== "approved") return { spec: updated };
+  return resetApprovals(changeId, texts, { spec: updated });
+}
+
+/** Queues an open, approved change for the watcher. It keeps every approval. */
+export function queueChange(changeId: string, texts: ChangeTexts): NewTexts {
+  requireApprovedChange(changeId, texts, "queue");
+  return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "queued", "yes")) };
+}
+
+/** Removes the queue flag unless the change is claimed. It keeps every approval. */
+export function unqueueChange(changeId: string, texts: ChangeTexts): NewTexts {
+  const spec = parts(changeId, texts, "spec");
+  const machine = documentFields(spec)["claimed-by"];
+  if (machine !== undefined) throw new CommandError(`cannot unqueue ${changeId}: it is claimed by ${machine}`);
+  return { spec: joinDocument(removeField(spec, "queued")) };
+}
+
+export type ClaimValues = { machine: string; remote?: string; branch?: string };
+
+/**
+ * Claims an open, approved change for a machine, with the remote and branch
+ * when they are given. It keeps every approval. A claim by the same machine
+ * with the same remote and branch changes nothing.
+ */
+export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimValues): NewTexts {
+  requireApprovedChange(changeId, texts, "claim");
+  const machine = requireOneLine("--machine", values.machine);
+  let spec = parts(changeId, texts, "spec");
+  const before = documentFields(spec);
+  const claimedBy = before["claimed-by"];
+  if (claimedBy !== undefined && claimedBy !== machine) {
+    throw new CommandError(`cannot claim ${changeId}: it is claimed by ${claimedBy}`);
+  }
+  const remote = values.remote === undefined ? undefined : requireOneLine("--remote", values.remote);
+  const branch = values.branch === undefined ? undefined : requireOneLine("--branch", values.branch);
+  if (
+    claimedBy !== undefined &&
+    ((remote !== undefined && remote !== before.remote) || (branch !== undefined && branch !== before.branch))
+  ) {
+    const recorded = `remote ${before.remote ?? "(none)"} and branch ${before.branch ?? "(none)"}`;
+    throw new CommandError(`cannot claim ${changeId}: ${machine} claimed it with ${recorded}`);
+  }
+  spec = setField(spec, "claimed-by", machine);
+  if (remote !== undefined) spec = setField(spec, "remote", remote);
+  if (branch !== undefined) spec = setField(spec, "branch", branch);
+  return { spec: joinDocument(spec) };
+}
+
+/** Removes the claim and keeps the implementation fields and every approval. */
+export function releaseChange(changeId: string, texts: ChangeTexts): NewTexts {
+  const spec = parts(changeId, texts, "spec");
+  if (documentFields(spec)["claimed-by"] === undefined) throw new CommandError(`cannot release ${changeId}: it is not claimed`);
+  return { spec: joinDocument(removeField(spec, "claimed-by")) };
 }
