@@ -61,6 +61,12 @@ export interface ChangesGit {
   head(): Promise<string>;
   /** Stages and commits only these paths. */
   commit(paths: string[], message: string): Promise<CommitOutcome>;
+  /**
+   * Removes the last commit of the branch, which was not pushed, and sets the
+   * paths it changed back to the commit before it, in the index and the
+   * working tree.
+   */
+  undoLastCommit(): Promise<GitOutcome>;
   /** Takes the lock on `changes/`, waiting up to `timeoutSeconds`. */
   lock(timeoutSeconds: number): Promise<LockOutcome>;
 }

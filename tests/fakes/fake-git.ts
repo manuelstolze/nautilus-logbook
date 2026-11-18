@@ -119,6 +119,14 @@ export class FakeGit implements ChangesGit {
     return { type: "ok", commit: id };
   }
 
+  async undoLastCommit(): Promise<GitOutcome> {
+    this.calls.push("undoLastCommit");
+    const last = this.local.pop();
+    const index = this.commits.findIndex((commit) => commit.id === last);
+    if (index !== -1) this.commits.splice(index, 1);
+    return { type: "ok", changed: true };
+  }
+
   async lock(timeoutSeconds: number): Promise<LockOutcome> {
     this.calls.push(`lock ${timeoutSeconds}`);
     if (this.lockHeld) return { type: "locked", lock: "changes/.git/logbook.lock" };

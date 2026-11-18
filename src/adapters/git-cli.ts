@@ -194,6 +194,19 @@ export class GitCli implements ChangesGit {
     return { type: "ok", commit: await this.head() };
   }
 
+  async undoLastCommit(): Promise<GitOutcome> {
+    const changed = this.run(["diff-tree", "--no-commit-id", "--name-only", "-r", "-z", "HEAD"]);
+    if (changed.status !== 0) return { type: "failed", message: lastLine(changed.stderr) };
+    const reset = this.run(["reset", "--quiet", "--soft", "HEAD~1"]);
+    if (reset.status !== 0) return { type: "failed", message: lastLine(reset.stderr) };
+    const paths = changed.stdout.split("\0").filter((path) => path.length > 0);
+    if (paths.length > 0) {
+      const restore = this.run(["restore", "--staged", "--worktree", "--source=HEAD", "--", ...paths]);
+      if (restore.status !== 0) return { type: "failed", message: lastLine(restore.stderr) };
+    }
+    return { type: "ok", changed: true };
+  }
+
   async lock(timeoutSeconds: number): Promise<LockOutcome> {
     const gitDir = this.gitDir();
     if (gitDir === null) throw new Error("changes/ is not a Git repository");
