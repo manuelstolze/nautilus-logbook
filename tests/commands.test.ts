@@ -74,6 +74,9 @@ describe("show", () => {
       branch: "feat/x",
       merge_request: null,
       merge_request_status: null,
+      prerequisites: [],
+      queued: false,
+      claimed_by: null,
       repository: "nautilus-logbook",
       number: "0001",
       slug: "with-fields",
@@ -84,6 +87,21 @@ describe("show", () => {
         tasks: { status: "missing", path: "changes/nautilus-logbook/NLO-0001-with-fields/tasks.md" },
       },
     });
+  });
+
+  test("resolves the prerequisites and returns the queue flag and the claim", async () => {
+    const store = sampleStore().addChange("nautilus-logbook", "NLO-0002-later", {
+      spec: "status: draft\nprerequisites: NBR-0001, NLO-9999, NBR-0003\nqueued: yes\nclaimed-by: laptop-1",
+      plan: "status: draft",
+    });
+    const { record } = await show({ store }, "NLO-0002");
+    assert.deepEqual(record.prerequisites, [
+      { id: "NBR-0001", status: "approved" },
+      { id: "NLO-9999", status: null },
+      { id: "NBR-0003", status: "draft" },
+    ]);
+    assert.equal(record.queued, true);
+    assert.equal(record.claimed_by, "laptop-1");
   });
 
   test("reports unreadable and invalid documents as invalid", async () => {

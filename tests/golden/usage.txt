@@ -169,7 +169,7 @@ Commands:
 ## json before the command
 $ logbook "--json" "list" "--repo" "nautilus-logbook"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -178,7 +178,7 @@ $ logbook "--json" "list" "--repo" "nautilus-logbook"
 ## json before the command (--json)
 $ logbook "--json" "list" "--repo" "nautilus-logbook" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -187,7 +187,7 @@ $ logbook "--json" "list" "--repo" "nautilus-logbook" "--json"
 ## json after the command
 $ logbook "list" "--repo" "nautilus-logbook" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -196,7 +196,7 @@ $ logbook "list" "--repo" "nautilus-logbook" "--json"
 ## json after the command (--json)
 $ logbook "list" "--repo" "nautilus-logbook" "--json" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
