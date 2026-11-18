@@ -261,7 +261,7 @@ Warnings go to standard error in text output. `check --json` adds them to its `w
 
 A claim keeps two machines from delegating the same change. It counts only once it is pushed to the remote of `changes/`, so `claim` syncs more strictly than the other write commands:
 
-- **With an upstream.** `claim` pulls first and fails when the remote cannot be reached, so it sees another machine's claim before it writes. After it commits, it pushes. When the push fails for any reason, such as a rejected push whose rebase conflicts, an unreachable remote, or a timeout, it removes its own commit, leaves `spec.md` as it was, and exits with an error that starts with `no claim was made:`. A rejected push that rebases cleanly is pushed again.
+- **With an upstream.** `claim` pulls first and fails when the remote cannot be reached, so it sees another machine's claim before it writes. After it commits, it pushes. When the push fails for any reason, such as a rejected push whose rebase conflicts, an unreachable remote, or a timeout, it removes its own commit, leaves `spec.md` as it was, and exits with an error that starts with `no claim was made:`. A rejected push that rebases cleanly is checked again, including the claim's own rules, since the other commits may have changed the change, and then pushed again.
 - **Without an upstream.** The local commit is the claim.
 - **Syncing off with an upstream.** With `NAUTILUS_LOGBOOK_SYNC_INTERVAL=off`, `claim` refuses, because no other machine could see the claim.
 
