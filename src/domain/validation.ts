@@ -1,4 +1,5 @@
 import {
+  AGENT_NAME,
   ALLOWED_FILES,
   CHANGE_ID,
   CHANGE_NAME,
@@ -96,14 +97,19 @@ export function validateDocument(
   return values;
 }
 
-/** Validates the form and pairing of `remote`, `branch`, `merge-request`, and `merge-request-status`. */
+/** The form error of an agent name, or null when the name is valid. */
+export function agentError(agent: string): string | null {
+  return AGENT_NAME.test(agent) ? null : `agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${agent}`;
+}
+
+/** Validates the form and pairing of `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent`. */
 export function validateImplementationFields(label: string, values: Frontmatter, errors: string[]): void {
-  const { remote, branch } = values;
+  const { remote, branch, agent } = values;
   const mergeRequest = values["merge-request"];
   const mergeRequestStatus = values["merge-request-status"];
   if (remote !== undefined && branch === undefined) errors.push(`${label}: remote requires branch`);
-  if (branch !== undefined && remote === undefined) errors.push(`${label}: branch requires remote`);
-  if (mergeRequest !== undefined && remote === undefined && branch === undefined) {
+  // A branch alone is valid, but a merge request needs the remote it was opened on.
+  if (mergeRequest !== undefined && remote === undefined) {
     errors.push(`${label}: merge-request requires remote and branch`);
   }
   if (mergeRequest !== undefined && mergeRequestStatus === undefined) {
@@ -131,6 +137,8 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   ) {
     errors.push(`${label}: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'`);
   }
+  const agentProblem = agent === undefined ? null : agentError(agent);
+  if (agentProblem !== null) errors.push(`${label}: ${agentProblem}`);
 }
 
 /** Validates the form of the queue flag and the claim. */

@@ -742,6 +742,15 @@ test("show and list return the implementation fields as JSON", async () => {
   });
 });
 
+test("check accepts a branch without a remote", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { spec: specWith({ branch: "feat/x" }) });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
+  });
+});
+
 test("check rejects an empty branch", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { spec: "status: draft\nremote: git@gitlab.example:group/x.git\nbranch:" });
@@ -775,8 +784,7 @@ test("check reports each invalid implementation field", async () => {
   const remoteError = "remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment";
   const cases: Array<[Record<string, string>, string]> = [
     [{ remote }, "remote requires branch"],
-    [{ branch }, "branch requires remote"],
-    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "branch requires remote"],
+    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ remote, branch, "merge-request": mergeRequest }, "merge-request requires merge-request-status"],
     [{ remote, branch, "merge-request-status": "open" }, "merge-request-status requires merge-request"],

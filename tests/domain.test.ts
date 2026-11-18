@@ -128,13 +128,39 @@ describe("implementation fields", () => {
     }
   });
 
-  test("pairs remote and branch", () => {
+  test("requires a branch with a remote, and accepts a branch without a remote", () => {
     assert.deepEqual(implementationErrors({ remote }), [`${LABEL}: remote requires branch`]);
-    assert.deepEqual(implementationErrors({ branch: "main" }), [`${LABEL}: branch requires remote`]);
+    assert.deepEqual(implementationErrors({ branch: "main" }), []);
+  });
+
+  test("accepts a lowercase agent name of at most 32 characters", () => {
+    for (const agent of ["pi", "claude", "codex-2", `a${"b".repeat(31)}`]) {
+      assert.deepEqual(implementationErrors({ agent }), [], agent);
+    }
+  });
+
+  test("rejects an agent name of another form", () => {
+    for (const agent of ["Pi", "2pi", "pi_x", "", `a${"b".repeat(32)}`]) {
+      assert.deepEqual(
+        implementationErrors({ agent }),
+        [`${LABEL}: agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${agent}`],
+        agent,
+      );
+    }
+  });
+
+  test("allows the agent only in spec.md", () => {
+    assert.deepEqual(validate("spec", "status: draft\nagent: pi"), []);
+    for (const kind of ["plan", "tasks"] as const) {
+      assert.deepEqual(validate(kind, "status: draft\nagent: pi"), [`${LABEL}: unknown frontmatter field 'agent'`], kind);
+    }
   });
 
   test("pairs the merge request with its status, remote, and branch", () => {
     assert.deepEqual(implementationErrors({ "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
+      `${LABEL}: merge-request requires remote and branch`,
+    ]);
+    assert.deepEqual(implementationErrors({ branch: "main", "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
       `${LABEL}: merge-request requires remote and branch`,
     ]);
     assert.deepEqual(implementationErrors({ remote, branch: "main", "merge-request": "https://example.com/mr/1" }), [

@@ -310,6 +310,8 @@ const CASES: Record<string, Case[]> = {
           "remote: https://example.com/a.git\nbranch: /feat",
           "remote: https://example.com/a.git\nbranch: feat/",
           "remote: https://example.com/a.git\nbranch: feat.lock",
+          "branch: main\nmerge-request: https://example.com/mr/1\nmerge-request-status: open",
+          "agent: Pi",
         ];
         for (const [index, fields] of specs.entries()) {
           const number = String(index + 1).padStart(4, "0");
@@ -324,6 +326,7 @@ const CASES: Record<string, Case[]> = {
             "branch: main",
             "merge-request: https://example.com/mr/1",
             "merge-request-status: open",
+            "agent: pi",
           ].join("\n"),
           tasks: "status: draft\nmerge-request-status: open",
         });
