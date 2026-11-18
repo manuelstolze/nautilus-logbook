@@ -20,11 +20,16 @@ import { parseFrontmatter } from "../src/domain/frontmatter.ts";
 import {
   abandonMessage,
   approveMessage,
+  claimMessage,
   doneMessage,
   draftMessage,
   fixMessage,
   newChangeMessage,
+  prerequisitesMessage,
+  queueMessage,
   recordMessage,
+  releaseMessage,
+  unqueueMessage,
 } from "../src/domain/messages.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
@@ -636,5 +641,10 @@ describe("edits", () => {
     assert.equal(abandonMessage(ID), "🚫 chore(logbook): abandon ABC-0001");
     assert.equal(recordMessage(ID, "branch"), "🔗 chore(logbook): record ABC-0001 branch");
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
+    assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
+    assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
+    assert.equal(unqueueMessage(ID), "🔧 chore(logbook): unqueue ABC-0001");
+    assert.equal(claimMessage(ID, "laptop-1"), "🔧 chore(logbook): claim ABC-0001 on laptop-1");
+    assert.equal(releaseMessage(ID), "🔧 chore(logbook): release ABC-0001 claim");
   });
 });
