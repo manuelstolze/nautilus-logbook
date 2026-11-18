@@ -200,9 +200,28 @@ export class GitCli implements ChangesGit {
     const reset = this.run(["reset", "--quiet", "--soft", "HEAD~1"]);
     if (reset.status !== 0) return { type: "failed", message: lastLine(reset.stderr) };
     const paths = changed.stdout.split("\0").filter((path) => path.length > 0);
-    if (paths.length > 0) {
-      const restore = this.run(["restore", "--staged", "--worktree", "--source=HEAD", "--", ...paths]);
+    const existing: string[] = [];
+    const added: string[] = [];
+    for (const path of paths) {
+      const inParent = this.run(["cat-file", "-e", `HEAD:${path}`]);
+      (inParent.status === 0 ? existing : added).push(path);
+    }
+    if (existing.length > 0) {
+      const restore = this.run(["restore", "--staged", "--worktree", "--source=HEAD", "--", ...existing]);
       if (restore.status !== 0) return { type: "failed", message: lastLine(restore.stderr) };
+    }
+    if (added.length > 0) {
+      const remove = this.run(["rm", "--cached", "--quiet", "--force", "--", ...added]);
+      if (remove.status !== 0) return { type: "failed", message: lastLine(remove.stderr) };
+      for (const path of added) {
+        try {
+          unlinkSync(join(this.changesRoot, path));
+        } catch (error) {
+          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+            return { type: "failed", message: lastLine(String((error as Error).message ?? error)) };
+          }
+        }
+      }
     }
     return { type: "ok", changed: true };
   }

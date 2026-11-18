@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -54,6 +55,27 @@ describe("GitCli", () => {
       assert.deepEqual(await adapter.undoLastCommit(), { type: "ok", changed: true });
       assert.equal(git(a, "rev-parse", "HEAD"), before);
       assert.equal(await readFile(join(a, "repo/ABC-0001-x/spec.md"), "utf8"), "before\n");
+      assert.equal(git(a, "status", "--porcelain", "--untracked-files=all"), "");
+    });
+  });
+
+  test("undoes a commit that changes and adds files", async () => {
+    await withRemote(async ({ a }) => {
+      const changed = "repo/ABC-0001-x/spec.md";
+      const added = "repo/ABC-0001-x/plan.md";
+      await commitFile(a, changed, "before\n");
+      const before = git(a, "rev-parse", "HEAD");
+      await put(join(a, changed), "after\n");
+      await put(join(a, added), "new file\n");
+
+      const adapter = new GitCli(a);
+      assert.equal((await adapter.commit([changed, added], "add a file and change another")).type, "ok");
+      assert.deepEqual(await adapter.undoLastCommit(), { type: "ok", changed: true });
+
+      assert.equal(git(a, "rev-parse", "HEAD"), before);
+      assert.equal(await readFile(join(a, changed), "utf8"), "before\n");
+      assert.equal(existsSync(join(a, added)), false);
+      assert.equal(git(a, "ls-files", "--", added), "");
       assert.equal(git(a, "status", "--porcelain", "--untracked-files=all"), "");
     });
   });
