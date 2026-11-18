@@ -69,15 +69,16 @@ Include exactly one matching emoji and type. Use `logbook` as the scope, or a na
 
 ## Change documents
 
-Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live only in `changes/`, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-changes) sets out. Set it up once from the Logbook root, either as a local repository or as a clone of a repository of your choice:
+Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live in named volumes, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-volumes) sets out. Register a volume from the Logbook root:
 
 ```bash
-git init changes
-# or
-git clone <url> changes
+npm run logbook -- init private
+npm run logbook -- volumes
 ```
 
-Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits in `changes/` and syncs it with its remote; do not commit there with `git -C changes` yourself.
+There is no default volume. A target repository stays in one volume. New repositories use `--volume <name>` when more than one volume is registered. Use `npm run logbook -- init <name> <path>` to register an existing Git repository or clone. The optional path may be absolute or relative to the Logbook root.
+
+Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits only in the volume that holds the change and syncs that volume with its remote. Do not edit documents or commit with Git in a volume yourself.
 
 Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-change-owner-approves). Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
 
@@ -118,7 +119,7 @@ Run the type check, the tests, and the logbook check with:
 npm run check
 ```
 
-`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, and repository folder names. It fails for change folders outside `changes/`. It warns when `changes/` is missing or is not a Git repository. A task list must be approved only after the specification and plan; a `draft` task list may follow a change after approval. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
+`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, repository folder names, and all registered volumes. It fails for change folders outside volumes and for duplicate repository IDs across volumes. It gives a setup hint when no volume is registered. It warns when a volume is not a Git repository or the old `changes/` folder still exists. A task list must be approved only after the specification and plan; a `draft` task list may follow a change after approval. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
 
 ## Merge request checklist
 

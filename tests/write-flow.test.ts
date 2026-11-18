@@ -6,6 +6,7 @@ import { CommandError } from "../src/domain/change.ts";
 import type { Snapshot } from "../src/domain/snapshot.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
+import { oneVolume } from "./fakes/volume-ports.ts";
 
 // The shared write flow through the in-memory store and the fake Git port.
 
@@ -27,7 +28,7 @@ const NEW_TEXT = "---\nstatus: draft\n---\n\n# New\n";
 describe("write flow", () => {
   test("takes the lock, pulls, checks for edits, writes, commits, pushes, and releases the lock", async () => {
     const { store, git } = setup();
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT));
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT));
     assert.deepEqual(git.calls, [
       "isRepository",
       "lock 10",
@@ -45,6 +46,7 @@ describe("write flow", () => {
     assert.deepEqual(result, {
       exitCode: 0,
       changeId: "NLO-0001",
+      volume: "private",
       documents: ["spec"],
       statuses: { spec: "draft", plan: "draft" },
       commit: "commit-1",
@@ -54,7 +56,7 @@ describe("write flow", () => {
 
   test("makes no commit for identical text", async () => {
     const { store, git } = setup();
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(ORIGINAL));
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(ORIGINAL));
     assert.equal(result.commit, null);
     assert.deepEqual(result.documents, []);
     assert.deepEqual(git.commits, []);
@@ -65,8 +67,8 @@ describe("write flow", () => {
     const { store, git } = setup();
     git.dirty.add(SPEC);
     await assert.rejects(
-      runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError(`uncommitted edits in changes/${SPEC}; commit or discard them first`),
+      runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
+      new CommandError(`uncommitted edits in private:${SPEC}; commit or discard them first`),
     );
     assert.equal(store.text(SPEC), ORIGINAL);
     assert.deepEqual(git.commits, []);
@@ -76,9 +78,9 @@ describe("write flow", () => {
   test("restores the files byte for byte and makes no commit when the check fails", async () => {
     const { store, git } = setup();
     const invalid = "---\nstatus: finished\n---\n\n# New\n";
-    await assert.rejects(runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(invalid)), (error: Error) => {
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(invalid)), (error: Error) => {
       assert.ok(error instanceof CommandError);
-      assert.match(error.message, /^logbook check fails after the write; nothing was changed:\nchanges\/.*spec\.md: invalid or missing status/);
+      assert.match(error.message, /^logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: invalid or missing status/);
       return true;
     });
     assert.equal(store.text(SPEC), ORIGINAL);
@@ -91,7 +93,7 @@ describe("write flow", () => {
     const { store, git } = setup();
     const created = "nautilus-logbook/NLO-0002-other/spec.md";
     const plan = () => ({ changeId: "NLO-0002", files: [{ path: created, text: NEW_TEXT }], message: "m" });
-    await assert.rejects(runWrite({ store, git }, DEFAULT_SYNC_SETTING, plan), /missing required document/);
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, plan), /missing required document/);
     assert.equal(store.text(created), null);
     const snapshot = await store.load();
     assert.deepEqual(snapshot.repositories[0].changes.map((change) => change.name), ["NLO-0001-example"]);
@@ -100,7 +102,7 @@ describe("write flow", () => {
   test("ignores check errors that were there before the write", async () => {
     const { store, git } = setup();
     store.addChange("nautilus-logbook", "NLO-0009-broken", { spec: "status: finished", plan: "status: draft" });
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT));
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT));
     assert.equal(result.commit, "commit-1");
   });
 
@@ -108,8 +110,8 @@ describe("write flow", () => {
     const { store, git } = setup();
     git.lockHeld = true;
     await assert.rejects(
-      runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError("another logbook command holds the lock changes/.git/logbook.lock; waited 10 seconds"),
+      runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
+      new CommandError("another logbook command holds the lock for volume 'private'; waited 10 seconds"),
     );
     assert.equal(store.text(SPEC), ORIGINAL);
   });
@@ -118,8 +120,8 @@ describe("write flow", () => {
     const { store, git } = setup();
     git.repository = false;
     await assert.rejects(
-      runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError("changes/ is not a Git repository. Set it up with: git init changes, or git clone <url> changes"),
+      runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
+      new CommandError("volume 'private' is not a Git repository"),
     );
     assert.deepEqual(git.calls, ["isRepository"]);
   });
@@ -129,7 +131,7 @@ describe("write flow", () => {
     const failing = () => {
       throw new CommandError("invalid request");
     };
-    await assert.rejects(runWrite({ store, git }, DEFAULT_SYNC_SETTING, failing), new CommandError("invalid request"));
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, failing), new CommandError("invalid request"));
     assert.equal(git.held, false);
     assert.equal(git.calls.at(-1), "release");
   });

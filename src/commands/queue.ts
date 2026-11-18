@@ -13,7 +13,7 @@ export async function queue(ports: WritePorts, setting: SyncSetting, changeId: s
       files: documentFiles(record.repository, folder, queueChange(record.id, texts)),
       message: queueMessage(record.id),
     };
-  });
+  }, { changeId });
 }
 
 /** Removes the queue flag of a change that is not claimed. It keeps every approval. */
@@ -25,5 +25,5 @@ export async function unqueue(ports: WritePorts, setting: SyncSetting, changeId:
       files: documentFiles(record.repository, folder, unqueueChange(record.id, texts)),
       message: unqueueMessage(record.id),
     };
-  });
+  }, { changeId });
 }

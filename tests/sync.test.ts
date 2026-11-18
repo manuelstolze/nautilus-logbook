@@ -14,6 +14,8 @@ import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
 import { CommandError } from "../src/domain/change.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
+import { oneVolume } from "./fakes/volume-ports.ts";
+import type { VolumePorts } from "../src/commands/ports.ts";
 import { bareRemote, cloneRemote, git, put, subjects } from "./helpers/git.ts";
 
 // The sync rules through the fake Git port: pull and push around writes,
@@ -39,7 +41,7 @@ describe("sync on write", () => {
   test("pulls the remote's commits with a fast-forward before writing", async () => {
     const { store, git } = setup();
     git.remote.push("remote-1");
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec);
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
     assert.deepEqual(git.remote, ["base", "remote-1", "commit-1"]);
     assert.deepEqual(result.sync, { pulled: true, pushed: true, warnings: [] });
     assert.ok(!git.calls.includes("rebaseOntoUpstream"));
@@ -49,7 +51,7 @@ describe("sync on write", () => {
     const { store, git } = setup();
     git.local.push("local-1");
     git.remote.push("remote-1");
-    await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec);
+    await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
     assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
     assert.deepEqual(git.remote, ["base", "remote-1", "local-1", "commit-1"]);
     assert.deepEqual(forcePushes(git), []);
@@ -58,7 +60,7 @@ describe("sync on write", () => {
   test("rebases a rejected push once, checks, and pushes again", async () => {
     const { store, git } = setup();
     git.rejectPushes = 1;
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec);
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
     assert.deepEqual(git.calls.filter((call) => call === "push" || call === "rebaseOntoUpstream"), ["push", "rebaseOntoUpstream", "push"]);
     assert.deepEqual(git.remote, ["base", "other-1", "commit-1"]);
     assert.equal(result.commit, "commit-1");
@@ -68,8 +70,8 @@ describe("sync on write", () => {
     const { store, git } = setup();
     git.rejectPushes = 2;
     await assert.rejects(
-      runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec),
-      new CommandError("committed commit-1 in changes/ but did not push it: the remote of changes/ rejected the push again; run logbook sync"),
+      runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec),
+      new CommandError("committed commit-1 in volume 'private' but did not push it: the remote of volume 'private' rejected the push again; run logbook sync"),
     );
     assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
     assert.equal(git.local.at(-1), "commit-1");
@@ -81,7 +83,7 @@ describe("sync on write", () => {
     git.local.push("local-1");
     git.remote.push("remote-1");
     git.conflict = true;
-    await assert.rejects(runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec), /conflict with its remote; the rebase was aborted/);
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec), /conflict with its remote; the rebase was aborted/);
     assert.ok(git.calls.includes("abortRebase"));
     assert.equal(git.rebaseInProgress, false);
     assert.deepEqual(git.commits, []);
@@ -94,7 +96,7 @@ describe("sync on write", () => {
     git.local.push("local-1");
     git.remote.push("remote-1");
     git.onRebase = () => store.addChange("nautilus-logbook", "NLO-0001-other");
-    await assert.rejects(runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec), (error: Error) => {
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec), (error: Error) => {
       assert.match(error.message, /change ID 'NLO-0001' is used by more than one change folder/);
       return true;
     });
@@ -105,17 +107,17 @@ describe("sync on write", () => {
   test("warns and commits locally when the remote cannot be reached; a later sync pushes", async () => {
     const { store, git } = setup();
     git.unreachable = true;
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec);
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
     assert.equal(result.commit, "commit-1");
     assert.equal(result.sync?.pushed, false);
     assert.equal(result.sync?.warnings.length, 2);
-    assert.match(result.sync!.warnings[0], /^cannot reach the remote of changes\/ \(remote not found\); working locally$/);
+    assert.match(result.sync!.warnings[0], /^cannot reach the remote of volume 'private' \(remote not found\); working locally$/);
     assert.match(result.sync!.warnings[1], /the commit stays local until a later write or logbook sync pushes it$/);
     assert.deepEqual(git.remote, ["base"]);
 
     git.unreachable = false;
     const plan = (): WritePlan => ({ changeId: "NLO-0001", files: [{ path: SPEC, text: NEW_TEXT }], message: "m" });
-    const later = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, plan);
+    const later = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, plan);
     assert.equal(later.commit, null);
     assert.equal(later.sync?.pushed, true);
     assert.deepEqual(git.remote, ["base", "commit-1"]);
@@ -123,7 +125,7 @@ describe("sync on write", () => {
 
   test("with sync off, never reaches the remote", async () => {
     const { store, git } = setup();
-    const result = await runWrite({ store, git }, OFF, writeSpec);
+    const result = await runWrite(oneVolume(store, git), OFF, writeSpec);
     assert.equal(result.sync, null);
     assert.ok(!git.calls.some((call) => ["fetchRemote", "push", "upstream"].includes(call)));
     assert.deepEqual(git.remote, ["base"]);
@@ -132,7 +134,7 @@ describe("sync on write", () => {
   test("without an upstream, syncs nothing and reports nothing", async () => {
     const { store, git } = setup();
     git.upstreamName = null;
-    const result = await runWrite({ store, git }, DEFAULT_SYNC_SETTING, writeSpec);
+    const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
     assert.equal(result.sync, null);
     assert.ok(!git.calls.some((call) => ["fetchRemote", "push"].includes(call)));
   });
@@ -143,27 +145,27 @@ describe("sync on read", () => {
     const git = new FakeGit();
     git.remote.push("remote-1");
     git.fetchAge = 10;
-    assert.deepEqual(await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
     assert.ok(!git.calls.includes("fetchRemote"));
     git.fetchAge = 31;
-    assert.deepEqual(await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING), { pulled: true, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: true, pushed: false, warnings: [] });
     assert.deepEqual(git.local, ["base", "remote-1"]);
   });
 
   test("pulls when the remote was never fetched", async () => {
     const git = new FakeGit();
-    assert.equal((await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING)).pulled, false);
+    assert.equal((await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING)).pulled, false);
     assert.ok(git.calls.includes("fetchRemote"));
   });
 
   test("an interval of 0 pulls on every read, and off never reaches the remote", async () => {
     const git = new FakeGit();
     git.fetchAge = 0;
-    await syncBeforeRead({ git }, { type: "interval", seconds: 0 });
-    await syncBeforeRead({ git }, { type: "interval", seconds: 0 });
+    await syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 });
+    await syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 });
     assert.equal(git.calls.filter((call) => call === "fetchRemote").length, 2);
     const off = new FakeGit();
-    await syncBeforeRead({ git: off }, OFF);
+    await syncBeforeRead(oneVolume(new MemoryStore(), off), OFF);
     assert.deepEqual(off.calls, []);
   });
 
@@ -171,8 +173,8 @@ describe("sync on read", () => {
     const git = new FakeGit();
     git.local.push("local-1");
     git.remote.push("remote-1");
-    const report = await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING);
-    assert.deepEqual(report.warnings, ["changes/ and its remote have diverged; showing the local state. Run logbook sync"]);
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
+    assert.deepEqual(report.warnings, ["volume 'private' and its remote have diverged; showing the local state. Run logbook sync"]);
     assert.deepEqual(git.local, ["base", "local-1"]);
     assert.ok(!git.calls.some((call) => ["rebaseOntoUpstream", "push"].includes(call)));
   });
@@ -180,14 +182,14 @@ describe("sync on read", () => {
   test("warns and reads locally when the remote cannot be reached", async () => {
     const git = new FakeGit();
     git.unreachable = true;
-    const report = await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING);
-    assert.deepEqual(report.warnings, ["cannot reach the remote of changes/ (remote not found); showing the local state"]);
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
+    assert.deepEqual(report.warnings, ["cannot reach the remote of volume 'private' (remote not found); showing the local state"]);
   });
 
   test("without an upstream, reaches nothing and reports nothing", async () => {
     const git = new FakeGit();
     git.upstreamName = null;
-    assert.deepEqual(await syncBeforeRead({ git }, DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
     assert.deepEqual(git.calls, ["upstream"]);
   });
 });
@@ -195,15 +197,36 @@ describe("sync on read", () => {
 describe("sync command", () => {
   test("reports each outcome", async () => {
     const { store, git } = setup();
-    const run = () => sync({ store, git }, DEFAULT_SYNC_SETTING);
+    const run = () => sync(oneVolume(store, git), DEFAULT_SYNC_SETTING);
     assert.equal((await run()).outcome, "nothing to do");
     git.remote.push("remote-1");
-    assert.deepEqual(await run(), { exitCode: 0, outcome: "pulled", pulled: true, pushed: false });
+    assert.deepEqual(await run(), {
+      exitCode: 0,
+      outcome: "pulled",
+      pulled: true,
+      pushed: false,
+      volumes: [{ volume: "private", outcome: "pulled", pulled: true, pushed: false }],
+      warnings: [],
+    });
     git.local.push("local-1");
-    assert.deepEqual(await run(), { exitCode: 0, outcome: "pushed", pulled: false, pushed: true });
+    assert.deepEqual(await run(), {
+      exitCode: 0,
+      outcome: "pushed",
+      pulled: false,
+      pushed: true,
+      volumes: [{ volume: "private", outcome: "pushed", pulled: false, pushed: true }],
+      warnings: [],
+    });
     git.local.push("local-2");
     git.remote.push("remote-2");
-    assert.deepEqual(await run(), { exitCode: 0, outcome: "pulled and pushed", pulled: true, pushed: true });
+    assert.deepEqual(await run(), {
+      exitCode: 0,
+      outcome: "pulled and pushed",
+      pulled: true,
+      pushed: true,
+      volumes: [{ volume: "private", outcome: "pulled and pushed", pulled: true, pushed: true }],
+      warnings: [],
+    });
     assert.deepEqual(git.remote, ["base", "remote-1", "local-1", "remote-2", "local-2"]);
     assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
     assert.deepEqual(forcePushes(git), []);
@@ -211,12 +234,15 @@ describe("sync command", () => {
 
   test("reports no remote, off, and an unreachable remote as an error", async () => {
     const { store, git } = setup();
-    assert.equal((await sync({ store, git }, OFF)).outcome, "off");
+    assert.equal((await sync(oneVolume(store, git), OFF)).outcome, "off");
     git.unreachable = true;
-    await assert.rejects(sync({ store, git }, DEFAULT_SYNC_SETTING), new CommandError("cannot reach the remote of changes/ (remote not found)"));
+    const failed = await sync(oneVolume(store, git), DEFAULT_SYNC_SETTING);
+    assert.equal(failed.outcome, "failed");
+    assert.deepEqual(failed.warnings, ["volume 'private': cannot reach the remote of volume 'private' (remote not found)"]);
+    assert.equal(failed.volumes[0].outcome, "failed");
     assert.equal(git.held, false);
     git.upstreamName = null;
-    assert.equal((await sync({ store, git }, DEFAULT_SYNC_SETTING)).outcome, "no remote");
+    assert.equal((await sync(oneVolume(store, git), DEFAULT_SYNC_SETTING)).outcome, "no remote");
   });
 });
 
@@ -231,7 +257,7 @@ describe("claim", () => {
 
   test("sets the machine, remote, and branch in one commit and keeps every status and date", async () => {
     const { store, git } = approved();
-    const result = await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP);
+    const result = await claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP);
     assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
     assert.equal(store.text(SPEC), documentText(`${APPROVED}\nclaimed-by: laptop-1\nremote: https://example.com/x.git\nbranch: feat/x`));
     assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): claim NLO-0001 on laptop-1"]);
@@ -240,10 +266,10 @@ describe("claim", () => {
 
   test("the same claim again makes no commit, and another machine is refused", async () => {
     const { store, git } = approved();
-    await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP);
-    assert.equal((await claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP)).commit, null);
+    await claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP);
+    assert.equal((await claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP)).commit, null);
     await assert.rejects(
-      claim({ store, git }, DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "desktop" }),
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "desktop" }),
       new CommandError("cannot claim NLO-0001: it is claimed by laptop-1"),
     );
     assert.equal(git.commits.length, 1);
@@ -252,7 +278,7 @@ describe("claim", () => {
   test("refuses a draft task list", async () => {
     const { store, git } = approved();
     store.setDocument("nautilus-logbook", "NLO-0001-example", "tasks", documentText("status: draft"));
-    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot claim NLO-0001: tasks must be approved"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot claim NLO-0001: tasks must be approved"));
     assert.deepEqual(git.commits, []);
   });
 
@@ -261,8 +287,8 @@ describe("claim", () => {
     const before = store.text(SPEC);
     git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
     git.rejectPushes = 2;
-    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
-      assert.match(error.message, /^no claim was made: the remote of changes\/ rejected the push again/);
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
+      assert.match(error.message, /^no claim was made: the remote of volume 'private' rejected the push again/);
       return true;
     });
     assert.deepEqual(git.commits, []);
@@ -277,9 +303,9 @@ describe("claim", () => {
     git.undoLastCommit = async () => ({ type: "failed", message: "restore broke" });
 
     await assert.rejects(
-      claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP),
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
       new CommandError(
-        "the push failed (the remote of changes/ rejected the push again; run logbook sync), and commit commit-1 in changes/ could not be removed: restore broke",
+        "the push failed (the remote of volume 'private' rejected the push again; run logbook sync), and commit commit-1 in volume 'private' could not be removed: restore broke",
       ),
     );
     assert.ok(git.local.includes("commit-1"));
@@ -293,7 +319,7 @@ describe("claim", () => {
       throw new Error("unexpected push crash");
     };
 
-    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), (error: Error) => {
       assert.equal(error.message, "no claim was made: unexpected push crash");
       assert.ok(!(error instanceof CommandError));
       return true;
@@ -310,7 +336,7 @@ describe("claim", () => {
     git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
     git.rejectPushes = 1;
     git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", documentText("status: abandoned\nreason: x\nclaimed-by: laptop-1"));
-    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("no claim was made: cannot claim NLO-0001: it is abandoned"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("no claim was made: cannot claim NLO-0001: it is abandoned"));
     assert.deepEqual(git.commits, []);
     assert.ok(!git.remote.includes("commit-1"));
     assert.equal(store.text(SPEC), before);
@@ -322,7 +348,7 @@ describe("claim", () => {
       const before = store.text(SPEC);
       git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
       git.push = async () => outcome;
-      await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), /^Error: no claim was made: cannot reach the remote of changes\//);
+      await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), /^Error: no claim was made: cannot reach the remote of volume 'private'/);
       assert.deepEqual(git.commits, []);
       assert.equal(store.text(SPEC), before);
     }
@@ -331,17 +357,17 @@ describe("claim", () => {
   test("fails without a commit when the remote cannot be reached", async () => {
     const { store, git } = approved();
     git.unreachable = true;
-    await assert.rejects(claim({ store, git }, DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot reach the remote of changes/ (remote not found)"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot reach the remote of volume 'private' (remote not found)"));
     assert.deepEqual(git.commits, []);
     assert.deepEqual(store.written, []);
   });
 
   test("refuses with syncing off and an upstream, and commits locally without an upstream", async () => {
     const { store, git } = approved();
-    await assert.rejects(claim({ store, git }, OFF, LAPTOP), /^Error: syncing is off, but changes\/ has a remote/);
+    await assert.rejects(claim(oneVolume(store, git), OFF, LAPTOP), /^Error: syncing is off, but volume 'private' has a remote/);
     assert.ok(!git.calls.some((call) => call.startsWith("lock")));
     git.upstreamName = null;
-    const result = await claim({ store, git }, OFF, LAPTOP);
+    const result = await claim(oneVolume(store, git), OFF, LAPTOP);
     assert.equal(result.commit, "commit-1");
     assert.equal(result.sync, null);
   });
@@ -350,13 +376,15 @@ describe("claim", () => {
 describe("claim with a real remote", () => {
   const FOLDER = "nautilus-logbook/NLO-0001-example";
   const APPROVED = "status: approved\napproved: 2026-11-01";
-  type Machine = { root: string; changes: string; ports: { store: FileStore; git: GitCli } };
+  type Machine = { root: string; changes: string; ports: VolumePorts };
   type Remote = { outside: string; remote: string; a: Machine; b: Machine };
 
   async function machine(root: string): Promise<Machine> {
     await mkdir(root, { recursive: true });
     const changes = join(root, "changes");
-    return { root, changes, ports: { store: new FileStore(root), git: new GitCli(changes, { timeoutSeconds: 20 }) } };
+    const store = new FileStore(root, changes, "private");
+    const git = new GitCli(changes, { timeoutSeconds: 20 });
+    return { root, changes, ports: oneVolume(store, git) };
   }
 
   async function addChange(changes: string): Promise<void> {
@@ -417,7 +445,7 @@ describe("claim with a real remote", () => {
       const original = await spec(b);
 
       await assert.rejects(claimOn(b, "desktop"), (error: Error) => {
-        assert.match(error.message, /^no claim was made: the local commits in changes\/ conflict with its remote; the rebase was aborted/);
+        assert.match(error.message, /^no claim was made: the local commits in volume 'private' conflict with its remote; the rebase was aborted/);
         return true;
       });
       assert.equal(subjects(remote, "main")[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
@@ -459,7 +487,7 @@ describe("claim with a real remote", () => {
     await withRemote(async ({ outside, b }) => {
       git(b.changes, "remote", "set-url", "origin", join(outside, "missing.git"));
       const before = git(b.changes, "rev-parse", "HEAD");
-      await assert.rejects(claimOn(b, "desktop"), /^Error: cannot reach the remote of changes\//);
+      await assert.rejects(claimOn(b, "desktop"), /^Error: cannot reach the remote of volume 'private'/);
       assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
       assert.equal(git(b.changes, "status", "--porcelain"), "");
     });
@@ -468,7 +496,7 @@ describe("claim with a real remote", () => {
   test("commits without an upstream, and refuses with syncing off and an upstream", async () => {
     await withRemote(async ({ outside, b }) => {
       const before = git(b.changes, "rev-parse", "HEAD");
-      await assert.rejects(claimOn(b, "desktop", OFF), /^Error: syncing is off, but changes\/ has a remote/);
+      await assert.rejects(claimOn(b, "desktop", OFF), /^Error: syncing is off, but volume 'private' has a remote/);
       assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
 
       const local = await machine(join(outside, "local"));

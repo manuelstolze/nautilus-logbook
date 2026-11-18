@@ -18,5 +18,5 @@ export async function record(
       files: documentFiles(change.record.repository, change.folder, texts),
       message: recordMessage(change.record.id, what),
     };
-  });
+  }, { changeId: options.changeId });
 }

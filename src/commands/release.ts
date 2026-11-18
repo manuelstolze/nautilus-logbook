@@ -13,5 +13,5 @@ export async function release(ports: WritePorts, setting: SyncSetting, changeId:
       files: documentFiles(record.repository, folder, releaseChange(record.id, texts)),
       message: releaseMessage(record.id),
     };
-  });
+  }, { changeId });
 }

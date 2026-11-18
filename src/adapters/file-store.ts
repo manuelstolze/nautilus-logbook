@@ -1,5 +1,5 @@
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import type { ChangeStore } from "../commands/ports.ts";
 import { CHANGES_DIR, DOCUMENTS, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../domain/snapshot.ts";
@@ -7,8 +7,8 @@ import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot
 type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
 type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 
-// The change store on the file system. It runs no Git command, reads nothing
-// outside the Logbook root, and writes only documents in `changes/`.
+// The change store reads one volume and the Logbook root, and writes only
+// documents whose paths are relative to that volume.
 
 async function isDirectory(path: string): Promise<boolean> {
   try {
@@ -25,6 +25,12 @@ async function exists(path: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+function safeError(error: unknown): string {
+  const value = error as NodeJS.ErrnoException;
+  if (value.code) return `${value.name ?? "Error"}: ${value.code}`;
+  return error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
 }
 
 async function isFile(path: string): Promise<boolean> {
@@ -55,12 +61,12 @@ async function readDocument(path: string): Promise<DocumentRead> {
     const bytes = await readFile(path);
     return { type: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
   } catch (error) {
-    return { type: "unreadable", error: String(error) };
+    return { type: "unreadable", error: safeError(error) };
   }
 }
 
-async function changeFolder(repository: string, name: string): Promise<ChangeFolder> {
-  const path = resolve(repository, name);
+async function changeFolder(repository: string, name: string, volumeRoot: string): Promise<ChangeFolder> {
+  const path = resolve(volumeRoot, repository, name);
   let entries: ChangeFolder["entries"];
   try {
     const items = await readdir(path, { withFileTypes: true });
@@ -68,7 +74,7 @@ async function changeFolder(repository: string, name: string): Promise<ChangeFol
       .sort((left, right) => left.name.localeCompare(right.name))
       .map((entry) => ({ name: entry.name, isFile: entry.isFile() }));
   } catch (error) {
-    entries = { error: String(error) };
+    entries = { error: safeError(error) };
   }
   const documents = {} as Record<DocumentKind, DocumentRead>;
   for (const kind of DOCUMENTS) documents[kind] = await readDocument(resolve(path, `${kind}.md`));
@@ -77,27 +83,36 @@ async function changeFolder(repository: string, name: string): Promise<ChangeFol
 
 export class FileStore implements ChangeStore {
   readonly root: string;
-  readonly changesRoot: string;
+  readonly volumeRoot: string | null;
+  readonly volumeName: string | null;
 
-  constructor(root: string) {
+  constructor(root: string, volumeRoot: string | null, volumeName: string | null) {
     this.root = resolve(root);
-    this.changesRoot = resolve(this.root, CHANGES_DIR);
+    this.volumeRoot = volumeRoot === null ? null : resolve(volumeRoot);
+    this.volumeName = volumeName;
   }
 
   async load(): Promise<Snapshot> {
+    const rootExists = await isDirectory(this.root);
+    const legacyChangesExists = await isDirectory(resolve(this.root, CHANGES_DIR));
     const snapshot: Snapshot = {
       root: this.root,
-      rootExists: await isDirectory(this.root),
-      changesExists: false,
-      changesIsGitRepository: false,
+      rootExists,
+      legacyChangesExists,
       rootFolders: [],
+      volumes: [],
       repositories: [],
     };
-    if (!snapshot.rootExists) return snapshot;
-    snapshot.changesExists = await isDirectory(this.changesRoot);
-    snapshot.changesIsGitRepository = snapshot.changesExists && (await exists(resolve(this.changesRoot, ".git")));
+    if (!rootExists) return snapshot;
     snapshot.rootFolders = await this.rootFolders();
-    if (snapshot.changesExists) snapshot.repositories = await this.repositories();
+    if (this.volumeRoot === null || this.volumeName === null) return snapshot;
+    const exists = await isDirectory(this.volumeRoot);
+    snapshot.volumes = [{
+      name: this.volumeName,
+      exists,
+      isGitRepository: exists && (await this.isGitRepository()),
+    }];
+    if (exists) snapshot.repositories = await this.repositories(this.volumeRoot, this.volumeName);
     return snapshot;
   }
 
@@ -108,20 +123,27 @@ export class FileStore implements ChangeStore {
   async writeDocuments(files: DocumentFile[]): Promise<void> {
     for (const { path, text } of files) {
       const target = this.documentPath(path);
-      await mkdir(dirname(target), { recursive: true });
-      await writeFile(target, text, "utf8");
+      try {
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, text, "utf8");
+      } catch (error) {
+        throw new Error(`cannot write ${path}: ${safeError(error)}`);
+      }
     }
   }
 
   async restore(previous: PreviousFile[]): Promise<void> {
     for (const { path, text } of previous) {
       const target = this.documentPath(path);
-      if (text === null) await rm(target, { force: true });
-      else await writeFile(target, text, "utf8");
+      try {
+        if (text === null) await rm(target, { force: true });
+        else await writeFile(target, text, "utf8");
+      } catch (error) {
+        throw new Error(`cannot restore ${path}: ${safeError(error)}`);
+      }
     }
-    // Remove the change and repository folders that a write created and left empty.
     for (const { path } of previous) {
-      for (let folder = dirname(this.documentPath(path)); folder !== this.changesRoot; folder = dirname(folder)) {
+      for (let folder = dirname(this.documentPath(path)); folder !== this.volumeRoot; folder = dirname(folder)) {
         try {
           await rmdir(folder);
         } catch {
@@ -131,16 +153,22 @@ export class FileStore implements ChangeStore {
     }
   }
 
-  /** The absolute path of a document path relative to `changes/`. Throws for a path outside it. */
+  private async isGitRepository(): Promise<boolean> {
+    return this.volumeRoot !== null && (await exists(resolve(this.volumeRoot, ".git")));
+  }
+
+  /** The absolute path of a document path relative to the volume. */
   private documentPath(path: string): string {
-    const target = resolve(this.changesRoot, path);
-    if (!target.startsWith(`${this.changesRoot}/`) || dirname(target) === this.changesRoot) {
-      throw new Error(`not a document path in ${CHANGES_DIR}/: ${path}`);
+    if (this.volumeRoot === null) throw new Error("no volume is configured for document writes");
+    const target = resolve(this.volumeRoot, path);
+    const fromRoot = relative(this.volumeRoot, target);
+    if (!fromRoot || fromRoot === ".." || fromRoot.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || dirname(target) === this.volumeRoot) {
+      throw new Error(`not a document path in this volume: ${path}`);
     }
     return target;
   }
 
-  /** The folders at the root that may hold change folders in the old layout. */
+  /** The folders at the Logbook root that may hold change folders in the old layout. */
   private async rootFolders(): Promise<Snapshot["rootFolders"]> {
     let names: string[];
     try {
@@ -153,17 +181,17 @@ export class FileStore implements ChangeStore {
         .map((entry) => entry.name)
         .sort();
     } catch (error) {
-      return { error: error instanceof Error ? error.message : String(error) };
+      return { error: safeError(error) };
     }
     const folders: RootFolder[] = [];
     for (const name of names) folders.push({ name, subfolders: await subfolders(resolve(this.root, name)) });
     return folders;
   }
 
-  private async repositories(): Promise<RepositoryFolder[]> {
+  private async repositories(volumeRoot: string, volume: string): Promise<RepositoryFolder[]> {
     let names: string[];
     try {
-      const entries = await readdir(this.changesRoot, { withFileTypes: true });
+      const entries = await readdir(volumeRoot, { withFileTypes: true });
       names = entries
         .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "__pycache__")
         .map((entry) => entry.name)
@@ -173,10 +201,10 @@ export class FileStore implements ChangeStore {
     }
     const repositories: RepositoryFolder[] = [];
     for (const name of names) {
-      const path = resolve(this.changesRoot, name);
+      const path = resolve(volumeRoot, name);
       const changes: ChangeFolder[] = [];
-      for (const change of await subfolders(path)) changes.push(await changeFolder(path, change));
-      repositories.push({ name, changes });
+      for (const change of await subfolders(path)) changes.push(await changeFolder(name, change, volumeRoot));
+      repositories.push({ volume, name, changes });
     }
     return repositories;
   }

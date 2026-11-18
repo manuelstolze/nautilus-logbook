@@ -1,6 +1,6 @@
 import type { DocumentKind } from "./change.ts";
 
-// The commit messages of the write commands in `changes/`.
+// The commit messages of the write commands in a volume.
 
 export function newChangeMessage(changeId: string): string {
   return `📝 docs(logbook): draft ${changeId} spec and plan`;

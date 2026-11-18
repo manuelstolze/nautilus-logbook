@@ -45,16 +45,16 @@ After the change owner confirms, run one command from the Logbook root:
 - **Abandoned:** `npm run --silent logbook -- abandon <change-id> --reason "<change owner's one-line reason>"`
 - **Release the claim:** `npm run --silent logbook -- release <change-id>`
 
-The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in `changes/`, and syncs `changes/` with its remote:
+The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in the volume that holds the change, and syncs that volume with its remote:
 
 - `done` needs an approved specification, plan, and task list. It keeps the `approved` date and commits with `✅ chore(logbook): mark <change-id> done`.
 - `abandon` works from any status. It removes the `approved` date, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
 - `release` needs a claimed change. It removes `claimed-by`, keeps `remote`, `branch`, the merge request fields, and every status and date, and commits with `🔧 chore(logbook): release <change-id> claim`.
 
-Do not edit the documents or run Git in `changes/` yourself.
+Do not edit the documents or run Git in a volume yourself.
 
-If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval or a document with uncommitted edits. If it says that `changes/` is not a Git repository, ask the change owner to set it up with `git init changes` or `git clone <url> changes`.
+If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval or a document with uncommitted edits. If it says that the change's volume is not a Git repository, ask the change owner to restore or repair that volume before you retry.
 
 ## Report
 
-Report the new status or the released claim, the commit from the command's output, and any sync warning it printed, for example that the remote of `changes/` could not be reached and the commit stays local until a later write or `logbook sync`.
+Report the new status or the released claim, the commit from the command's output, and any sync warning it printed, for example that the remote of the change's volume could not be reached and the commit stays local until a later write or `logbook sync`.

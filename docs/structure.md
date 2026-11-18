@@ -10,6 +10,8 @@ Architecture decision records (ADRs) are not part of the Logbook. They live in e
 
 **Change**: One unit of work on one target repository. A recorded change is identified by its change ID.
 
+**Volume**: An independent set of recorded changes with its own history, named by the change owner. All changes of one target repository live in one volume.
+
 **Change ID**: The repository key followed by a four-digit number counted per key, for example `NBR-0001`. It uniquely identifies a change across the Logbook.
 
 **Repository key**: A 2- to 5-character uppercase code for a target repository, for example `NBR`. The first character is a letter. Other characters are letters or digits.
@@ -28,12 +30,12 @@ Architecture decision records (ADRs) are not part of the Logbook. They live in e
 
 ```
 nautilus-logbook/
-├── changes/                # own Git repository, ignored by the Logbook
-│   └── <repository-id>/
-│       └── <KEY>-<NNNN>-<slug>/
-│           ├── spec.md
-│           ├── plan.md
-│           └── tasks.md      # only after spec and plan are approved
+├── local/                  # ignored, machine-local volume registry
+│   ├── volumes.toml
+│   └── volumes/             # default location for volume repositories
+│       └── <name>/          # own Git repository
+│           └── <repository-id>/
+│               └── <KEY>-<NNNN>-<slug>/
 ├── brand/                  # logos for the README
 ├── templates/
 │   ├── spec.md
@@ -54,8 +56,9 @@ nautilus-logbook/
 └── .agents/skills/logbook-status/SKILL.md
 ```
 
-- `changes/` holds every change folder. It is a separate Git repository that the change owner chooses. The Logbook's `.gitignore` ignores it completely, so the Logbook's own history holds only the tool. See [The `changes/` repository](#the-changes-repository).
-- `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. Because repository folders live inside `changes/`, any kebab-case name is valid, including tool folder names such as `docs`.
+- `local/volumes.toml` registers each volume by name on this machine. A volume can use the default `local/volumes/<name>/` folder, or any absolute or Logbook-root-relative path.
+- A volume is an independent Git repository. The Logbook commits each change there and keeps each volume's history and remote separate.
+- `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. It is a folder inside that repository's volume. Any kebab-case name is valid, including tool folder names such as `docs`.
 - `<KEY>` is the repository key: 2 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits.
 - `<KEY>-<NNNN>` is the change ID. The number is four digits, starts at `0001`, and is counted per key. A change ID is unique across the Logbook.
 - `<slug>` is lowercase kebab-case and names the change, for example `commit-symbolic-links`.
@@ -117,7 +120,7 @@ The specification's status is the status of the whole change.
 ## Flow
 
 1. **Draft the specification and plan together.** Both start as `draft`.
-2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The agent records it with `logbook approve <change-id> spec plan`, which commits in the `changes/` repository.
+2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The agent records it with `logbook approve <change-id> spec plan`, which commits in the change's volume.
 3. **Draft the task list** only after the specification and plan are approved. The change owner approves it separately, recorded with `logbook approve <change-id> tasks`.
 4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`. The Bridge's `bridge merge-request` command also sets it to `done` once the merge request is merged.
 
@@ -129,14 +132,14 @@ Any other change to an approved document needs a new approval. This includes cha
 
 1. Stops and asks the change owner. It never changes an approved document's content without the change owner's agreement.
 2. After agreement, writes the documents with `logbook write` without `--fix`. Writing to an approved document sets the specification and plan back to `draft` and removes their `approved` dates. An existing task list also goes back to `draft`, and the queue flag `queued` is removed, so the watcher never delegates a change on an approval the change owner did not give for this version. After the new approval, the change owner queues it again.
-3. Shows the change owner the changes compared with the approved version, using the history of the `changes/` repository.
+3. Shows the change owner the changes compared with the approved version, using the history of the change's volume.
 4. Approves again with `logbook approve` only after the change owner approves.
 
 The implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type` do not need a new approval either, in an `approved` or a `done` specification. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). The workflow fields `queued` and `claimed-by` need no new approval either: `queue`, `unqueue`, `claim`, and `release` keep every status and `approved` date.
 
 Prerequisites are part of the change's meaning. `logbook prerequisites` on an approved specification sets the documents back to `draft` like `write` without `--fix`: it removes the `approved` dates, sets an existing task list to `draft`, and removes `queued`.
 
-The Git history of the `changes/` repository keeps every earlier version.
+The Git history of the change's volume keeps every earlier version.
 
 ## Finishing a change
 
@@ -154,20 +157,22 @@ A claim stays after a change is done; it records which machine delegated it. `lo
 
 ## The `logbook` service
 
-`scripts/logbook.ts` is the entry point over the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)): `list`, `show`, `next`, and `check` read, and `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write. They read and write change folders only in `changes/`. Paths in their output are relative to the Logbook root, for example `changes/nautilus-logbook/NLO-0004-separate-change-data/spec.md`. Without a `changes/` folder, `list`, `show`, and `next` behave as for an empty Logbook. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+`scripts/logbook.ts` is the entry point over the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)). `init` registers a volume, and `volumes` lists the registered volumes. `list`, `show`, `next`, and `check` read changes across volumes. `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write changes or sync volumes. Commands that take a change ID find it in any registered volume. Paths in `list --json` and `show --json` are relative to that change's volume. Without registered volumes, `list`, `show`, and `next` behave as for an empty Logbook, and `check` gives the setup hint. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
-The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, `prerequisites`, `queued`, `claimed_by`, `repository`, `number`, `slug`, `path`, and `documents`. `ticket` and the five implementation fields come from `spec.md` and are `null` when absent. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, and `claimed_by` is the machine name or `null`. The text output does not show them. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
+The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `volume`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, `prerequisites`, `queued`, `claimed_by`, `repository`, `number`, `slug`, `path`, and `documents`. Document paths are relative to the volume. `ticket` and the five implementation fields come from `spec.md` and are `null` when absent. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, and `claimed_by` is the machine name or `null`. The text output does not show these fields. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
-`path` and the document paths in `documents` are deprecated. Other modules read and write document text through the commands instead. NLO-0007 keeps the paths so that the Bridge keeps working until it switches to the commands; a later Logbook change removes them after that switch.
+`path` and the document paths in `documents` remain in JSON for now. Their values are relative to the change's volume, and they never include the volume's full path.
 
 | Command | Purpose |
 | --- | --- |
-| `list` | List changes. Filters: `--repo`, `--status`. |
+| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. |
+| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. |
+| `list` | List changes. Filters: `--repo`, `--status`, `--volume`. |
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
-| `next <key> [--repo <id> --slug <slug>]` | Print the next free change ID for a repository key. With `--repo` and `--slug`, also print the change folder path. It does not create anything. |
+| `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next free change ID across all volumes. With `--repo` and `--slug`, also print the volume-relative folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
-| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `document`, `frontmatter`, and `body`. A missing document is an error. |
-| `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]` | Create the next change folder with `spec.md` and `plan.md` from the templates, the title filled in, both `draft`. With `--ticket`, it stores the ticket in `spec.md` after checking its form. It does not contact a tracker. It never creates `tasks.md`. |
+| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`. A missing document is an error. |
+| `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. For a new repository, choose `--volume` when more than one volume is registered. With one registered volume, the command uses it. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
 | `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
@@ -178,15 +183,15 @@ The service prints compact text with one line per change by default. `--json` pr
 | `unqueue <change-id>` | Remove `queued`. It refuses while the change is claimed. |
 | `claim <change-id> --machine <name> [--remote <url>] [--branch <name>]` | Set `claimed-by`, and `remote` and `branch` when given, in one commit. `--branch` may come without `--remote`; `--remote` needs `--branch`. It needs an approved specification, plan, and task list, but not the queue flag. It refuses a `done` or `abandoned` change, a change another machine claimed, and a different `remote` or `branch` for the same machine. The same claim again changes nothing and succeeds. See [Claims](#claims). |
 | `release <change-id>` | Remove `claimed-by` and keep `remote`, `branch`, and the merge request fields. It refuses a change that is not claimed. Run it only after the change owner confirms. |
-| `sync` | Pull and push `changes/` now and report `pulled`, `pushed`, `pulled and pushed`, `nothing to do`, `no remote`, or the error. |
+| `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. |
 
 `show` accepts a change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
 
 ```console
-$ npm run logbook -- next NLO --repo nautilus-logbook --slug example
-NLO-0005 changes/nautilus-logbook/NLO-0005-example
-$ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
-{"key":"NLO","next":"NLO-0005","path":"changes/nautilus-logbook/NLO-0005-example"}
+$ npm run logbook -- next NLO --repo nautilus-logbook --slug example --volume work
+NLO-0005 work:nautilus-logbook/NLO-0005-example
+$ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example --volume work
+{"key":"NLO","next":"NLO-0005","volume":"work","path":"nautilus-logbook/NLO-0005-example"}
 ```
 
 `check` reports these errors and exits with code 1:
@@ -206,7 +211,7 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 - A `queued` value other than `yes`, or a `claimed-by` value that is not a machine name.
 - A `prerequisites`, `queued`, or `claimed-by` field in `plan.md` or `tasks.md`.
 - Repository folder names that are not lowercase kebab-case.
-- Change folders in the old layout: a repository folder at the Logbook root, outside `changes/`, that holds change folders. The error reads `change folder outside changes/: <path>; move it to changes/<path>`. Dot folders and the tool folders `brand`, `coverage`, `dist`, `docs`, `node_modules`, `scripts`, `templates`, and `tests` are not scanned.
+- Change folders outside registered volumes. The error names the folder and says to move it into a volume. Dot folders and tool folders such as `brand`, `docs`, `local`, `node_modules`, `scripts`, `templates`, and `tests` are not scanned.
 - Files in a change folder other than `spec.md`, `plan.md`, and `tasks.md`, and a missing `spec.md` or `plan.md`.
 - Missing or invalid frontmatter, invalid statuses, and `approved` or `reason` fields that do not match the status.
 - A specification and plan whose approval states differ.
@@ -215,16 +220,17 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
 
-- `changes/` is missing. The warning names the setup commands `git init changes` and `git clone <url> changes`.
-- `changes/` exists but is not a Git repository, so approvals cannot be committed.
+- No volume is registered. The warning names `logbook init <name>`.
+- A registered volume is missing or is not a Git repository. The warning names the volume.
+- The old `changes/` folder still exists. The warning points to `docs/migrating-to-volumes.md`.
 
-Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in `changes/`.
+Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume.
 
 ### Write commands
 
-Each write command prints one line by default. With `--json`, it returns `id`, the `documents` it changed, the new `statuses` of the change's documents, the `commit`, and a `sync` object when it pulled, pushed, or warned. Errors exit with code 1 for an invalid request or a failed check, and 2 for an unexpected error.
+Each write command prints one line by default. With `--json`, it returns `id`, `volume`, the `documents` it changed, the new `statuses` of the change's documents, the `commit`, and a `sync` object when it pulled, pushed, or warned. Errors exit with code 1 for an invalid request or a failed check, and 2 for an unexpected error.
 
-- **Commits.** Each write command stages and commits only the documents it changed in `changes/`, with a fixed message. Writing identical text or recording unchanged values makes no commit.
+- **Commits.** Each write command stages and commits only the documents it changed in the volume that holds the change. Writing identical text or recording unchanged values makes no commit.
 
   | Command | Commit message |
   | --- | --- |
@@ -242,17 +248,18 @@ Each write command prints one line by default. With `--json`, it returns `id`, t
   | `release` | `🔧 chore(logbook): release <change-id> claim` |
 
 - **Checks.** A write command runs the validation of `logbook check` on the result. When the write adds an error, it restores every file it touched, makes no commit, and reports the errors. Errors the Logbook already had do not count.
-- **Uncommitted edits.** A write command refuses to change a document that has uncommitted edits in `changes/`.
-- **Git.** The write commands and `sync` need `changes/` to be a Git repository and stop with the setup hint otherwise. Git always runs with `changes/.git` as its repository.
-- **Lock.** The write commands and `sync` hold the lock `changes/.git/logbook.lock` while they run. A second command waits up to 10 seconds, then stops with an error that names the lock. A lock left by a process that no longer runs is removed.
+- **Uncommitted edits.** A write command refuses to change a document that has uncommitted edits in its volume.
+- **Git.** Each registered volume is its own Git repository. A write command needs the Git repository of the change's volume.
+- **Lock.** Write and sync commands hold a lock in the volume they use. A second command waits up to 10 seconds, then stops with an error that names the volume. A lock left by a process that no longer runs is removed.
 
 ### Syncing with the remote
 
-The Logbook keeps `changes/` in sync with its remote when the branch of `changes/` has an upstream, for example after `git clone <url> changes`. It acts only when a command runs.
+The Logbook syncs each registered volume with its own remote when that volume has an upstream. It acts only when a command runs.
 
-- **On write.** Every write command pulls before it writes and pushes after it commits. A pull only fast-forwards. When local commits and the remote have diverged, the command rebases the local commits onto the remote once and runs the check. A conflicting rebase is aborted and the command stops; a failed check, for example two changes with the same ID from two machines, stops it too. A rejected push is rebased once, checked, and pushed again. The Logbook never force-pushes.
-- **On read.** `list`, `show`, `next`, and `check` pull first when the last fetch, the time of `changes/.git/FETCH_HEAD`, is older than the sync interval. They only fast-forward and never push. When the remote cannot be reached or has diverged, they read the local state and warn.
-- **Unreachable remote.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit. `logbook sync` reports the error.
+- **On write.** A write command pulls and pushes only the volume that holds its change. A pull only fast-forwards. When local commits and the remote have diverged, the command rebases the local commits onto the remote once and runs the check. A conflicting rebase is aborted and the command stops; a failed check, for example two changes with the same ID across volumes, stops it too. A rejected push is rebased once, checked, and pushed again. The Logbook never force-pushes.
+- **On read.** `list`, `show`, `next`, and `check` pull each registered volume that has an upstream when that volume's last fetch is older than the sync interval. The interval applies separately to every volume. Reads only fast-forward and never push. When a remote cannot be reached or has diverged, they read the local state and warn with the volume name.
+- **`sync`.** `logbook sync` pulls and pushes each registered volume. It reports each volume. If a volume cannot be reached, it warns and continues with the other volumes.
+- **Unreachable remote on write.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit in that volume.
 - **No prompts.** Git runs with `GIT_TERMINAL_PROMPT=0` and, when `GIT_SSH_COMMAND` is not set, `ssh -o BatchMode=yes`. A fetch or push stops after 60 seconds.
 - **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command.
 - **No remote.** Without a remote or upstream, every command works locally and prints nothing about syncing.
@@ -261,7 +268,7 @@ Warnings go to standard error in text output. `check --json` adds them to its `w
 
 #### Claims
 
-A claim keeps two machines from delegating the same change. It counts only once it is pushed to the remote of `changes/`, so `claim` syncs more strictly than the other write commands:
+A claim keeps two machines from delegating the same change. It counts only once it is pushed to the remote of the change's volume, so `claim` syncs more strictly than the other write commands:
 
 - **With an upstream.** `claim` pulls first and fails when the remote cannot be reached, so it sees another machine's claim before it writes. After it commits, it pushes. When the push fails for any reason, such as a rejected push whose rebase conflicts, an unreachable remote, or a timeout, it removes its own commit, leaves `spec.md` as it was, and exits with an error that starts with `no claim was made:`. A rejected push that rebases cleanly is checked again, including the claim's own rules, since the other commits may have changed the change, and then pushed again.
 - **Without an upstream.** The local commit is the claim.
@@ -274,7 +281,7 @@ A claim keeps two machines from delegating the same change. It counts only once 
 The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-architecture.md)). [Rule VI of the constitution](../CONSTITUTION.md#vi-the-core-does-no-io) sets the dependency rule, and `tests/architecture.test.ts` enforces it.
 
 - **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, and the commit messages. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
-- **Ports:** `src/commands/ports.ts` defines the core's two ports. `ChangeStore` loads the Logbook root, `changes/`, and the change folders with their documents as one snapshot, reads the templates, writes documents, and restores them. `ChangesGit` runs Git in `changes/`, holds the lock there, and removes a claim commit that could not be pushed.
+- **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
 - **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` parses arguments, reads standard input and the sync setting, and renders text or JSON.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and maps errors to exit codes.
 
@@ -284,19 +291,18 @@ Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. 
 
 The Logbook is a Git repository for the tool: scripts, templates, docs, and skills. It will get a private remote but is not pushed yet.
 
-### The `changes/` repository
+### Volumes
 
-The change documents live in `changes/`, a separate Git repository. The Logbook ignores `changes/` completely, so the tool can be shared without the change content. Every write command commits in `changes/`, and its history keeps every earlier version. The change owner chooses the repository ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-changes)): a local one, or a clone of any remote that serves as backup and sharing. The Logbook names no repository. With a remote, it keeps `changes/` in sync as described in [Syncing with the remote](#syncing-with-the-remote), and pushes only to that remote.
+Change documents live in one of any number of registered volumes. Each volume is an independent Git repository with its own history and optional remote. The change owner chooses the name and remote. All changes of one target repository stay in the same volume. There is no default volume ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-volumes)).
 
-Set it up once in a new Logbook checkout, either as a local repository or as a clone:
+Register a volume from the Logbook root:
 
 ```bash
-git init changes
-# or
-git clone <url> changes
+npm run logbook -- init work
+npm run logbook -- volumes
 ```
 
-The write commands commit for you. Do not commit change documents with `git -C changes` yourself.
+Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume.
 
 ## Not in version 1
 

@@ -1,9 +1,11 @@
-import { CHANGES_DIR, CommandError, documentFile, DOCUMENTS, type DocumentKind } from "../domain/change.ts";
+import { CommandError, documentFile, DOCUMENTS, type DocumentKind } from "../domain/change.ts";
 import type { NewTexts } from "../domain/edits.ts";
 import { findChange } from "../domain/records.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
-import { checkLogbook, SETUP_HINT } from "../domain/validation.ts";
-import type { ChangeStore, ChangesGit } from "./ports.ts";
+import { checkLogbook } from "../domain/validation.ts";
+import type { Volume } from "./ports.ts";
+import { loadSnapshot } from "./volume-set.ts";
+import type { VolumePorts } from "./ports.ts";
 import {
   emptyReport,
   LOCK_TIMEOUT_SECONDS,
@@ -16,8 +18,8 @@ import {
   type Unreachable,
 } from "./sync.ts";
 
-export type WritePorts = { store: ChangeStore; git: ChangesGit };
-/** What a write command changes: the new texts of documents by their paths relative to `changes/`, and the commit message. */
+export type WritePorts = VolumePorts;
+/** What a write command changes: document texts relative to one volume and a commit message. */
 export type WritePlan = {
   changeId: string;
   files: Array<{ path: string; text: string }>;
@@ -28,6 +30,7 @@ export type WritePlan = {
 export type WriteResult = {
   exitCode: 0;
   changeId: string;
+  volume: string;
   /** The documents the command changed. Empty when nothing changed. */
   documents: DocumentKind[];
   /** The status of each document of the change after the command. */
@@ -40,16 +43,16 @@ export type WriteResult = {
 
 /** How strictly a write syncs. By default it warns and works locally when the remote cannot be reached. */
 export type WriteFlowOptions = {
+  /** The change ID to locate in the merged snapshot, for existing-change writes. */
+  changeId?: string;
+  /** The chosen volume, for a new change. */
+  volume?: string;
   /**
    * How the pull and push treat a remote that cannot be reached. With `fail`,
    * the write also refuses when syncing is off and there is an upstream.
    */
   unreachable?: Unreachable;
-  /**
-   * When set, any error after the commit removes the commit, which sets its
-   * documents back as well, and the error starts with `outcome`, for example
-   * `no claim was made`.
-   */
+  /** When set, any error after the commit removes the commit. */
   undoOnPushFailure?: { outcome: string };
 };
 
@@ -61,25 +64,25 @@ export function documentFiles(repository: string, folder: string, texts: NewText
   }));
 }
 
-function currentText(snapshot: Snapshot, path: string): string | null {
+function currentText(snapshot: Snapshot, volume: string, path: string): string | null {
   const [repository, folder, file] = path.split("/");
   const kind = file.replace(/\.md$/, "") as DocumentKind;
   const document = snapshot.repositories
-    .find((candidate) => candidate.name === repository)
+    .find((candidate) => candidate.volume === volume && candidate.name === repository)
     ?.changes.find((change) => change.name === folder)?.documents[kind];
   return document?.type === "text" ? document.text : null;
 }
 
-/** Throws a CommandError with the setup hint unless `changes/` is a Git repository. */
-export async function requireRepository(git: ChangesGit): Promise<void> {
-  if (!(await git.isRepository())) throw new CommandError(`${CHANGES_DIR}/ is not a Git repository. ${SETUP_HINT}`);
+/** Throws a CommandError unless this named volume is a Git repository. */
+export async function requireRepository(volume: Volume): Promise<void> {
+  if (!(await volume.git.isRepository())) throw new CommandError(`volume '${volume.name}' is not a Git repository`);
 }
 
-/** Takes the lock on `changes/`, runs `work`, and releases the lock in every case. */
-export async function withLock<T>(git: ChangesGit, work: () => Promise<T>): Promise<T> {
-  const lock = await git.lock(LOCK_TIMEOUT_SECONDS);
+/** Takes this volume's lock, runs `work`, and releases it in every case. */
+export async function withLock<T>(volume: Volume, work: () => Promise<T>): Promise<T> {
+  const lock = await volume.git.lock(LOCK_TIMEOUT_SECONDS);
   if (lock.type === "locked") {
-    throw new CommandError(`another logbook command holds the lock ${lock.lock}; waited ${LOCK_TIMEOUT_SECONDS} seconds`);
+    throw new CommandError(`another logbook command holds the lock for volume '${volume.name}'; waited ${LOCK_TIMEOUT_SECONDS} seconds`);
   }
   try {
     return await work();
@@ -88,90 +91,86 @@ export async function withLock<T>(git: ChangesGit, work: () => Promise<T>): Prom
   }
 }
 
-/**
- * Removes a commit that was not pushed. The Git port sets its documents back
- * to the commit before it, also when a rebase moved the commit. Always throws:
- * the push error after `outcome`, or why the commit could not be removed, in
- * which case the commit and its documents stay as they are.
- */
-async function undoCommit(git: ChangesGit, commit: string, outcome: string, error: unknown): Promise<never> {
+async function undoCommit(volume: Volume, commit: string, outcome: string, error: unknown): Promise<never> {
   const reason = error instanceof Error ? error.message : String(error);
-  const undone = await git.undoLastCommit();
+  const undone = await volume.git.undoLastCommit();
   if (undone.type !== "ok") {
     const why = undone.type === "failed" || undone.type === "unreachable" ? undone.message : undone.type;
-    throw new CommandError(`the push failed (${reason}), and commit ${commit} in ${CHANGES_DIR}/ could not be removed: ${why}`);
+    throw new CommandError(`the push failed (${reason}), and commit ${commit} in volume '${volume.name}' could not be removed: ${why}`);
   }
   const message = `${outcome}: ${reason}`;
   if (error instanceof CommandError) throw new CommandError(message);
   throw new Error(message);
 }
 
-/**
- * The shared flow of the write commands: require a Git repository, take the
- * lock, pull, apply the edit, refuse documents with uncommitted edits, write,
- * check, restore on errors, commit only the touched documents, and push.
- */
+/** Runs a write under the lock and sync rules of the volume that holds the change. */
 export async function runWrite(
   ports: WritePorts,
   setting: SyncSetting,
   edit: (snapshot: Snapshot) => WritePlan | Promise<WritePlan>,
   options: WriteFlowOptions = {},
 ): Promise<WriteResult> {
-  const { store, git } = ports;
-  const unreachable = options.unreachable ?? "warn";
-  await requireRepository(git);
-  if (unreachable === "fail" && setting.type === "off" && (await git.upstream()) !== null) {
-    throw new CommandError(`syncing is off, but ${CHANGES_DIR}/ has a remote; this command must reach it so that other machines see it`);
+  const initial = await loadSnapshot(ports);
+  const volumeName = options.changeId === undefined
+    ? options.volume ?? (ports.volumes.length === 1 ? ports.volumes[0].name : undefined)
+    : findChange(initial, options.changeId).volume;
+  if (volumeName === undefined) throw new CommandError("a volume is required for this write");
+  const volume = ports.volumes.find((candidate) => candidate.name === volumeName);
+  if (!volume) throw new CommandError(`volume '${volumeName}' is not registered`);
+  const { unreachable = "warn" } = options;
+  await requireRepository(volume);
+  if (unreachable === "fail" && setting.type === "off" && (await volume.git.upstream()) !== null) {
+    throw new CommandError(`syncing is off, but volume '${volume.name}' has a remote; this command must reach it so that other machines see it`);
   }
-  return withLock(git, async () => {
-    const syncing = await syncs(git, setting);
+  return withLock(volume, async () => {
+    const scoped = { store: volume.store, git: volume.git, volume: volume.name, all: ports };
+    const syncing = await syncs(volume.git, setting);
     const report = emptyReport();
-    if (syncing) await pull(ports, report, unreachable);
+    if (syncing) await pull(scoped, report, unreachable);
 
-    const before = await store.load();
+    const before = await loadSnapshot(ports);
     const plan = await edit(before);
-    const changed = plan.files.filter((file) => file.text !== currentText(before, file.path));
+    const changed = plan.files.filter((file) => file.text !== currentText(before, volume.name, file.path));
     const paths = changed.map((file) => file.path);
     let commit: string | null = null;
     if (changed.length > 0) {
-      const dirty = await git.isDirty(paths);
+      const dirty = await volume.git.isDirty(paths);
       if (dirty.length > 0) {
-        const labels = dirty.map((path) => `${CHANGES_DIR}/${path}`).join(", ");
+        const labels = dirty.map((path) => `${volume.name}:${path}`).join(", ");
         throw new CommandError(`uncommitted edits in ${labels}; commit or discard them first`);
       }
-      const previous = paths.map((path) => ({ path, text: currentText(before, path) }));
+      const previous = paths.map((path) => ({ path, text: currentText(before, volume.name, path) }));
       const errorsBefore = checkLogbook(before).errors;
-      await store.writeDocuments(changed);
+      await volume.store.writeDocuments(changed);
       try {
-        const added = checkLogbook(await store.load()).errors.filter((error) => !errorsBefore.includes(error));
-        if (added.length > 0) throw new CommandError(["logbook check fails after the write; nothing was changed:", ...added].join("\n"));
-        const committed = await git.commit(paths, plan.message);
-        if (committed.type === "failed") throw new CommandError(`cannot commit in ${CHANGES_DIR}/: ${committed.message}`);
+        const added = checkLogbook(await loadSnapshot(ports)).errors.filter((error) => !errorsBefore.includes(error));
+        if (added.length > 0) throw new CommandError([`logbook check fails after the write in volume '${volume.name}'; nothing was changed:`, ...added].join("\n"));
+        const committed = await volume.git.commit(paths, plan.message);
+        if (committed.type === "failed") throw new CommandError(`cannot commit in volume '${volume.name}': ${committed.message}`);
         commit = committed.commit;
       } catch (error) {
-        await store.restore(previous);
+        await volume.store.restore(previous);
         throw error;
       }
     }
     if (syncing) {
       try {
-        await push(ports, report, unreachable, plan.verify);
+        await push(scoped, report, unreachable, plan.verify);
       } catch (error) {
         if (commit === null) throw error;
-        if (options.undoOnPushFailure !== undefined) await undoCommit(git, commit, options.undoOnPushFailure.outcome, error);
+        if (options.undoOnPushFailure !== undefined) await undoCommit(volume, commit, options.undoOnPushFailure.outcome, error);
         if (!(error instanceof CommandError)) throw error;
-        throw new CommandError(`committed ${commit} in ${CHANGES_DIR}/ but did not push it: ${error.message}`);
+        throw new CommandError(`committed ${commit} in volume '${volume.name}' but did not push it: ${error.message}`);
       }
-      // A rebase after a rejected push gives the new commit another ID.
-      if (commit !== null) commit = await git.head();
+      if (commit !== null) commit = await volume.git.head();
     }
 
-    const record = findChange(await store.load(), plan.changeId);
+    const record = findChange(await loadSnapshot(ports), plan.changeId);
     const statuses: Partial<Record<DocumentKind, string>> = {};
     for (const kind of DOCUMENTS) {
       if (record.documents[kind].status !== "missing") statuses[kind] = record.documents[kind].status;
     }
     const documents = DOCUMENTS.filter((kind) => paths.some((path) => path.endsWith(`/${kind}.md`)));
-    return { exitCode: 0, changeId: plan.changeId, documents, statuses, commit, sync: syncing ? report : null };
+    return { exitCode: 0, changeId: plan.changeId, volume: volume.name, documents, statuses, commit, sync: syncing ? report : null };
   });
 }

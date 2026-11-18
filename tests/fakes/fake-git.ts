@@ -44,6 +44,11 @@ export class FakeGit implements ChangesGit {
     return this.repository;
   }
 
+  async init(): Promise<void> {
+    this.calls.push("init");
+    this.repository = true;
+  }
+
   async upstream(): Promise<string | null> {
     this.calls.push("upstream");
     return this.upstreamName;

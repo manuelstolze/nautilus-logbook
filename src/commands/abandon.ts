@@ -17,5 +17,5 @@ export async function abandon(
       files: documentFiles(record.repository, folder, abandonChange(record.id, texts, options.reason)),
       message: abandonMessage(record.id),
     };
-  });
+  }, { changeId: options.changeId });
 }

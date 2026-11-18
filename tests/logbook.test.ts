@@ -5,10 +5,12 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
 const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
+const VOLUME_DIR = join("local", "volumes", "private");
 
 type Fixture = {
   root: string;
@@ -31,13 +33,19 @@ async function createFixture(): Promise<Fixture> {
   };
   await copySources(join(PROJECT_ROOT, "src"), join(root, "src"));
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
-  await mkdir(join(root, "changes", ".git"), { recursive: true });
-  await mkdir(join(root, "changes", "demo-repo"));
+  await copySources(join(PROJECT_ROOT, "templates"), join(root, "templates"));
+  const volume = join(root, VOLUME_DIR);
+  await mkdir(volume, { recursive: true });
+  git(volume, "init", "--quiet", "--initial-branch=main");
+  git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
+  await mkdir(join(volume, "demo-repo"));
+  await mkdir(join(root, "local"), { recursive: true });
+  await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   return { root, script, outside: temp };
 }
 
 async function addRepository(fixture: Fixture, repository: string): Promise<string> {
-  const path = join(fixture.root, "changes", repository);
+  const path = join(fixture.root, VOLUME_DIR, repository);
   await mkdir(path, { recursive: true });
   return path;
 }
@@ -54,7 +62,7 @@ async function addChange(
 ): Promise<string> {
   const repository = options.repository ?? "demo-repo";
   const folder = options.folder ?? "NBR-0001-first-change";
-  const change = join(fixture.root, "changes", repository, folder);
+  const change = join(fixture.root, VOLUME_DIR, repository, folder);
   await mkdir(change, { recursive: true });
   await writeFile(join(change, "spec.md"), `---\n${options.spec ?? "status: draft"}\n---\n\n# Specification\n`);
   await writeFile(join(change, "plan.md"), `---\n${options.plan ?? "status: draft"}\n---\n\n# Plan\n`);
@@ -135,9 +143,10 @@ test("empty Logbook passes check", async () => {
   });
 });
 
-test("a Logbook without changes/ behaves as an empty Logbook", async () => {
+test("a Logbook without registered volumes behaves as empty", async () => {
   await withFixture(async (fixture) => {
-    await rm(join(fixture.root, "changes"), { recursive: true });
+    await rm(join(fixture.root, VOLUME_DIR), { recursive: true });
+    await rm(join(fixture.root, "local", "volumes.toml"), { force: true });
 
     const list = runCli(fixture, ["list", "--json"]);
     assert.equal(list.status, 0, list.stdout + list.stderr);
@@ -157,32 +166,45 @@ test("a Logbook without changes/ behaves as an empty Logbook", async () => {
     assert.equal(output.ok, true);
     assert.deepEqual(output.errors, []);
     assert.equal(output.warnings.length, 1);
-    assert.ok(output.warnings[0].includes("changes/"), output.warnings[0]);
-    assert.ok(output.warnings[0].includes("git init changes"), output.warnings[0]);
-    assert.ok(output.warnings[0].includes("git clone <url> changes"), output.warnings[0]);
+    assert.match(output.warnings[0], /no volumes are registered/);
+    assert.ok(output.warnings[0].includes("logbook init <name>"), output.warnings[0]);
 
     const text = runCli(fixture, ["check"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.match(text.stdout, /^WARNING: .*git init changes, or git clone <url> changes\nOK: Logbook is valid\n$/);
+    assert.match(text.stdout, /^WARNING: no volumes are registered\. Create one with: logbook init <name>\nOK: Logbook is valid\n$/);
   });
 });
 
-test("check warns when changes/ is not a Git repository", async () => {
+test("check warns when a volume is not a Git repository", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture);
-    await rm(join(fixture.root, "changes", ".git"), { recursive: true });
+    await rm(join(fixture.root, VOLUME_DIR, ".git"), { recursive: true });
     const result = runCli(fixture, ["check", "--json"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     const output = JSON.parse(result.stdout) as { ok: boolean; errors: string[]; warnings: string[] };
     assert.equal(output.ok, true);
     assert.deepEqual(output.errors, []);
     assert.equal(output.warnings.length, 1);
-    assert.ok(output.warnings[0].includes("approvals cannot be committed"), output.warnings[0]);
+    assert.match(output.warnings[0], /volume 'private' is not a Git repository/);
 
-    await writeFile(join(fixture.root, "changes", ".git"), "gitdir: elsewhere\n");
+    await writeFile(join(fixture.root, VOLUME_DIR, ".git"), "gitdir: elsewhere\n");
     const linked = runCli(fixture, ["check", "--json"]);
     assert.equal(linked.status, 0, linked.stdout + linked.stderr);
-    assert.deepEqual(JSON.parse(linked.stdout), { ok: true, errors: [], warnings: [] });
+    assert.deepEqual(JSON.parse(linked.stdout), {
+      ok: true,
+      errors: [],
+      warnings: ["volume 'private' is not a Git repository"],
+    });
+  });
+});
+
+test("check warns when the old changes folder remains", async () => {
+  await withFixture(async (fixture) => {
+    await mkdir(join(fixture.root, "changes"), { recursive: true });
+    const result = runCli(fixture, ["check", "--json"]);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    const output = JSON.parse(result.stdout) as { warnings: string[] };
+    assert.ok(output.warnings.some((warning) => warning.includes("docs/migrating-to-volumes.md")));
   });
 });
 
@@ -234,7 +256,7 @@ test("check accepts tool folder names as repository IDs inside changes", async (
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
     const records = JSON.parse(runCli(fixture, ["list", "--json"]).stdout) as Array<{ path: string }>;
-    assert.deepEqual(records.map(({ path }) => path), ["changes/docs/NBR-0001-x", "changes/scripts/NSC-0001-x"]);
+    assert.deepEqual(records.map(({ path }) => path), ["docs/NBR-0001-x", "scripts/NSC-0001-x"]);
   });
 });
 
@@ -256,7 +278,7 @@ test("next and show reject invalid keys and change IDs", async () => {
 
 test("check reports a repository folder name that is not kebab-case", async () => {
   await withFixture(async (fixture) => {
-    await mkdir(join(fixture.root, "changes", "Bad_Repo"));
+    await mkdir(join(fixture.root, VOLUME_DIR, "Bad_Repo"));
     const errors = await checkErrors(fixture);
     assert.ok(errors.some((error) => error.includes("invalid repository folder name") && error.includes("Bad_Repo")));
   });
@@ -277,7 +299,7 @@ test("check still checks change folders inside a badly named repository folder",
     await addChange(fixture, { repository: "Bad_Repo", folder: "bad-name" });
     const errors = await checkErrors(fixture);
     assert.ok(errors.some((error) => error.includes("invalid repository folder name") && error.includes("Bad_Repo")));
-    assert.ok(errors.some((error) => error.includes("invalid change folder name") && error.includes("changes/Bad_Repo/bad-name")));
+    assert.ok(errors.some((error) => error.includes("invalid change folder name") && error.includes("Bad_Repo/bad-name")));
   });
 });
 
@@ -297,14 +319,14 @@ test("check reports change folders in the old layout at the Logbook root", async
     await writeFile(join(fixture.root, "demo-repo", "NBR-0001-x", "spec.md"), "---\nstatus: draft\n---\n");
     const errors = await checkErrors(fixture);
     assert.deepEqual(errors, [
-      "change folder outside changes/: demo-repo/NBR-0001-x; move it to changes/demo-repo/NBR-0001-x",
+      "change folder outside volumes: demo-repo/NBR-0001-x; move it into a registered volume",
     ]);
   });
 });
 
 test("check reports extra files and missing spec and plan", async () => {
   await withFixture(async (fixture) => {
-    const change = join(fixture.root, "changes", "demo-repo", "NBR-0001-incomplete");
+    const change = join(fixture.root, VOLUME_DIR, "demo-repo", "NBR-0001-incomplete");
     await mkdir(change);
     await writeFile(join(change, "notes.md"), "extra");
     const errors = await checkErrors(fixture);
@@ -438,12 +460,13 @@ test("next returns the change folder path for a repository and slug", async () =
     assert.deepEqual(JSON.parse(json.stdout), {
       key: "NLO",
       next: "NLO-0002",
-      path: "changes/nautilus-logbook/NLO-0002-example",
+      volume: "private",
+      path: "nautilus-logbook/NLO-0002-example",
     });
 
     const text = runCli(fixture, ["next", "NLO", "--slug", "example", "--repo", "nautilus-logbook"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.equal(text.stdout, "NLO-0002 changes/nautilus-logbook/NLO-0002-example\n");
+    assert.equal(text.stdout, "NLO-0002 private:nautilus-logbook/NLO-0002-example\n");
 
     const plain = runCli(fixture, ["next", "NLO", "--json"]);
     assert.equal(plain.status, 0, plain.stdout + plain.stderr);
@@ -481,7 +504,8 @@ test("list filters by repository and status", async () => {
     const records = JSON.parse(result.stdout) as Array<Record<string, unknown> & { path: string }>;
     assert.equal(result.status, 0);
     assert.equal(records.length, 1);
-    assert.equal(records[0].path, "changes/demo-repo/NBR-0002-approved");
+    assert.equal(records[0].path, "demo-repo/NBR-0002-approved");
+    assert.equal(records[0].volume, "private");
     assert.equal(records[0].id, "NBR-0002");
     assert.equal(records[0].key, "NBR");
     assert.equal(records[0].ticket, null);
@@ -510,10 +534,11 @@ test("list filters by repository and status", async () => {
       "repository",
       "slug",
       "ticket",
+      "volume",
     ]);
 
     const text = runCli(fixture, ["list", "--repo", "demo-repo", "--status", "approved"]);
-    assert.ok(text.stdout.startsWith("demo-repo/NBR-0002-approved "), text.stdout);
+    assert.ok(text.stdout.startsWith("private:demo-repo/NBR-0002-approved "), text.stdout);
   });
 });
 
@@ -538,7 +563,8 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.repository, "other-repo");
     assert.equal(record.number, "0007");
     assert.equal(record.slug, "example");
-    assert.equal(record.path, "changes/other-repo/NCH-0007-example");
+    assert.equal(record.path, "other-repo/NCH-0007-example");
+    assert.equal(record.volume, "private");
     assert.deepEqual(Object.keys(record).sort(), [
       "branch",
       "claimed_by",
@@ -556,9 +582,10 @@ test("show finds a change by ID and returns each document status and path", asyn
       "repository",
       "slug",
       "ticket",
+      "volume",
     ]);
     assert.equal(record.documents.spec.status, "draft");
-    assert.equal(record.documents.tasks.path, "changes/other-repo/NCH-0007-example/tasks.md");
+    assert.equal(record.documents.tasks.path, "other-repo/NCH-0007-example/tasks.md");
 
     const unknown = runCli(fixture, ["show", "NCH-0008"]);
     assert.notEqual(unknown.status, 0, unknown.stdout + unknown.stderr);
@@ -578,7 +605,7 @@ test("check reports change folders without a valid key and number", async () => 
     assert.ok(
       errors.some(
         (error) =>
-          error.includes("changes/demo-repo/0001-x") &&
+          error.includes("demo-repo/0001-x") &&
           error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
       ),
     );
@@ -599,7 +626,7 @@ test("check rejects lowercase repository keys in change folders", async () => {
     assert.ok(
       errors.some(
         (error) =>
-          error.includes("changes/demo-repo/nbr-0001-x") &&
+          error.includes("demo-repo/nbr-0001-x") &&
           error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
       ),
     );
@@ -624,7 +651,7 @@ test("check reports a key used in more than one repository folder", async () => 
     await addChange(fixture, { repository: "other-repo", folder: "NBR-0002-second" });
     assert.ok(
       (await checkErrors(fixture)).some((error) =>
-        error.includes("key 'NBR' is used in more than one repository folder"),
+        error.includes("key 'NBR' is used in more than one repository"),
       ),
     );
   });
@@ -719,6 +746,7 @@ test("show and list return the implementation fields as JSON", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { spec: ["status: draft", ...IMPLEMENTATION_FIELDS].join("\n") });
     const expected = {
+      volume: "private",
       remote: "git@gitlab.example:billing/billing-api.git",
       branch: "feat/NBR-0013-merge-requests",
       merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
@@ -739,11 +767,11 @@ test("show and list return the implementation fields as JSON", async () => {
     const text = runCli(fixture, ["show", "NBR-0001"]);
     assert.equal(
       text.stdout,
-      "demo-repo/NBR-0001-first-change spec=draft:changes/demo-repo/NBR-0001-first-change/spec.md " +
-        "plan=draft:changes/demo-repo/NBR-0001-first-change/plan.md " +
-        "tasks=missing:changes/demo-repo/NBR-0001-first-change/tasks.md\n",
+      "private:demo-repo/NBR-0001-first-change spec=draft:demo-repo/NBR-0001-first-change/spec.md " +
+        "plan=draft:demo-repo/NBR-0001-first-change/plan.md " +
+        "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md\n",
     );
-    assert.equal(runCli(fixture, ["list"]).stdout, "demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
+    assert.equal(runCli(fixture, ["list"]).stdout, "private:demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
   });
 });
 
@@ -760,8 +788,8 @@ test("check rejects an empty branch", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { spec: "status: draft\nremote: git@gitlab.example:group/x.git\nbranch:" });
     assert.deepEqual(await checkErrors(fixture), [
-      "changes/demo-repo/NBR-0001-first-change/spec.md:4: invalid frontmatter field",
-      "changes/demo-repo/NBR-0001-first-change/spec.md: remote requires branch",
+      "volume 'private': demo-repo/NBR-0001-first-change/spec.md:4: invalid frontmatter field",
+      "volume 'private': demo-repo/NBR-0001-first-change/spec.md: remote requires branch",
     ]);
   });
 });
@@ -776,7 +804,7 @@ test("check rejects implementation fields outside spec.md", async () => {
         tasks: document === "tasks" ? `${approved}\nbranch: feat/x` : approved,
       });
       assert.deepEqual(await checkErrors(fixture), [
-        `changes/demo-repo/NBR-0001-first-change/${document}.md: unknown frontmatter field 'branch'`,
+        `volume 'private': demo-repo/NBR-0001-first-change/${document}.md: unknown frontmatter field 'branch'`,
       ]);
     });
   }
@@ -828,7 +856,7 @@ test("check reports each invalid implementation field", async () => {
       await addChange(fixture, { spec: specWith(fields) });
       assert.deepEqual(
         await checkErrors(fixture),
-        [`changes/demo-repo/NBR-0001-first-change/spec.md: ${message}`],
+        [`volume 'private': demo-repo/NBR-0001-first-change/spec.md: ${message}`],
         JSON.stringify(fields),
       );
     });

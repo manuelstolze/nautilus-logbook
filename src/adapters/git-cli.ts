@@ -34,8 +34,8 @@ function isRunning(pid: number): boolean {
 }
 
 /**
- * Git in `changes/`. Every command runs with `changes/.git` as its Git
- * directory, so Git never falls back to a repository around `changes/`.
+ * Git in one volume. Every command uses that volume's Git directory, so Git
+ * never falls back to a repository around it.
  * It never prompts, never forces a push, and stops a command that reaches
  * the remote after the timeout.
  */
@@ -69,7 +69,7 @@ export class GitCli implements ChangesGit {
   }
 
   private run(args: string[], remote = false): Run {
-    if (!existsSync(this.changesRoot)) return { status: null, stdout: "", stderr: "changes/ not found", timedOut: false };
+    if (!existsSync(this.changesRoot)) return { status: null, stdout: "", stderr: "volume not found", timedOut: false };
     const result = spawnSync("git", args, {
       cwd: this.changesRoot,
       env: this.env,
@@ -79,7 +79,8 @@ export class GitCli implements ChangesGit {
       killSignal: "SIGKILL",
     });
     const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
-    return { status: result.status, stdout: result.stdout ?? "", stderr: result.stderr ?? String(result.error ?? ""), timedOut };
+    const stderr = (result.stderr ?? String(result.error ?? "")).replaceAll(this.changesRoot, "volume");
+    return { status: result.status, stdout: result.stdout ?? "", stderr, timedOut };
   }
 
   private ok(args: string[]): string | null {
@@ -108,6 +109,20 @@ export class GitCli implements ChangesGit {
     return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
   }
 
+  async init(): Promise<void> {
+    if (existsSync(join(this.changesRoot, ".git"))) throw new Error("volume already contains Git metadata");
+    const env = { ...this.env };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    const result = spawnSync("git", ["init", "--quiet", this.changesRoot], {
+      cwd: dirname(this.changesRoot),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    if (result.status !== 0) throw new Error(`cannot initialize Git repository: ${lastLine(result.stderr ?? "")}`);
+  }
+
   async upstream(): Promise<string | null> {
     const tracking = this.tracking();
     return tracking && `${tracking.remote}/${tracking.merge.replace(/^refs\/heads\//, "")}`;
@@ -116,7 +131,7 @@ export class GitCli implements ChangesGit {
   async isDirty(paths: string[]): Promise<string[]> {
     if (paths.length === 0) return [];
     const result = this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
-    if (result.status !== 0) throw new Error(`git status failed in changes/: ${lastLine(result.stderr)}`);
+    if (result.status !== 0) throw new Error(`git status failed in this volume: ${lastLine(result.stderr)}`);
     const dirty = new Set(result.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
     return paths.filter((path) => dirty.has(path));
   }
@@ -180,7 +195,7 @@ export class GitCli implements ChangesGit {
 
   async head(): Promise<string> {
     const head = this.ok(["rev-parse", "HEAD"]);
-    if (head === null) throw new Error("changes/ has no commit");
+    if (head === null) throw new Error("volume has no commit");
     return head;
   }
 
@@ -228,7 +243,7 @@ export class GitCli implements ChangesGit {
 
   async lock(timeoutSeconds: number): Promise<LockOutcome> {
     const gitDir = this.gitDir();
-    if (gitDir === null) throw new Error("changes/ is not a Git repository");
+    if (gitDir === null) throw new Error("volume is not a Git repository");
     const path = join(gitDir, "logbook.lock");
     const label = relative(dirname(realpathSync(this.changesRoot)), path);
     const deadline = Date.now() + timeoutSeconds * 1000;

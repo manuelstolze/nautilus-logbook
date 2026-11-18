@@ -12,24 +12,28 @@ import {
   renderCheck,
   renderError,
   renderHelp,
+  renderInitVolume,
   renderList,
   renderNext,
   renderShow,
   renderShowDocument,
   renderSync,
   renderSyncWarnings,
+  renderVolumes,
   renderWrite,
   today,
   type Output,
 } from "../src/adapters/cli.ts";
 import { FileStore } from "../src/adapters/file-store.ts";
 import { GitCli } from "../src/adapters/git-cli.ts";
+import { VolumeRegistryFile } from "../src/adapters/volume-registry.ts";
 import { abandon } from "../src/commands/abandon.ts";
 import { approve } from "../src/commands/approve.ts";
 import { check } from "../src/commands/check.ts";
 import { claim } from "../src/commands/claim.ts";
 import { done } from "../src/commands/done.ts";
 import { list } from "../src/commands/list.ts";
+import { initVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import { createChange } from "../src/commands/new.ts";
 import { next } from "../src/commands/next.ts";
 import { prerequisites } from "../src/commands/prerequisites.ts";
@@ -40,9 +44,15 @@ import { release } from "../src/commands/release.ts";
 import { show, showDocument } from "../src/commands/show.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { writeDocument } from "../src/commands/write.ts";
+import type { Volume } from "../src/commands/ports.ts";
 import { CommandError } from "../src/domain/change.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const registry = new VolumeRegistryFile(ROOT);
+
+function openVolume(name: string, path: string): Volume {
+  return { name, store: new FileStore(ROOT, path, name), git: new GitCli(path) };
+}
 
 async function main(argv = process.argv.slice(2)): Promise<number> {
   const output: Output = {
@@ -52,10 +62,20 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
   const { json, help, args } = readInvocation(argv);
   if (help) return renderHelp(output);
 
-  const store = new FileStore(ROOT);
-  const ports = { store, git: new GitCli(store.changesRoot) };
   try {
     const command = parseCommand(args);
+    if (command.name === "init") {
+      return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, command.path));
+    }
+    if (command.name === "volumes") {
+      return renderVolumes(output, json, await listVolumes({ registry, openVolume: (name, path) => openVolume(name, path) }));
+    }
+
+    const registrations = await registry.list();
+    const ports = {
+      rootStore: new FileStore(ROOT, null, null),
+      volumes: registrations.map(({ name, path }) => openVolume(name, path)),
+    };
     const setting = parseSyncSetting(process.env.NAUTILUS_LOGBOOK_SYNC_INTERVAL);
     switch (command.name) {
       case "list":
@@ -66,7 +86,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
         if (command.name === "check") return renderCheck(output, json, await check(ports), warnings);
         renderSyncWarnings(output, warnings);
         if (command.name === "list") {
-          return renderList(output, json, await list(ports, { repository: command.repository, status: command.status }));
+          return renderList(output, json, await list(ports, { repository: command.repository, status: command.status, volume: command.volume }));
         }
         if (command.name === "next") return renderNext(output, json, await next(ports, command));
         if (command.document !== undefined) {

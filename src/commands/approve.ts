@@ -19,5 +19,5 @@ export async function approve(ports: WritePorts, setting: SyncSetting, options: 
       files: documentFiles(record.repository, folder, approved),
       message: approveMessage(record.id, approved.tasks === undefined ? "spec plan" : "tasks"),
     };
-  });
+  }, { changeId: options.changeId });
 }
