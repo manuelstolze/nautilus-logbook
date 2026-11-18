@@ -1,6 +1,16 @@
 <!--
 Sync Impact Report
 
+3.4.0 (2026-11-18)
+- Version: 3.3.0 → 3.4.0
+- Changed rules: I adds `agent`, the implementation agent that the change owner
+  chose, to the implementation fields in `spec.md` that need no new approval
+  (NLO-0012).
+- Affected guidance: docs/structure.md and the logbook-status skill.
+- Open follow-up: the Bridge change that uses the field (nautilus-bridge
+  NBR-0025). Rule III does not name agent names among the values whose form the
+  checks validate.
+
 3.3.0 (2026-11-18)
 - Version: 3.2.0 → 3.3.0
 - Changed rules: I names the queue flag `queued` and the claim `claimed-by` in
@@ -83,7 +93,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 3.3.0
+Version 3.4.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -93,7 +103,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, and `merge-request-status`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The queue flag `queued` and the claim `claimed-by` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, and `agent`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The queue flag `queued` and the claim `claimed-by` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
 ### II. Change documents live only in `changes/`
 
