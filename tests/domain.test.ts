@@ -256,6 +256,13 @@ describe("prerequisites and workflow fields", () => {
     ]);
   });
 
+  test("reports the same cycle when an edge outside it goes away", () => {
+    const loop = { "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0004", "ABC-0004-d": "ABC-0002, ABC-0003" };
+    const expected = ["prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0004 -> ABC-0002"];
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0004", ...loop }), expected);
+    assert.deepEqual(graph({ "ABC-0001-a": "", ...loop }), expected);
+  });
+
   test("passes a chain without a cycle and a Logbook without the field", () => {
     assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "ABC-0001", "ABC-0003-c": "ABC-0001, ABC-0002" }), []);
     assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "" }), []);

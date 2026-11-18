@@ -159,30 +159,67 @@ export function validatePrerequisites(label: string, changeId: string | undefine
   }
 }
 
-/** The cycles in the prerequisite graph, each once, starting at its lowest change ID. */
+/**
+ * One cycle for each group of changes that need each other: the shortest
+ * cycle through the group's lowest change ID, in order. Changes outside a
+ * group do not change its cycle, so an unrelated edit never reports a cycle
+ * that was there before as a new one.
+ */
 function prerequisiteCycles(graph: Map<string, string[]>): string[][] {
-  const cycles: string[][] = [];
-  const done = new Set<string>();
-  const path: string[] = [];
+  // Tarjan's algorithm for the strongly connected components.
+  const index = new Map<string, number>();
+  const lowest = new Map<string, number>();
+  const stack: string[] = [];
+  const groups: string[][] = [];
   const visit = (id: string): void => {
-    path.push(id);
+    index.set(id, index.size);
+    lowest.set(id, index.get(id)!);
+    stack.push(id);
     for (const next of graph.get(id) ?? []) {
-      const index = path.indexOf(next);
-      if (index !== -1) {
-        const cycle = path.slice(index);
-        const start = cycle.indexOf([...cycle].sort()[0]);
-        cycles.push([...cycle.slice(start), ...cycle.slice(0, start)]);
-      } else if (!done.has(next)) {
+      if (!index.has(next)) {
         visit(next);
+        lowest.set(id, Math.min(lowest.get(id)!, lowest.get(next)!));
+      } else if (stack.includes(next)) {
+        lowest.set(id, Math.min(lowest.get(id)!, index.get(next)!));
       }
     }
-    path.pop();
-    done.add(id);
+    if (lowest.get(id) === index.get(id)) {
+      const group: string[] = [];
+      let member: string;
+      do {
+        member = stack.pop()!;
+        group.push(member);
+      } while (member !== id);
+      if (group.length > 1) groups.push(group);
+    }
   };
   for (const id of [...graph.keys()].sort()) {
-    if (!done.has(id)) visit(id);
+    if (!index.has(id)) visit(id);
   }
-  return cycles;
+
+  return groups
+    .map((group) => {
+      const members = new Set(group);
+      const start = [...group].sort()[0];
+      // Breadth-first search from the lowest ID back to itself, inside the group.
+      const previous = new Map<string, string>();
+      const queue = [start];
+      while (queue.length > 0) {
+        const id = queue.shift()!;
+        for (const next of graph.get(id) ?? []) {
+          if (!members.has(next) || previous.has(next)) continue;
+          previous.set(next, id);
+          if (next === start) {
+            const cycle = [start];
+            for (let step = previous.get(start)!; step !== start; step = previous.get(step)!) cycle.splice(1, 0, step);
+            return cycle;
+          }
+          queue.push(next);
+        }
+      }
+      throw new Error(`no cycle through ${start}`);
+    })
+    .sort((left, right) => left[0].localeCompare(right[0]));
 }
 
 /**
