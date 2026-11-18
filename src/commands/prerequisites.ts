@@ -17,5 +17,5 @@ export async function prerequisites(
       files: documentFiles(record.repository, folder, setPrerequisites(record.id, texts, options.prerequisites)),
       message: prerequisitesMessage(record.id),
     };
-  });
+  }, { changeId: options.changeId });
 }

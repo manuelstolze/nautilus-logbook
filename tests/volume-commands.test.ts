@@ -1,0 +1,197 @@
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import { check } from "../src/commands/check.ts";
+import { createChange } from "../src/commands/new.ts";
+import { list } from "../src/commands/list.ts";
+import { next } from "../src/commands/next.ts";
+import { show } from "../src/commands/show.ts";
+import { syncBeforeRead } from "../src/commands/read-sync.ts";
+import { sync } from "../src/commands/sync-command.ts";
+import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
+import { writeDocument } from "../src/commands/write.ts";
+import { CommandError } from "../src/domain/change.ts";
+import type { VolumePorts } from "../src/commands/ports.ts";
+import { FakeGit } from "./fakes/fake-git.ts";
+import { MemoryStore } from "./fakes/memory-store.ts";
+
+function setup(): {
+  ports: VolumePorts;
+  work: MemoryStore;
+  privateStore: MemoryStore;
+  workGit: FakeGit;
+  privateGit: FakeGit;
+} {
+  const work = new MemoryStore("work");
+  const privateStore = new MemoryStore("private");
+  const workGit = new FakeGit();
+  const privateGit = new FakeGit();
+  return {
+    work,
+    privateStore,
+    workGit,
+    privateGit,
+    ports: {
+      rootStore: new MemoryStore("root"),
+      volumes: [
+        { name: "work", store: work, git: workGit },
+        { name: "private", store: privateStore, git: privateGit },
+      ],
+    },
+  };
+}
+
+const APPROVED = {
+  spec: "status: approved\napproved: 2026-11-01",
+  plan: "status: approved\napproved: 2026-11-01",
+};
+
+describe("volume selection", () => {
+  test("requires an explicit volume when there is more than one", async () => {
+    const { ports } = setup();
+    await assert.rejects(
+      createChange(ports, DEFAULT_SYNC_SETTING, { key: "HCF", repository: "herdr-config", slug: "example", title: "Example" }),
+      new CommandError("choose a volume with --volume; registered volumes: work, private"),
+    );
+  });
+
+  test("creates a new repository's change only in the selected volume", async () => {
+    const { ports, work, workGit, privateGit } = setup();
+    const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
+      key: "HCF", repository: "herdr-config", slug: "example", title: "Example", volume: "work",
+    });
+    assert.equal(result.volume, "work");
+    assert.deepEqual(work.written, [
+      "herdr-config/HCF-0001-example/spec.md",
+      "herdr-config/HCF-0001-example/plan.md",
+    ]);
+    assert.equal(workGit.commits.length, 1);
+    assert.equal(privateGit.commits.length, 0);
+    assert.deepEqual(privateGit.calls, []);
+  });
+
+  test("keeps a known repository in its volume and refuses a different choice", async () => {
+    const { ports, privateStore } = setup();
+    privateStore.addChange("pi-config", "PIC-0001-first");
+    await assert.rejects(
+      createChange(ports, DEFAULT_SYNC_SETTING, {
+        key: "PIC", repository: "pi-config", slug: "next", title: "Next", volume: "work",
+      }),
+      new CommandError("repository 'pi-config' belongs to volume 'private', not 'work'"),
+    );
+    const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
+      key: "PIC", repository: "pi-config", slug: "next", title: "Next",
+    });
+    assert.equal(result.volume, "private");
+  });
+
+  test("uses the only registered volume and rejects an unknown one", async () => {
+    const { ports, work } = setup();
+    ports.volumes = [ports.volumes[0]];
+    const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
+      key: "NLO", repository: "nautilus-logbook", slug: "example", title: "Example",
+    });
+    assert.equal(result.volume, "work");
+    assert.equal(work.written.length, 2);
+    await assert.rejects(
+      createChange(ports, DEFAULT_SYNC_SETTING, {
+        key: "NLO", repository: "nautilus-logbook", slug: "other", title: "Other", volume: "missing",
+      }),
+      new CommandError("unknown volume 'missing'"),
+    );
+  });
+});
+
+describe("combined volume snapshot", () => {
+  test("lists changes with their volume and filters by volume", async () => {
+    const { ports, work, privateStore } = setup();
+    work.addChange("nautilus-bridge", "NBR-0001-work");
+    privateStore.addChange("nautilus-logbook", "NLO-0001-private");
+    const all = await list(ports);
+    assert.deepEqual(all.records.map(({ id, volume, path, documents }) => ({
+      id, volume, path, specPath: documents.spec.path,
+    })), [
+      { id: "NLO-0001", volume: "private", path: "nautilus-logbook/NLO-0001-private", specPath: "nautilus-logbook/NLO-0001-private/spec.md" },
+      { id: "NBR-0001", volume: "work", path: "nautilus-bridge/NBR-0001-work", specPath: "nautilus-bridge/NBR-0001-work/spec.md" },
+    ]);
+    assert.deepEqual((await list(ports, { volume: "work" })).records.map(({ id }) => [id]), [["NBR-0001"]]);
+    await assert.rejects(list(ports, { volume: "missing" }), /unknown volume 'missing'/);
+  });
+
+  test("finds and writes a bare change ID only in its volume", async () => {
+    const { ports, work, privateStore, workGit, privateGit } = setup();
+    work.addChange("nautilus-bridge", "NBR-0001-work");
+    privateStore.addChange("nautilus-logbook", "NLO-0001-private");
+    assert.equal((await show(ports, "NLO-0001")).record.volume, "private");
+    assert.equal((await show(ports, "NBR-0001")).record.volume, "work");
+    const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0001", document: "spec", body: "# Updated\n",
+    });
+    assert.equal(result.volume, "private");
+    assert.equal(workGit.commits.length, 0);
+    assert.equal(privateGit.commits.length, 1);
+    const workResult = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NBR-0001", document: "spec", body: "# Work update\n",
+    });
+    assert.equal(workResult.volume, "work");
+    assert.equal(workGit.commits.length, 1);
+    assert.equal(privateGit.commits.length, 1);
+  });
+
+  test("checks repository IDs, keys, and change IDs across volumes", async () => {
+    const { ports, work, privateStore } = setup();
+    work.addChange("same-repository", "NLO-0001-work");
+    privateStore.addChange("same-repository", "NLO-0002-private");
+    privateStore.addChange("other-repository", "NLO-0003-same-key");
+    privateStore.addChange("duplicate-id", "NLO-0001-duplicate");
+    const result = await check(ports);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")));
+    assert.ok(result.errors.some((error) => error.includes("key 'NLO' is used in more than one repository")));
+    assert.ok(result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")));
+  });
+
+  test("does not assign a repository key already used in another volume", async () => {
+    const { ports, privateStore } = setup();
+    privateStore.addChange("other-repository", "HCF-0001-existing");
+    await assert.rejects(
+      createChange(ports, DEFAULT_SYNC_SETTING, {
+        key: "HCF", repository: "herdr-config", slug: "next", title: "Next", volume: "work",
+      }),
+      /repository key 'HCF' is already used by private:other-repository/,
+    );
+  });
+
+  test("next chooses the repository's volume and returns a volume-relative path", async () => {
+    const { ports, privateStore } = setup();
+    privateStore.addChange("pi-config", "PIC-0001-first");
+    assert.deepEqual(await next(ports, { key: "PIC", repository: "pi-config", slug: "next" }), {
+      exitCode: 0,
+      key: "PIC",
+      next: "PIC-0002",
+      volume: "private",
+      path: "pi-config/PIC-0002-next",
+    });
+  });
+});
+
+describe("sync by volume", () => {
+  test("reads each upstream once per interval", async () => {
+    const { ports, workGit, privateGit } = setup();
+    await syncBeforeRead(ports, DEFAULT_SYNC_SETTING);
+    await syncBeforeRead(ports, DEFAULT_SYNC_SETTING);
+    assert.equal(workGit.calls.filter((call) => call === "fetchRemote").length, 1);
+    assert.equal(privateGit.calls.filter((call) => call === "fetchRemote").length, 1);
+  });
+
+  test("continues after one volume fails and reports each result by name", async () => {
+    const { ports, workGit, privateGit } = setup();
+    workGit.unreachable = true;
+    const result = await sync(ports, DEFAULT_SYNC_SETTING);
+    assert.deepEqual(result.volumes.map(({ volume, outcome }) => [volume, outcome]), [
+      ["work", "failed"],
+      ["private", "nothing to do"],
+    ]);
+    assert.match(result.warnings[0], /volume 'work'/);
+    assert.ok(privateGit.calls.includes("push"));
+  });
+});

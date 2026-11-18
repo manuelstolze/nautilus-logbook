@@ -32,6 +32,6 @@ export async function claim(ports: WritePorts, setting: SyncSetting, options: Cl
         },
       };
     },
-    { unreachable: "fail", undoOnPushFailure: { outcome: "no claim was made" } },
+    { changeId, unreachable: "fail", undoOnPushFailure: { outcome: "no claim was made" } },
   );
 }

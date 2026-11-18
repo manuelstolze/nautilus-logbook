@@ -17,5 +17,5 @@ export async function writeDocument(ports: WritePorts, setting: SyncSetting, opt
       files: documentFiles(record.repository, folder, writeBody(record.id, texts, document, body, fix)),
       message: fix === undefined ? draftMessage(record.id, document) : fixMessage(record.id, document, fix.trim()),
     };
-  });
+  }, { changeId: options.changeId });
 }
