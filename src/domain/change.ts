@@ -21,8 +21,10 @@ export const STATUSES = {
   tasks: new Set(["draft", "approved"]),
 } as const;
 export const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status"] as const;
+/** Fields that record workflow state, not the change's meaning. Setting them keeps every approval. */
+export const WORKFLOW_FIELDS = ["queued", "claimed-by"] as const;
 export const FIELDS = {
-  spec: new Set<string>(["status", "approved", "reason", "ticket", ...IMPLEMENTATION_FIELDS]),
+  spec: new Set<string>(["status", "approved", "reason", "ticket", "prerequisites", ...IMPLEMENTATION_FIELDS, ...WORKFLOW_FIELDS]),
   plan: new Set<string>(["status", "approved"]),
   tasks: new Set<string>(["status", "approved"]),
 } as const;
@@ -30,6 +32,10 @@ export const MERGE_REQUEST_STATUSES = new Set(["draft", "open", "merged", "close
 export const HTTPS_URL = /^https:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/;
 export const SSH_URL = /^ssh:\/\/(?:[^\s/?#@:]+@)?[^\s/?#@]+(?:[/?#]\S*)?$/;
 export const SCP_REMOTE = /^[^\s/@:]+@[^\s/@:]+:\S+$/;
+/** The name of a machine that claims a change. */
+export const MACHINE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
+/** The separator of the change IDs in `prerequisites`. */
+export const PREREQUISITE_SEPARATOR = ", ";
 
 /** The folder at the Logbook root that holds every change folder. */
 export const CHANGES_DIR = "changes";
@@ -53,6 +59,11 @@ export type ChangeRecord = {
   path: string;
   documents: Record<DocumentKind, DocumentStatus>;
 };
+
+/** The entries of a `prerequisites` value in their recorded order. Without the field there are none. */
+export function prerequisiteEntries(value: string | undefined): string[] {
+  return value === undefined ? [] : value.split(PREREQUISITE_SEPARATOR);
+}
 
 /** An error that the CLI reports with exit code 1. Any other error, including an argument parsing error, exits with code 2. */
 export class CommandError extends Error {}

@@ -176,6 +176,74 @@ describe("implementation fields", () => {
   });
 });
 
+describe("prerequisites and workflow fields", () => {
+  const SPEC = "changes/repo/ABC-0001-x/spec.md";
+  const errorsOf = (frontmatter: string) => changeErrors({ spec: `status: draft\n${frontmatter}`, plan: "status: draft" });
+  const other = folder("ABC-0002-y");
+
+  test("reports each wrong prerequisite with its own error", () => {
+    assert.deepEqual(errorsOf("prerequisites: nlo-1"), [
+      `${SPEC}: prerequisite 'nlo-1' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`,
+    ]);
+    const twice = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002, ABC-0002", plan: "status: draft" }), other] }));
+    assert.deepEqual(twice.errors, [`${SPEC}: prerequisite 'ABC-0002' is listed twice`]);
+    assert.deepEqual(errorsOf("prerequisites: ABC-0001"), [`${SPEC}: prerequisite 'ABC-0001' is the change itself`]);
+  });
+
+  test("accepts a prerequisite that is another change", () => {
+    const result = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), other] }));
+    assert.deepEqual(result.errors, []);
+  });
+
+  test("checks the queue flag and the machine name", () => {
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home"), []);
+    assert.deepEqual(validate("spec", "status: draft\nqueued: no"), [`${LABEL}: queued must be yes`]);
+    const machine = `${LABEL}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
+    for (const name of ["Laptop_1", "a".repeat(64), "-laptop", ".laptop"]) {
+      assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${name}`), [machine], name);
+    }
+    assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${"a".repeat(63)}`), []);
+  });
+
+  test("allows the new fields only in the specification", () => {
+    assert.deepEqual(validate("plan", "status: draft\nqueued: yes"), [`${LABEL}: unknown frontmatter field 'queued'`]);
+    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1"), [
+      `${LABEL}: unknown frontmatter field 'prerequisites'`,
+      `${LABEL}: unknown frontmatter field 'claimed-by'`,
+    ]);
+  });
+
+  const graph = (prerequisites: Record<string, string>) =>
+    checkLogbook(
+      snapshot({
+        repo: Object.entries(prerequisites).map(([name, value]) =>
+          folder(name, { spec: value ? `status: draft\nprerequisites: ${value}` : "status: draft", plan: "status: draft" }),
+        ),
+      }),
+    ).errors;
+
+  test("reports a prerequisite that no change has", () => {
+    assert.deepEqual(errorsOf("prerequisites: NLO-9999"), [`${SPEC}: prerequisite 'NLO-9999' is not a change in the Logbook`]);
+  });
+
+  test("reports each cycle once with its changes in order", () => {
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0001" }), [
+      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0001",
+    ]);
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0002", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0001" }), [
+      "prerequisites form a cycle: ABC-0001 -> ABC-0002 -> ABC-0003 -> ABC-0001",
+    ]);
+    assert.deepEqual(graph({ "ABC-0001-a": "ABC-0003", "ABC-0002-b": "ABC-0003", "ABC-0003-c": "ABC-0002" }), [
+      "prerequisites form a cycle: ABC-0002 -> ABC-0003 -> ABC-0002",
+    ]);
+  });
+
+  test("passes a chain without a cycle and a Logbook without the field", () => {
+    assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "ABC-0001", "ABC-0003-c": "ABC-0001, ABC-0002" }), []);
+    assert.deepEqual(graph({ "ABC-0001-a": "", "ABC-0002-b": "" }), []);
+  });
+});
+
 describe("statuses, approval, and reasons", () => {
   test("accepts each document's statuses", () => {
     assert.deepEqual(validate("spec", "status: draft"), []);
