@@ -49,7 +49,7 @@ export function helpText(): string {
     "  show <change-id> [--document <spec|plan|tasks>]",
     "  next <key> [--repo <id> --slug <slug>]",
     "  check",
-    "  new <key> --repo <id> --slug <slug> --title <title>",
+    "  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]",
     "  write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
     "  approve <change-id> <spec plan|tasks>",
     "  done <change-id>",
