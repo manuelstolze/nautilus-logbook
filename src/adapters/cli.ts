@@ -4,6 +4,7 @@ import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
 import type { ShowDocumentResult, ShowResult } from "../commands/show.ts";
 import type { SyncResult } from "../commands/sync-command.ts";
+import type { InitVolumeResult, ListVolumesResult } from "../commands/volume-admin.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
@@ -31,7 +32,9 @@ export type Command =
   | { name: "prerequisites"; changeId: string; prerequisites: string[] }
   | { name: "queue" | "unqueue" | "release"; changeId: string }
   | ({ name: "claim"; changeId: string } & ClaimValues)
-  | { name: "sync" };
+  | { name: "sync" }
+  | { name: "init"; volumeName: string; path?: string }
+  | { name: "volumes" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
 export function readInvocation(argv: string[]): Invocation {
@@ -45,11 +48,13 @@ export function helpText(): string {
   return [
     "Usage: logbook [--json] <command>",
     "Commands:",
-    "  list [--repo <id>] [--status <status>]",
+    "  init <name> [<path>]",
+    "  volumes",
+    "  list [--repo <id>] [--status <status>] [--volume <name>]",
     "  show <change-id> [--document <spec|plan|tasks>]",
-    "  next <key> [--repo <id> --slug <slug>]",
+    "  next <key> [--repo <id> --slug <slug>] [--volume <name>]",
     "  check",
-    "  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]",
+    "  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]",
     "  write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
     "  approve <change-id> <spec plan|tasks>",
     "  done <change-id>",
@@ -69,9 +74,10 @@ export function parseListOptions(args: string[]): ListFilters {
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     const value = args[index + 1];
-    if (option !== "--repo" && option !== "--status") throw new Error(`unknown list option: ${option}`);
+    if (option !== "--repo" && option !== "--status" && option !== "--volume") throw new Error(`unknown list option: ${option}`);
     if (!value || value.startsWith("--")) throw new Error(`missing value for ${option}`);
     if (option === "--repo") options.repository = value;
+    else if (option === "--volume") options.volume = value;
     else {
       const allStatuses = new Set(Object.values(STATUSES).flatMap((set) => [...set]));
       if (!allStatuses.has(value as never)) throw new Error(`invalid status filter: ${value}`);
@@ -89,10 +95,11 @@ export function parseNextOptions(args: string[]): NextOptions {
   for (let index = 0; index < rest.length; index += 1) {
     const option = rest[index];
     const value = rest[index + 1];
-    if (option !== "--repo" && option !== "--slug") throw new Error(`unknown next option: ${option}`);
+    if (option !== "--repo" && option !== "--slug" && option !== "--volume") throw new Error(`unknown next option: ${option}`);
     if (!value || value.startsWith("--")) throw new Error(`missing value for ${option}`);
     if (option === "--repo") options.repository = value;
-    else options.slug = value;
+    else if (option === "--slug") options.slug = value;
+    else options.volume = value;
     index += 1;
   }
   if ((options.repository === undefined) !== (options.slug === undefined)) {
@@ -140,9 +147,9 @@ export function parseShowOptions(args: string[]): Extract<Command, { name: "show
 export function parseNewOptions(args: string[]): NewOptions {
   const { values, rest } = positionals(args);
   if (values.length !== 1) throw new Error("new requires a key");
-  const options = parseOptions("new", rest, ["repo", "slug", "title", "ticket"]);
+  const options = parseOptions("new", rest, ["repo", "slug", "title", "ticket", "volume"]);
   if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title");
-  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket };
+  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
 }
 
 /** Parses `<change-id>` with the given number of further positional arguments and options. */
@@ -161,6 +168,14 @@ function parseChangeCommand(
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
+  if (command === "init") {
+    if (commandArgs.length < 1 || commandArgs.length > 2 || commandArgs[0].startsWith("--")) throw new Error("init requires <name> [<path>]");
+    return { name: "init", volumeName: commandArgs[0], ...(commandArgs[1] === undefined ? {} : { path: commandArgs[1] }) };
+  }
+  if (command === "volumes") {
+    if (commandArgs.length > 0) throw new Error("volumes takes no arguments");
+    return { name: "volumes" };
+  }
   if (command === "list") return { name: "list", ...parseListOptions(commandArgs) };
   if (command === "show") return parseShowOptions(commandArgs);
   if (command === "next") return { name: "next", ...parseNextOptions(commandArgs) };
@@ -223,7 +238,7 @@ export function formatRecord(record: ChangeRecord, includePaths = false): string
       ? `${name}=${document.status}:${document.path}`
       : `${name}=${document.status}`;
   });
-  return `${label} ${documents.join(" ")}`;
+  return `${record.volume}:${label} ${documents.join(" ")}`;
 }
 
 function writeJson(output: Output, value: unknown): void {
@@ -262,13 +277,13 @@ function syncJson(report: SyncReport | null): { sync?: SyncReport } {
 }
 
 export function renderWrite(output: Output, json: boolean, result: WriteResult): number {
-  const { changeId, documents, statuses, commit, sync } = result;
+  const { changeId, volume, documents, statuses, commit, sync } = result;
   if (json) {
-    writeJson(output, { id: changeId, documents, statuses, commit, ...syncJson(sync) });
+    writeJson(output, { id: changeId, volume, documents, statuses, commit, ...syncJson(sync) });
     return result.exitCode;
   }
   renderSyncWarnings(output, sync?.warnings ?? []);
-  const words = [changeId, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
+  const words = [changeId, `volume=${volume}`, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
@@ -277,16 +292,34 @@ export function renderWrite(output: Output, json: boolean, result: WriteResult):
 }
 
 export function renderSync(output: Output, json: boolean, result: SyncResult): number {
-  const { outcome, pulled, pushed } = result;
-  if (json) writeJson(output, { result: outcome, pulled, pushed });
-  else output.stdout(`${outcome === "off" ? "sync is off" : outcome}\n`);
+  if (json) writeJson(output, { volumes: result.volumes, warnings: result.warnings });
+  else {
+    renderSyncWarnings(output, result.warnings);
+    for (const volume of result.volumes) output.stdout(`${volume.volume}: ${volume.outcome}\n`);
+    if (result.volumes.length === 0) output.stdout("No volumes registered.\n");
+  }
   return result.exitCode;
 }
 
 export function renderShowDocument(output: Output, json: boolean, result: ShowDocumentResult): number {
   const { changeId, document, frontmatter, body, text } = result;
-  if (json) writeJson(output, { id: changeId, document, frontmatter, body });
+  if (json) writeJson(output, { id: changeId, volume: result.volume, document, frontmatter, body });
   else output.stdout(text);
+  return result.exitCode;
+}
+
+export function renderInitVolume(output: Output, json: boolean, result: InitVolumeResult): number {
+  if (json) writeJson(output, { name: result.name });
+  else output.stdout(`Registered volume ${result.name}\n`);
+  return result.exitCode;
+}
+
+export function renderVolumes(output: Output, json: boolean, result: ListVolumesResult): number {
+  if (json) writeJson(output, result.volumes);
+  else if (result.volumes.length === 0) output.stdout("No volumes registered.\n");
+  else for (const volume of result.volumes) {
+    output.stdout(`${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`);
+  }
   return result.exitCode;
 }
 
@@ -309,12 +342,12 @@ export function renderShow(output: Output, json: boolean, result: ShowResult): n
 }
 
 export function renderNext(output: Output, json: boolean, result: NextResult): number {
-  const { key, next, path } = result;
+  const { key, next, path, volume } = result;
   if (path === undefined) {
-    if (json) writeJson(output, { key, next });
-    else output.stdout(`${next}\n`);
-  } else if (json) writeJson(output, { key, next, path });
-  else output.stdout(`${next} ${path}\n`);
+    if (json) writeJson(output, { key, next, ...(volume === undefined ? {} : { volume }) });
+    else output.stdout(`${next}${volume === undefined ? "" : ` ${volume}`}\n`);
+  } else if (json) writeJson(output, { key, next, volume, path });
+  else output.stdout(`${next} ${volume}:${path}\n`);
   return result.exitCode;
 }
 

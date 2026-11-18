@@ -3,11 +3,13 @@ $ logbook "--help"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -29,11 +31,13 @@ $ logbook "--help" "--json"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -55,11 +59,13 @@ $ logbook "-h"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -81,11 +87,13 @@ $ logbook "-h" "--json"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -107,11 +115,13 @@ $ logbook "list" "--help"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -133,11 +143,13 @@ $ logbook "list" "--help" "--json"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -159,11 +171,13 @@ $ logbook
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -185,11 +199,13 @@ $ logbook "--json"
 --- stdout
 Usage: logbook [--json] <command>
 Commands:
-  list [--repo <id>] [--status <status>]
+  init <name> [<path>]
+  volumes
+  list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
-  next <key> [--repo <id> --slug <slug>]
+  next <key> [--repo <id> --slug <slug>] [--volume <name>]
   check
-  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>]
+  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]
   write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)
   approve <change-id> <spec plan|tasks>
   done <change-id>
@@ -209,7 +225,7 @@ Commands:
 ## json before the command
 $ logbook "--json" "list" "--repo" "nautilus-logbook"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","volume":"private","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -218,7 +234,7 @@ $ logbook "--json" "list" "--repo" "nautilus-logbook"
 ## json before the command (--json)
 $ logbook "--json" "list" "--repo" "nautilus-logbook" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","volume":"private","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -227,7 +243,7 @@ $ logbook "--json" "list" "--repo" "nautilus-logbook" "--json"
 ## json after the command
 $ logbook "list" "--repo" "nautilus-logbook" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","volume":"private","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 
@@ -236,7 +252,7 @@ $ logbook "list" "--repo" "nautilus-logbook" "--json"
 ## json after the command (--json)
 $ logbook "list" "--repo" "nautilus-logbook" "--json" "--json"
 --- stdout
-[{"id":"NLO-0001","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"changes/nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"changes/nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
+[{"id":"NLO-0001","volume":"private","key":"NLO","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"prerequisites":[],"queued":false,"claimed_by":null,"repository":"nautilus-logbook","number":"0001","slug":"abandoned-change","path":"nautilus-logbook/NLO-0001-abandoned-change","documents":{"spec":{"status":"abandoned","path":"nautilus-logbook/NLO-0001-abandoned-change/spec.md"},"plan":{"status":"draft","path":"nautilus-logbook/NLO-0001-abandoned-change/plan.md"},"tasks":{"status":"missing","path":"nautilus-logbook/NLO-0001-abandoned-change/tasks.md"}}}]
 
 --- stderr
 

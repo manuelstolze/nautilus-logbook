@@ -6,6 +6,7 @@ import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
+import { git } from "./helpers/git.ts";
 
 // Golden output: every command, in text and --json, against a fixture
 // Logbook. The CLI runs as a process, so this test runs unchanged before and
@@ -16,20 +17,25 @@ const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GOLDEN_DIR = join(PROJECT_ROOT, "tests", "golden");
 const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const UPDATE = process.env.UPDATE_GOLDEN === "1";
+const VOLUME_DIR = join("local", "volumes", "private");
+
+function mapVolumePath(root: string, path: string): string {
+  return path.startsWith("changes/") ? join(root, VOLUME_DIR, path.slice("changes/".length)) : join(root, path);
+}
 
 type Fixture = { outside: string; root: string };
 type Documents = { spec?: string; plan?: string; tasks?: string };
 type Case = { name: string; argv: string[]; setup?: (fixture: Fixture) => Promise<void> };
 
 async function write(root: string, relativePath: string, content: string | Uint8Array): Promise<void> {
-  const path = join(root, relativePath);
+  const path = mapVolumePath(root, relativePath);
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, content);
 }
 
 /** Writes a change folder. Each document is the frontmatter body between the `---` lines. */
 async function change(root: string, folder: string, documents: Documents): Promise<void> {
-  await mkdir(join(root, folder), { recursive: true });
+  await mkdir(mapVolumePath(root, folder), { recursive: true });
   for (const [kind, body] of Object.entries(documents)) {
     if (body !== undefined) await write(root, `${folder}/${kind}.md`, `---\n${body}\n---\n\n# ${kind}\n`);
   }
@@ -44,7 +50,12 @@ async function makeFixture(): Promise<Fixture> {
     await cp(join(PROJECT_ROOT, "src"), join(root, "src"), { recursive: true });
   }
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
-  await mkdir(join(root, "changes", ".git"), { recursive: true });
+  const volume = join(root, VOLUME_DIR);
+  await mkdir(volume, { recursive: true });
+  git(volume, "init", "--quiet", "--initial-branch=main");
+  git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
+  await mkdir(join(root, "local"), { recursive: true });
+  await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   await change(root, "changes/nautilus-bridge/NBR-0001-first-change", {
     spec: "status: approved\napproved: 2026-11-01",
     plan: "status: approved\napproved: 2026-11-01",
@@ -75,7 +86,10 @@ async function makeFixture(): Promise<Fixture> {
   return { outside, root };
 }
 
-const removeChanges = async ({ root }: Fixture) => rm(join(root, "changes"), { recursive: true });
+const removeChanges = async ({ root }: Fixture) => {
+  await rm(join(root, VOLUME_DIR), { recursive: true, force: true });
+  await rm(join(root, "local", "volumes.toml"), { force: true });
+};
 
 const CASES: Record<string, Case[]> = {
   list: [
@@ -94,7 +108,12 @@ const CASES: Record<string, Case[]> = {
       argv: ["list"],
       setup: async (fixture) => {
         await removeChanges(fixture);
-        await mkdir(join(fixture.root, "changes", ".git"), { recursive: true });
+        const volume = join(fixture.root, VOLUME_DIR);
+        await mkdir(volume, { recursive: true });
+        git(volume, "init", "--quiet", "--initial-branch=main");
+        git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
+        await mkdir(join(fixture.root, "local"), { recursive: true });
+        await writeFile(join(fixture.root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
       },
     },
     {
@@ -103,7 +122,7 @@ const CASES: Record<string, Case[]> = {
       setup: async ({ root }) => {
         await change(root, "changes/.hidden/HID-0001-hidden", { spec: "status: draft", plan: "status: draft" });
         await change(root, "changes/__pycache__/PYC-0001-cache", { spec: "status: draft", plan: "status: draft" });
-        await mkdir(join(root, "changes", "nautilus-bridge", "not-a-change"), { recursive: true });
+        await mkdir(join(root, VOLUME_DIR, "nautilus-bridge", "not-a-change"), { recursive: true });
         await write(root, "changes/nautilus-bridge/NBR-0009-a-file", "not a folder\n");
       },
     },
@@ -137,7 +156,7 @@ const CASES: Record<string, Case[]> = {
       setup: async ({ root }) => {
         await write(root, "changes/nautilus-bridge/NBR-0002-second-change/spec.md", "no frontmatter\n");
         await write(root, "changes/nautilus-bridge/NBR-0002-second-change/plan.md", "---\napproved: 2026-11-01\n---\n");
-        await mkdir(join(root, "changes/nautilus-bridge/NBR-0002-second-change/tasks.md"));
+        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/NBR-0002-second-change/tasks.md"));
       },
     },
     {
@@ -168,7 +187,7 @@ const CASES: Record<string, Case[]> = {
       argv: ["next", "NBR"],
       setup: async ({ root }) => {
         await change(root, "changes/nautilus-charts/NBR-0003-elsewhere", { spec: "status: draft", plan: "status: draft" });
-        await mkdir(join(root, "changes/nautilus-bridge/NBR-0005-bad_slug"), { recursive: true });
+        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/NBR-0005-bad_slug"), { recursive: true });
         await mkdir(join(root, "nautilus-bridge/NBR-0006-old-layout"), { recursive: true });
       },
     },
@@ -179,7 +198,7 @@ const CASES: Record<string, Case[]> = {
     {
       name: "changes/ without .git",
       argv: ["check"],
-      setup: ({ root }) => rm(join(root, "changes", ".git"), { recursive: true }),
+      setup: ({ root }) => rm(join(root, VOLUME_DIR, ".git"), { recursive: true }),
     },
     { name: "with an argument", argv: ["check", "extra"] },
     {
@@ -187,7 +206,7 @@ const CASES: Record<string, Case[]> = {
       argv: ["check"],
       setup: async ({ root }) => {
         const draft = { spec: "status: draft", plan: "status: draft" };
-        await mkdir(join(root, "changes/nautilus-bridge/bad-folder"), { recursive: true });
+        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/bad-folder"), { recursive: true });
         await change(root, "changes/nautilus-bridge/NBR-0000-zero", draft);
         await change(root, "changes/nautilus-bridge/NBR-0001-duplicate", draft);
         await change(root, "changes/nautilus-charts/NBR-0007-other-repository", draft);
@@ -195,10 +214,10 @@ const CASES: Record<string, Case[]> = {
         await change(root, "changes/Bad_Repository/BAD-0001-bad-repository", draft);
         await change(root, "changes/nautilus-library/NLI-0001-extra-entries", draft);
         await write(root, "changes/nautilus-library/NLI-0001-extra-entries/notes.txt", "notes\n");
-        await mkdir(join(root, "changes/nautilus-library/NLI-0001-extra-entries/assets"));
-        await mkdir(join(root, "changes/nautilus-library/NLI-0001-extra-entries/tasks.md"));
+        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0001-extra-entries/assets"));
+        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0001-extra-entries/tasks.md"));
         await change(root, "changes/nautilus-library/NLI-0002-missing-spec", { plan: "status: draft" });
-        await mkdir(join(root, "changes/nautilus-library/NLI-0003-empty"));
+        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0003-empty"));
         await write(root, "changes/nautilus-library/README.md", "not a change\n");
       },
     },
@@ -358,7 +377,7 @@ const CASES: Record<string, Case[]> = {
       name: "warning with errors",
       argv: ["check"],
       setup: async ({ root }) => {
-        await rm(join(root, "changes", ".git"), { recursive: true });
+        await rm(join(root, VOLUME_DIR, ".git"), { recursive: true });
         await write(root, "changes/nautilus-bridge/NBR-0002-second-change/notes.md", "notes\n");
       },
     },

@@ -5,12 +5,25 @@ import type { VolumeRegistration, VolumeRegistry } from "../commands/ports.ts";
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE = "local/volumes.toml";
 
+function stripComment(line: string): string {
+  let quoted = false;
+  let escaped = false;
+  for (let index = 0; index < line.length; index += 1) {
+    const character = line[index];
+    if (escaped) escaped = false;
+    else if (character === "\\" && quoted) escaped = true;
+    else if (character === '"') quoted = !quoted;
+    else if (character === "#" && !quoted && (index === 0 || /\s/.test(line[index - 1]))) return line.slice(0, index);
+  }
+  return line;
+}
+
 function parseRegistry(text: string): VolumeRegistration[] {
   const lines = text.split(/\r?\n/);
   const entries = new Map<string, string>();
   let inVolumes = false;
   for (const rawLine of lines) {
-    const line = rawLine.replace(/\s+#.*$/, "").trim();
+    const line = stripComment(rawLine).trim();
     if (!line) continue;
     if (line === "[volumes]") {
       if (inVolumes) throw new Error(`${FILE} has a repeated volumes table`);
@@ -63,7 +76,7 @@ export class VolumeRegistryFile implements VolumeRegistry {
       text = await readFile(this.file, "utf8");
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw error;
+      throw new Error(`cannot read ${FILE}`);
     }
     return parseRegistry(text);
   }
@@ -79,10 +92,14 @@ export class VolumeRegistryFile implements VolumeRegistry {
       const existing = entries.find((entry) => entry.path === target)!;
       throw new Error(`path is already registered as volume ${JSON.stringify(existing.name)}`);
     }
-    await mkdir(target, { recursive: true });
-    const updated = [...entries, { name, path: target }];
-    await mkdir(dirname(this.file), { recursive: true });
-    await writeFile(this.file, renderRegistry(updated), "utf8");
-    return { name, path: target };
+    try {
+      await mkdir(target, { recursive: true });
+      const updated = [...entries, { name, path: target }];
+      await mkdir(dirname(this.file), { recursive: true });
+      await writeFile(this.file, renderRegistry(updated), "utf8");
+      return { name, path: target };
+    } catch {
+      throw new Error(`could not register volume '${name}'`);
+    }
   }
 }

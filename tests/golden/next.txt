@@ -37,7 +37,7 @@ $ logbook "next" "ZZZ" "--json"
 ## with repository and slug
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing"
 --- stdout
-NBR-0003 changes/nautilus-bridge/NBR-0003-new-thing
+NBR-0003 private:nautilus-bridge/NBR-0003-new-thing
 
 --- stderr
 
@@ -46,7 +46,7 @@ NBR-0003 changes/nautilus-bridge/NBR-0003-new-thing
 ## with repository and slug (--json)
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
 --- stdout
-{"key":"NBR","next":"NBR-0003","path":"changes/nautilus-bridge/NBR-0003-new-thing"}
+{"key":"NBR","next":"NBR-0003","volume":"private","path":"nautilus-bridge/NBR-0003-new-thing"}
 
 --- stderr
 
@@ -55,7 +55,7 @@ $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
 ## slug before repository
 $ logbook "next" "NLO" "--slug" "new-thing" "--repo" "nautilus-logbook"
 --- stdout
-NLO-0002 changes/nautilus-logbook/NLO-0002-new-thing
+NLO-0002 private:nautilus-logbook/NLO-0002-new-thing
 
 --- stderr
 
@@ -64,7 +64,7 @@ NLO-0002 changes/nautilus-logbook/NLO-0002-new-thing
 ## slug before repository (--json)
 $ logbook "next" "NLO" "--slug" "new-thing" "--repo" "nautilus-logbook" "--json"
 --- stdout
-{"key":"NLO","next":"NLO-0002","path":"changes/nautilus-logbook/NLO-0002-new-thing"}
+{"key":"NLO","next":"NLO-0002","volume":"private","path":"nautilus-logbook/NLO-0002-new-thing"}
 
 --- stderr
 

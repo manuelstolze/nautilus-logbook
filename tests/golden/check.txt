@@ -19,7 +19,7 @@ $ logbook "check" "--json"
 ## without changes/
 $ logbook "check"
 --- stdout
-WARNING: changes/ not found; the Logbook has no changes. Set it up with: git init changes, or git clone <url> changes
+WARNING: no volumes are registered. Create one with: logbook init <name>
 OK: Logbook is valid
 
 --- stderr
@@ -29,7 +29,7 @@ OK: Logbook is valid
 ## without changes/ (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":true,"errors":[],"warnings":["changes/ not found; the Logbook has no changes. Set it up with: git init changes, or git clone <url> changes"]}
+{"ok":true,"errors":[],"warnings":["no volumes are registered. Create one with: logbook init <name>"]}
 
 --- stderr
 
@@ -38,7 +38,7 @@ $ logbook "check" "--json"
 ## changes/ without .git
 $ logbook "check"
 --- stdout
-WARNING: changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes
+WARNING: volume 'private' is not a Git repository
 OK: Logbook is valid
 
 --- stderr
@@ -48,7 +48,7 @@ OK: Logbook is valid
 ## changes/ without .git (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":true,"errors":[],"warnings":["changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes"]}
+{"ok":true,"errors":[],"warnings":["volume 'private' is not a Git repository"]}
 
 --- stderr
 
@@ -75,20 +75,20 @@ $ logbook "check" "extra" "--json"
 ## folder errors
 $ logbook "check"
 --- stdout
-ERROR: invalid repository folder name: Bad_Repository (expected lowercase kebab-case)
-ERROR: invalid change folder number in changes/nautilus-bridge/NBR-0000-zero: numbering starts at 0001
-ERROR: invalid change folder name: changes/nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)
-ERROR: missing required document: changes/nautilus-bridge/bad-folder/spec.md
-ERROR: missing required document: changes/nautilus-bridge/bad-folder/plan.md
-ERROR: unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: assets
-ERROR: unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: notes.txt
-ERROR: document path is not a file: changes/nautilus-library/NLI-0001-extra-entries/tasks.md
-ERROR: missing required document: changes/nautilus-library/NLI-0002-missing-spec/spec.md
-ERROR: missing required document: changes/nautilus-library/NLI-0003-empty/spec.md
-ERROR: missing required document: changes/nautilus-library/NLI-0003-empty/plan.md
-ERROR: repository folder 'nautilus-logbook' uses more than one key: NLO, NLX
-ERROR: key 'NBR' is used in more than one repository folder: nautilus-bridge, nautilus-charts
-ERROR: change ID 'NBR-0001' is used by more than one change folder: changes/nautilus-bridge/NBR-0001-duplicate, changes/nautilus-bridge/NBR-0001-first-change
+ERROR: volume 'private': invalid repository folder name: Bad_Repository (expected lowercase kebab-case)
+ERROR: volume 'private': invalid change folder number in nautilus-bridge/NBR-0000-zero: numbering starts at 0001
+ERROR: volume 'private': invalid change folder name: nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)
+ERROR: volume 'private': missing required document: nautilus-bridge/bad-folder/spec.md
+ERROR: volume 'private': missing required document: nautilus-bridge/bad-folder/plan.md
+ERROR: volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: assets
+ERROR: volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: notes.txt
+ERROR: volume 'private': document path is not a file: nautilus-library/NLI-0001-extra-entries/tasks.md
+ERROR: volume 'private': missing required document: nautilus-library/NLI-0002-missing-spec/spec.md
+ERROR: volume 'private': missing required document: nautilus-library/NLI-0003-empty/spec.md
+ERROR: volume 'private': missing required document: nautilus-library/NLI-0003-empty/plan.md
+ERROR: volume 'private': repository folder 'nautilus-logbook' uses more than one key: NLO, NLX
+ERROR: volume private: key 'NBR' is used in more than one repository: private:nautilus-bridge, private:nautilus-charts
+ERROR: volume private: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-duplicate, private:nautilus-bridge/NBR-0001-first-change
 
 --- stderr
 
@@ -97,7 +97,7 @@ ERROR: change ID 'NBR-0001' is used by more than one change folder: changes/naut
 ## folder errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["invalid repository folder name: Bad_Repository (expected lowercase kebab-case)","invalid change folder number in changes/nautilus-bridge/NBR-0000-zero: numbering starts at 0001","invalid change folder name: changes/nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)","missing required document: changes/nautilus-bridge/bad-folder/spec.md","missing required document: changes/nautilus-bridge/bad-folder/plan.md","unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: assets","unexpected entry in changes/nautilus-library/NLI-0001-extra-entries: notes.txt","document path is not a file: changes/nautilus-library/NLI-0001-extra-entries/tasks.md","missing required document: changes/nautilus-library/NLI-0002-missing-spec/spec.md","missing required document: changes/nautilus-library/NLI-0003-empty/spec.md","missing required document: changes/nautilus-library/NLI-0003-empty/plan.md","repository folder 'nautilus-logbook' uses more than one key: NLO, NLX","key 'NBR' is used in more than one repository folder: nautilus-bridge, nautilus-charts","change ID 'NBR-0001' is used by more than one change folder: changes/nautilus-bridge/NBR-0001-duplicate, changes/nautilus-bridge/NBR-0001-first-change"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': invalid repository folder name: Bad_Repository (expected lowercase kebab-case)","volume 'private': invalid change folder number in nautilus-bridge/NBR-0000-zero: numbering starts at 0001","volume 'private': invalid change folder name: nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)","volume 'private': missing required document: nautilus-bridge/bad-folder/spec.md","volume 'private': missing required document: nautilus-bridge/bad-folder/plan.md","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: assets","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: notes.txt","volume 'private': document path is not a file: nautilus-library/NLI-0001-extra-entries/tasks.md","volume 'private': missing required document: nautilus-library/NLI-0002-missing-spec/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/plan.md","volume 'private': repository folder 'nautilus-logbook' uses more than one key: NLO, NLX","volume private: key 'NBR' is used in more than one repository: private:nautilus-bridge, private:nautilus-charts","volume private: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-duplicate, private:nautilus-bridge/NBR-0001-first-change"],"warnings":[]}
 
 --- stderr
 
@@ -106,17 +106,18 @@ $ logbook "check" "--json"
 ## frontmatter errors
 $ logbook "check"
 --- stdout
-ERROR: changes/nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'
-ERROR: changes/nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'
-ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line
-ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field
-ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field
-ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'
-ERROR: changes/nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'
-ERROR: changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'
-ERROR: changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'
-ERROR: changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'
-ERROR: changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'
+WARNING: changes/ still exists; move it using docs/migrating-to-volumes.md
+ERROR: volume 'private': nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'
+ERROR: volume 'private': nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'
+ERROR: volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'
 
 --- stderr
 
@@ -125,7 +126,7 @@ ERROR: changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter fie
 ## frontmatter errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'","changes/nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'","changes/nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line","changes/nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field","changes/nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field","changes/nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'","changes/nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'","changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'","changes/nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'","changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'","changes/nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'","volume 'private': nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'"],"warnings":["changes/ still exists; move it using docs/migrating-to-volumes.md"]}
 
 --- stderr
 
@@ -134,29 +135,29 @@ $ logbook "check" "--json"
 ## status and approval errors
 $ logbook "check"
 --- stdout
-ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
-ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft
-ERROR: changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date
-ERROR: changes/nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
-ERROR: changes/nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft
-ERROR: changes/nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done
-ERROR: changes/nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date
-ERROR: changes/nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date
-ERROR: changes/nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done
-ERROR: changes/nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done
-ERROR: changes/nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date
-ERROR: changes/nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date
-ERROR: specification and plan approval dates differ in changes/nautilus-charts/NCH-0005-invalid-dates
-ERROR: specification and plan approval states differ in changes/nautilus-charts/NCH-0006-states-differ
-ERROR: specification and plan approval dates differ in changes/nautilus-charts/NCH-0007-dates-differ
-ERROR: done specification requires an approved task list in changes/nautilus-charts/NCH-0009-done-without-tasks
-ERROR: done specification requires an approved task list in changes/nautilus-charts/NCH-0010-done-with-draft-tasks
-ERROR: changes/nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason
-ERROR: changes/nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned
-ERROR: changes/nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123
-ERROR: changes/nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'
-ERROR: changes/nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'
-ERROR: changes/nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done
+ERROR: volume 'private': nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
+ERROR: volume 'private': nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft
+ERROR: volume 'private': nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date
+ERROR: volume 'private': nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft
+ERROR: volume 'private': nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft
+ERROR: volume 'private': nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done
+ERROR: volume 'private': nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date
+ERROR: volume 'private': nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date
+ERROR: volume 'private': nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done
+ERROR: volume 'private': nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done
+ERROR: volume 'private': nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date
+ERROR: volume 'private': nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date
+ERROR: volume 'private': specification and plan approval dates differ in nautilus-charts/NCH-0005-invalid-dates
+ERROR: volume 'private': specification and plan approval states differ in nautilus-charts/NCH-0006-states-differ
+ERROR: volume 'private': specification and plan approval dates differ in nautilus-charts/NCH-0007-dates-differ
+ERROR: volume 'private': done specification requires an approved task list in nautilus-charts/NCH-0009-done-without-tasks
+ERROR: volume 'private': done specification requires an approved task list in nautilus-charts/NCH-0010-done-with-draft-tasks
+ERROR: volume 'private': nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason
+ERROR: volume 'private': nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned
+ERROR: volume 'private': nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123
+ERROR: volume 'private': nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'
+ERROR: volume 'private': nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'
+ERROR: volume 'private': nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done
 
 --- stderr
 
@@ -165,7 +166,7 @@ ERROR: changes/nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is 
 ## status and approval errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft","changes/nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date","changes/nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","changes/nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft","changes/nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date","changes/nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date","changes/nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done","changes/nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date","changes/nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date","specification and plan approval dates differ in changes/nautilus-charts/NCH-0005-invalid-dates","specification and plan approval states differ in changes/nautilus-charts/NCH-0006-states-differ","specification and plan approval dates differ in changes/nautilus-charts/NCH-0007-dates-differ","done specification requires an approved task list in changes/nautilus-charts/NCH-0009-done-without-tasks","done specification requires an approved task list in changes/nautilus-charts/NCH-0010-done-with-draft-tasks","changes/nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason","changes/nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned","changes/nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123","changes/nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'","changes/nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'","changes/nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': nautilus-charts/NCH-0001-invalid-statuses/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","volume 'private': nautilus-charts/NCH-0001-invalid-statuses/plan.md: invalid or missing status; expected one of approved, draft","volume 'private': nautilus-charts/NCH-0001-invalid-statuses/plan.md: status 'done' requires approved date","volume 'private': nautilus-charts/NCH-0002-missing-status/spec.md: invalid or missing status; expected one of abandoned, approved, done, draft","volume 'private': nautilus-charts/NCH-0002-missing-status/plan.md: invalid or missing status; expected one of approved, draft","volume 'private': nautilus-charts/NCH-0002-missing-status/plan.md: approved is only allowed when status is approved or done","volume 'private': nautilus-charts/NCH-0003-approved-without-date/spec.md: status 'approved' requires approved date","volume 'private': nautilus-charts/NCH-0003-approved-without-date/plan.md: status 'approved' requires approved date","volume 'private': nautilus-charts/NCH-0004-draft-with-date/spec.md: approved is only allowed when status is approved or done","volume 'private': nautilus-charts/NCH-0004-draft-with-date/plan.md: approved is only allowed when status is approved or done","volume 'private': nautilus-charts/NCH-0005-invalid-dates/spec.md: approved must be a valid YYYY-MM-DD date","volume 'private': nautilus-charts/NCH-0005-invalid-dates/plan.md: approved must be a valid YYYY-MM-DD date","volume 'private': specification and plan approval dates differ in nautilus-charts/NCH-0005-invalid-dates","volume 'private': specification and plan approval states differ in nautilus-charts/NCH-0006-states-differ","volume 'private': specification and plan approval dates differ in nautilus-charts/NCH-0007-dates-differ","volume 'private': done specification requires an approved task list in nautilus-charts/NCH-0009-done-without-tasks","volume 'private': done specification requires an approved task list in nautilus-charts/NCH-0010-done-with-draft-tasks","volume 'private': nautilus-charts/NCH-0011-abandoned-without-reason/spec.md: abandoned status requires a reason","volume 'private': nautilus-charts/NCH-0012-reason-without-abandoned/spec.md: reason is only allowed when status is abandoned","volume 'private': nautilus-charts/NCH-0013-invalid-ticket/spec.md: ticket must look like ABC-123","volume 'private': nautilus-charts/NCH-0014-ticket-in-plan/plan.md: unknown frontmatter field 'ticket'","volume 'private': nautilus-charts/NCH-0014-ticket-in-plan/tasks.md: unknown frontmatter field 'ticket'","volume 'private': nautilus-charts/NCH-0015-abandoned-approved/spec.md: approved is only allowed when status is approved or done"],"warnings":[]}
 
 --- stderr
 
@@ -174,34 +175,34 @@ $ logbook "check" "--json"
 ## implementation field errors
 $ logbook "check"
 --- stdout
-ERROR: changes/nautilus-charts/NCH-0001-fields/spec.md: remote requires branch
-ERROR: changes/nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch
-ERROR: changes/nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status
-ERROR: changes/nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request
-ERROR: changes/nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open
-ERROR: changes/nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
-ERROR: changes/nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information
-ERROR: changes/nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information
-ERROR: changes/nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
-ERROR: changes/nautilus-charts/NCH-0024-fields/spec.md: merge-request requires remote and branch
-ERROR: changes/nautilus-charts/NCH-0025-fields/spec.md: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'harness-type'
-ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'
+ERROR: volume 'private': nautilus-charts/NCH-0001-fields/spec.md: remote requires branch
+ERROR: volume 'private': nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch
+ERROR: volume 'private': nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status
+ERROR: volume 'private': nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request
+ERROR: volume 'private': nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open
+ERROR: volume 'private': nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment
+ERROR: volume 'private': nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information
+ERROR: volume 'private': nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information
+ERROR: volume 'private': nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'
+ERROR: volume 'private': nautilus-charts/NCH-0024-fields/spec.md: merge-request requires remote and branch
+ERROR: volume 'private': nautilus-charts/NCH-0025-fields/spec.md: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'harness-type'
+ERROR: volume 'private': nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'
 
 --- stderr
 
@@ -210,7 +211,7 @@ ERROR: changes/nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontma
 ## implementation field errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["changes/nautilus-charts/NCH-0001-fields/spec.md: remote requires branch","changes/nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch","changes/nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status","changes/nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request","changes/nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open","changes/nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","changes/nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information","changes/nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information","changes/nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","changes/nautilus-charts/NCH-0024-fields/spec.md: merge-request requires remote and branch","changes/nautilus-charts/NCH-0025-fields/spec.md: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'","changes/nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'harness-type'","changes/nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': nautilus-charts/NCH-0001-fields/spec.md: remote requires branch","volume 'private': nautilus-charts/NCH-0003-fields/spec.md: merge-request requires remote and branch","volume 'private': nautilus-charts/NCH-0004-fields/spec.md: merge-request requires merge-request-status","volume 'private': nautilus-charts/NCH-0005-fields/spec.md: merge-request-status requires merge-request","volume 'private': nautilus-charts/NCH-0006-fields/spec.md: merge-request-status must be one of closed, draft, merged, open","volume 'private': nautilus-charts/NCH-0007-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0008-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0011-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0012-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0013-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0014-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0015-fields/spec.md: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment","volume 'private': nautilus-charts/NCH-0016-fields/spec.md: merge-request must be an https:// URL without user information","volume 'private': nautilus-charts/NCH-0017-fields/spec.md: merge-request must be an https:// URL without user information","volume 'private': nautilus-charts/NCH-0018-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0019-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0020-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0021-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0022-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0023-fields/spec.md: branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'","volume 'private': nautilus-charts/NCH-0024-fields/spec.md: merge-request requires remote and branch","volume 'private': nautilus-charts/NCH-0025-fields/spec.md: harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'remote'","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'branch'","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request'","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'merge-request-status'","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/plan.md: unknown frontmatter field 'harness-type'","volume 'private': nautilus-charts/NCH-0099-fields-in-plan/tasks.md: unknown frontmatter field 'merge-request-status'"],"warnings":[]}
 
 --- stderr
 
@@ -219,9 +220,9 @@ $ logbook "check" "--json"
 ## old layout at the root
 $ logbook "check"
 --- stdout
-ERROR: change folder outside changes/: archive/OLD-0001-old; move it to changes/archive/OLD-0001-old
-ERROR: change folder outside changes/: archive/OLD-0002-bad_slug; move it to changes/archive/OLD-0002-bad_slug
-ERROR: change folder outside changes/: nautilus-bridge/NBR-0009-old-layout; move it to changes/nautilus-bridge/NBR-0009-old-layout
+ERROR: change folder outside volumes: archive/OLD-0001-old; move it into a registered volume
+ERROR: change folder outside volumes: archive/OLD-0002-bad_slug; move it into a registered volume
+ERROR: change folder outside volumes: nautilus-bridge/NBR-0009-old-layout; move it into a registered volume
 
 --- stderr
 
@@ -230,7 +231,7 @@ ERROR: change folder outside changes/: nautilus-bridge/NBR-0009-old-layout; move
 ## old layout at the root (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["change folder outside changes/: archive/OLD-0001-old; move it to changes/archive/OLD-0001-old","change folder outside changes/: archive/OLD-0002-bad_slug; move it to changes/archive/OLD-0002-bad_slug","change folder outside changes/: nautilus-bridge/NBR-0009-old-layout; move it to changes/nautilus-bridge/NBR-0009-old-layout"],"warnings":[]}
+{"ok":false,"errors":["change folder outside volumes: archive/OLD-0001-old; move it into a registered volume","change folder outside volumes: archive/OLD-0002-bad_slug; move it into a registered volume","change folder outside volumes: nautilus-bridge/NBR-0009-old-layout; move it into a registered volume"],"warnings":[]}
 
 --- stderr
 
@@ -239,7 +240,7 @@ $ logbook "check" "--json"
 ## document that is not valid UTF-8
 $ logbook "check"
 --- stdout
-ERROR: cannot read changes/nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: The encoded data was not valid for encoding utf-8
+ERROR: volume 'private': cannot read nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: ERR_ENCODING_INVALID_ENCODED_DATA
 
 --- stderr
 
@@ -248,7 +249,7 @@ ERROR: cannot read changes/nautilus-bridge/NBR-0002-second-change/plan.md: TypeE
 ## document that is not valid UTF-8 (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["cannot read changes/nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: The encoded data was not valid for encoding utf-8"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': cannot read nautilus-bridge/NBR-0002-second-change/plan.md: TypeError: ERR_ENCODING_INVALID_ENCODED_DATA"],"warnings":[]}
 
 --- stderr
 
@@ -257,8 +258,8 @@ $ logbook "check" "--json"
 ## warning with errors
 $ logbook "check"
 --- stdout
-WARNING: changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes
-ERROR: unexpected entry in changes/nautilus-bridge/NBR-0002-second-change: notes.md
+WARNING: volume 'private' is not a Git repository
+ERROR: volume 'private': unexpected entry in nautilus-bridge/NBR-0002-second-change: notes.md
 
 --- stderr
 
@@ -267,7 +268,7 @@ ERROR: unexpected entry in changes/nautilus-bridge/NBR-0002-second-change: notes
 ## warning with errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["unexpected entry in changes/nautilus-bridge/NBR-0002-second-change: notes.md"],"warnings":["changes/ is not a Git repository; approvals cannot be committed. Set it up with: git init changes, or git clone <url> changes"]}
+{"ok":false,"errors":["volume 'private': unexpected entry in nautilus-bridge/NBR-0002-second-change: notes.md"],"warnings":["volume 'private' is not a Git repository"]}
 
 --- stderr
 
