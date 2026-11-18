@@ -54,7 +54,7 @@ export function helpText(): string {
     "  approve <change-id> <spec plan|tasks>",
     "  done <change-id>",
     "  abandon <change-id> --reason <reason>",
-    "  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>]",
+    "  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--agent <name>]",
     "  prerequisites <change-id> [<change-id>...]",
     "  queue <change-id>",
     "  unqueue <change-id>",

@@ -5,6 +5,7 @@ import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
 import { prerequisites } from "../src/commands/prerequisites.ts";
 import { queue, unqueue } from "../src/commands/queue.ts";
+import { record } from "../src/commands/record.ts";
 import { release } from "../src/commands/release.ts";
 import { show } from "../src/commands/show.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
@@ -324,5 +325,76 @@ describe("prerequisites, queue, unqueue, and release", () => {
     assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): release NLO-0002 claim"]);
     await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot release NLO-0002: it is not claimed"));
     assert.equal(git.commits.length, 1);
+  });
+});
+
+describe("record", () => {
+  const REPO = "nautilus-logbook";
+  const FOLDER = "NLO-0002-example";
+  const SPEC = `${REPO}/${FOLDER}/spec.md`;
+  const APPROVED_SPEC = "status: approved\napproved: 2026-11-01";
+  const TASKS = "status: approved\napproved: 2026-11-02";
+
+  function setup(spec = APPROVED_SPEC): { store: MemoryStore; git: FakeGit; ports: { store: MemoryStore; git: FakeGit } } {
+    const store = new MemoryStore().addChange(REPO, FOLDER, { spec, plan: "status: approved\napproved: 2026-11-01", tasks: TASKS });
+    const git = new FakeGit();
+    return { store, git, ports: { store, git } };
+  }
+
+  const messages = (git: FakeGit) => git.commits.map((commit) => commit.message);
+
+  test("records the agent with the branch message, keeps the approval, and the same value makes no commit", async () => {
+    const { store, git, ports } = setup();
+    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "pi" } });
+    assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nagent: pi`));
+    assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
+    assert.equal((await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "pi" } })).commit, null);
+    assert.equal(git.commits.length, 1);
+  });
+
+  test("records a branch and an agent without a remote in one commit", async () => {
+    const { store, git, ports } = setup();
+    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x", agent: "pi" } });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nbranch: feat/x\nagent: pi`));
+    assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
+  });
+
+  test("refuses an invalid agent name and changes nothing", async () => {
+    const { store, git, ports } = setup();
+    await assert.rejects(
+      record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "Pi" } }),
+      new CommandError("agent must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi"),
+    );
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+    assert.deepEqual(store.written, []);
+    assert.deepEqual(git.commits, []);
+  });
+
+  test("refuses a remote without a branch through the check", async () => {
+    const { store, git, ports } = setup();
+    await assert.rejects(
+      record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { remote: "https://example.com/x.git" } }),
+      /remote requires branch/,
+    );
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+    assert.deepEqual(git.commits, []);
+  });
+
+  test("records the agent on a done change and keeps it done", async () => {
+    const done = "status: done\napproved: 2026-11-01";
+    const { store, ports } = setup(done);
+    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { agent: "claude" } });
+    assert.equal(result.statuses.spec, "done");
+    assert.equal(store.text(SPEC), documentText(`${done}\nagent: claude`));
+  });
+
+  test("uses the merge request message when a merge request changes with the agent", async () => {
+    const { git, ports } = setup(`${APPROVED_SPEC}\nremote: https://example.com/x.git\nbranch: feat/x`);
+    await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { agent: "pi", "merge-request": "https://example.com/x/pull/1", "merge-request-status": "draft" },
+    });
+    assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 merge request"]);
   });
 });

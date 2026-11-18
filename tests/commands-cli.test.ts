@@ -285,6 +285,20 @@ describe("approve, done, abandon, and record", () => {
     });
   });
 
+  test("record with an invalid agent exits with code 1 and changes nothing", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const before = await readFile(join(book.changes, FOLDER, "spec.md"));
+      const head = git(book.changes, "rev-parse", "HEAD");
+      fails(logbook(book, ["record", "NLO-0001", "--agent", "Pi"]), /agent must be a lowercase name/);
+      assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+      assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+      ok(logbook(book, ["record", "NLO-0001", "--agent", "pi"]));
+      assert.match(await read(book, "spec"), /^---\nstatus: approved\napproved: .*\nagent: pi\n---/);
+      assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): record NLO-0001 branch");
+    });
+  });
+
   test("record with credentials in the remote leaves spec.md unchanged and makes no commit", async () => {
     await withLogbook(async (book) => {
       approvedChange(book, false);
