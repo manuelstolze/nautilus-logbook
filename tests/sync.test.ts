@@ -37,6 +37,38 @@ function forcePushes(git: FakeGit): string[] {
   return git.calls.filter((call) => /force/i.test(call));
 }
 
+type ReadMachine = { changes: string; ports: VolumePorts; git: GitCli };
+type ReadRemote = { remote: string; a: ReadMachine; b: ReadMachine };
+
+async function readMachine(root: string): Promise<ReadMachine> {
+  const changes = join(root, "local", "volumes", "private");
+  await mkdir(join(root, "local", "volumes"), { recursive: true });
+  const git = new GitCli(changes, { timeoutSeconds: 20 });
+  const store = new FileStore(root, changes, "private");
+  return { changes, git, ports: oneVolume(store, git) };
+}
+
+async function withReadRemote(run: (setup: ReadRemote) => Promise<void>): Promise<void> {
+  const outside = await mkdtemp(join(tmpdir(), "logbook-read-sync-"));
+  try {
+    const remote = await bareRemote(outside);
+    const a = await readMachine(join(outside, "a"));
+    const b = await readMachine(join(outside, "b"));
+    cloneRemote(remote, a.changes);
+    cloneRemote(remote, b.changes);
+    await run({ remote, a, b });
+  } finally {
+    await rm(outside, { recursive: true, force: true });
+  }
+}
+
+async function addDraft(changes: string, repository: string, folder: string): Promise<void> {
+  await put(join(changes, repository, folder, "spec.md"), documentText("status: draft"));
+  await put(join(changes, repository, folder, "plan.md"), documentText("status: draft"));
+  git(changes, "add", repository);
+  git(changes, "commit", "--quiet", "-m", `draft ${folder}`);
+}
+
 describe("sync on write", () => {
   test("pulls the remote's commits with a fast-forward before writing", async () => {
     const { store, git } = setup();
@@ -207,14 +239,48 @@ describe("sync on read", () => {
     assert.deepEqual(off.calls, []);
   });
 
-  test("never rebases or pushes, and warns on a diverged branch", async () => {
+  test("rebases and pushes clean local commits when the branch has diverged", async () => {
     const git = new FakeGit();
     git.local.push("local-1");
     git.remote.push("remote-1");
     const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
-    assert.deepEqual(report.warnings, ["volume 'private' and its remote have diverged; showing the local state. Run logbook sync"]);
-    assert.deepEqual(git.local, ["base", "local-1"]);
+    assert.deepEqual(report, { pulled: true, pushed: true, warnings: [] });
+    assert.deepEqual(git.remote, ["base", "remote-1", "local-1"]);
+    assert.ok(git.calls.includes("rebaseOntoUpstream"));
+    assert.ok(git.calls.includes("push"));
+    assert.deepEqual(forcePushes(git), []);
+  });
+
+  test("pushes an ahead volume on read", async () => {
+    const git = new FakeGit();
+    git.local.push("local-1");
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
+    assert.deepEqual(report, { pulled: false, pushed: true, warnings: [] });
+    assert.deepEqual(git.remote, ["base", "local-1"]);
+  });
+
+  test("does not rebase or push a volume with uncommitted document edits", async () => {
+    const git = new FakeGit();
+    git.local.push("local-1");
+    git.dirty.add(SPEC);
+    const store = new MemoryStore().addChange("nautilus-logbook", "NLO-0001-example");
+    const report = await syncBeforeRead(oneVolume(store, git), DEFAULT_SYNC_SETTING);
+    assert.deepEqual(report.warnings, ["volume 'private' has uncommitted edits; showing the local state"]);
+    assert.deepEqual(git.remote, ["base"]);
     assert.ok(!git.calls.some((call) => ["rebaseOntoUpstream", "push"].includes(call)));
+  });
+
+  test("rebases once more when the first push is rejected", async () => {
+    const git = new FakeGit();
+    git.local.push("local-1");
+    git.rejectPushes = 1;
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
+    assert.deepEqual(report, { pulled: true, pushed: true, warnings: [] });
+    assert.deepEqual(git.calls.filter((call) => ["push", "rebaseOntoUpstream"].includes(call)), [
+      "push", "rebaseOntoUpstream", "push",
+    ]);
+    assert.deepEqual(git.remote, ["base", "other-1", "local-1"]);
+    assert.deepEqual(forcePushes(git), []);
   });
 
   test("warns and reads locally when the remote cannot be reached", async () => {
@@ -408,6 +474,33 @@ describe("claim", () => {
     const result = await claim(oneVolume(store, git), OFF, LAPTOP);
     assert.equal(result.commit, "commit-1");
     assert.equal(result.sync, null);
+  });
+});
+
+describe("sync on read with real Git", () => {
+  test("pushes a local commit and leaves the branch level with its remote", async () => {
+    await withReadRemote(async ({ remote, b }) => {
+      await addDraft(b.changes, "nautilus-bridge", "NBR-0001-ahead");
+      const report = await syncBeforeRead(b.ports, { type: "interval", seconds: 0 });
+      assert.deepEqual(report, { pulled: false, pushed: true, warnings: [] });
+      assert.ok(subjects(remote, "main").includes("draft NBR-0001-ahead"));
+      assert.deepEqual(await b.git.aheadBehind(), { ahead: 0, behind: 0 });
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+    });
+  });
+
+  test("rebases disjoint commits and pushes both to the remote", async () => {
+    await withReadRemote(async ({ remote, a, b }) => {
+      await addDraft(a.changes, "nautilus-logbook", "NLO-0001-remote");
+      git(a.changes, "push", "--quiet");
+      await addDraft(b.changes, "nautilus-bridge", "NBR-0001-local");
+
+      const report = await syncBeforeRead(b.ports, { type: "interval", seconds: 0 });
+      assert.deepEqual(report, { pulled: true, pushed: true, warnings: [] });
+      assert.ok(subjects(remote, "main").includes("draft NLO-0001-remote"));
+      assert.ok(subjects(remote, "main").includes("draft NBR-0001-local"));
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+    });
   });
 });
 

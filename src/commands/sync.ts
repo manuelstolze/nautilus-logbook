@@ -45,7 +45,7 @@ function offline(outcome: GitOutcome, ports: Ports, report: SyncReport, unreacha
 /** Re-checks all registered volumes after a rebase. */
 export type RebaseCheck = (snapshot: Snapshot) => void;
 
-async function rebaseAndCheck(ports: Ports, verify?: RebaseCheck): Promise<void> {
+export async function rebaseAndCheck(ports: Ports, verify?: RebaseCheck): Promise<void> {
   const before = checkLogbook(await loadSnapshot(ports.all)).errors;
   const rebase = await ports.git.rebaseOntoUpstream();
   if (rebase.type === "conflict") {
