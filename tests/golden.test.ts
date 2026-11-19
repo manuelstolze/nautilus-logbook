@@ -19,6 +19,7 @@ const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const UPDATE = process.env.UPDATE_GOLDEN === "1";
 const VOLUME_DIR = join("local", "volumes", "private");
 
+/** Maps a fixture path that starts with `volume/` into the fixture's volume, `VOLUME_DIR`. */
 function mapVolumePath(root: string, path: string): string {
   return path.startsWith("volume/") ? join(root, VOLUME_DIR, path.slice("volume/".length)) : join(root, path);
 }
