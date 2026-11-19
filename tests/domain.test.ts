@@ -32,6 +32,7 @@ import {
   unqueueMessage,
 } from "../src/domain/messages.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
+import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
 import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
 
@@ -115,6 +116,16 @@ describe("frontmatter", () => {
     const values = validateDocument(LABEL, "spec", { type: "unreadable", error: "TypeError: bad" }, errors);
     assert.equal(values, null);
     assert.deepEqual(errors, [`cannot read ${LABEL}: TypeError: bad`]);
+  });
+});
+
+describe("remote locations", () => {
+  test("strips HTTP credentials and leaves other remote forms unchanged", () => {
+    assert.equal(stripRemoteCredentials("https://user:token@example.com/a/b.git"), "https://example.com/a/b.git");
+    assert.equal(stripRemoteCredentials("http://user@example.com/a/b.git"), "http://example.com/a/b.git");
+    assert.equal(stripRemoteCredentials("https://example.com/a/b.git"), "https://example.com/a/b.git");
+    assert.equal(stripRemoteCredentials("git@github.com:a/b.git"), "git@github.com:a/b.git");
+    assert.equal(stripRemoteCredentials("ssh://git@host:2222/a/b.git"), "ssh://git@host:2222/a/b.git");
   });
 });
 
