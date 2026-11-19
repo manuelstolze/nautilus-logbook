@@ -290,7 +290,7 @@ Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. 
 
 ## Git
 
-The Logbook is a Git repository for the tool: scripts, templates, docs, and skills. It will get a private remote but is not pushed yet.
+The Logbook is a Git repository with a remote that holds the tool: scripts, templates, docs, and skills.
 
 ### Volumes
 
@@ -309,8 +309,8 @@ Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or
 
 - Beads or any other task tracking.
 - Implementation progress in `tasks.md`.
-- ADRs.
+- Storing ADRs.
 
 ## Open points
 
-- How Bridge drives the flow and how implementation agents in target worktrees reach the Logbook.
+None.
