@@ -2,6 +2,9 @@
   "name": "nautilus-logbook",
   "version": "1.0.0",
   "private": true,
+  "bin": {
+    "logbook": "bin/logbook.js"
+  },
   "type": "module",
   "engines": {
     "node": ">=26"

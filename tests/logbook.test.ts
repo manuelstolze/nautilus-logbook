@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -31,6 +31,7 @@ async function createFixture(): Promise<Fixture> {
     }
   };
   await copySources(join(PROJECT_ROOT, "src"), join(root, "src"));
+  await copySources(join(PROJECT_ROOT, "bin"), join(root, "bin"));
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
   await copySources(join(PROJECT_ROOT, "templates"), join(root, "templates"));
   const volume = join(root, VOLUME_DIR);
@@ -883,4 +884,61 @@ test("--version prints the module and the version from package.json", async () =
 test("package.json starts the Logbook at version 1.0.0", async () => {
   const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
   assert.equal(manifest.version, "1.0.0");
+});
+
+/** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */
+async function runLinked(fixture: Fixture, args: string[]) {
+  const binFolder = join(fixture.outside, "local-bin");
+  const link = join(binFolder, "logbook");
+  await mkdir(binFolder, { recursive: true });
+  await rm(link, { force: true });
+  await chmod(join(fixture.root, "bin", "logbook.js"), 0o755);
+  await symlink(join(fixture.root, "bin", "logbook.js"), link);
+  const cwd = join(fixture.outside, "elsewhere");
+  await mkdir(cwd, { recursive: true });
+  return spawnSync(link, args, { cwd, encoding: "utf8" });
+}
+
+test("the logbook command runs through a symbolic link from another folder like the script", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { tasks: "status: draft" });
+    const linked = await runLinked(fixture, ["list", "--json"]);
+    const script = runCli(fixture, ["list", "--json"]);
+    assert.equal(linked.status, 0, linked.stdout + linked.stderr);
+    assert.equal(linked.stderr, "");
+    assert.equal(linked.stdout, script.stdout);
+    // main runs exactly once: one JSON document, one line.
+    assert.equal(linked.stdout.split("\n").filter(Boolean).length, 1);
+    assert.equal(JSON.parse(linked.stdout).length, 1);
+
+    const failed = await runLinked(fixture, ["show", "NBR-0009", "--json"]);
+    assert.equal(failed.status, 2, failed.stdout + failed.stderr);
+    assert.equal(JSON.parse(failed.stdout).error.code, "change-not-found");
+  });
+});
+
+test("the logbook command fails with unsupported-runtime below engines before it loads the Logbook", async () => {
+  await withFixture(async (fixture) => {
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"node": ">=26"', '"node": ">=999.1"'));
+    // If the command loaded the Logbook, this would fail differently.
+    await writeFile(fixture.script, 'throw new Error("the Logbook was loaded");\n');
+    const running = process.versions.node;
+
+    const json = await runLinked(fixture, ["list", "--json"]);
+    assert.equal(json.status, 4, json.stdout + json.stderr);
+    assert.equal(json.stderr, "");
+    assert.deepEqual(JSON.parse(json.stdout), {
+      error: {
+        code: "unsupported-runtime",
+        message: `logbook needs Node 999.1.0 or later, but this is Node ${running}`,
+        details: { required: "999.1.0", running },
+      },
+    });
+
+    const text = await runLinked(fixture, ["list"]);
+    assert.equal(text.status, 4, text.stdout + text.stderr);
+    assert.equal(text.stdout, "");
+    assert.equal(text.stderr, `ERROR: logbook needs Node 999.1.0 or later, but this is Node ${running}\n`);
+  });
 });

@@ -62,7 +62,7 @@ function openVolume(name: string, path: string): Volume {
   return { name, store: new FileStore(ROOT, path, name), git: new GitCli(path) };
 }
 
-async function main(argv = process.argv.slice(2)): Promise<number> {
+export async function main(argv = process.argv.slice(2)): Promise<number> {
   const output: Output = {
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
