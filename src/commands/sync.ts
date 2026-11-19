@@ -81,8 +81,8 @@ export async function push(
   report: SyncReport,
   unreachable: Unreachable,
   verify?: RebaseCheck,
+  local = "the commit stays local until a later write or logbook sync pushes it",
 ): Promise<void> {
-  const local = "the commit stays local until a later write or logbook sync pushes it";
   let pushed = await ports.git.push();
   if (offline(pushed, ports, report, unreachable, local)) return;
   if (pushed.type === "rejected") {

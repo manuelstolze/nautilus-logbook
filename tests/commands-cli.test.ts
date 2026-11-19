@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -653,6 +654,37 @@ describe("sync on read", () => {
     });
   });
 
+  test("aborts a conflicting read rebase and shows the unchanged local state", async () => {
+    await withTwoClones(async ({ a, b, remote }) => {
+      ok(logbook(a, NEW));
+      ok(logbook(b, ["sync"]));
+      ok(logbook(a, ["write", "NLO-0001", "spec"], { input: "# Specification: Example\n\nFrom A.\n" }));
+      ok(logbook(b, ["write", "NLO-0001", "spec"], {
+        input: "# Specification: Example\n\nFrom B.\n",
+        ...OFF,
+      }));
+      const head = git(b.changes, "rev-parse", "HEAD");
+      const specPath = join(b.changes, FOLDER, "spec.md");
+      const spec = await readFile(specPath, "utf8");
+      const remoteHead = git(remote, "rev-parse", "main");
+
+      const result = ok(logbook(b, ["list"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } }));
+      assert.match(result.stderr, /WARNING: .*volume 'private'.*conflict.*rebase was aborted/);
+      assert.match(result.stdout, /nautilus-logbook\/NLO-0001-example/);
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), head);
+      assert.equal(await readFile(specPath, "utf8"), spec);
+      assert.equal(git(b.changes, "status", "--porcelain"), "");
+      assert.equal(existsSync(join(b.changes, ".git", "rebase-merge")), false);
+      assert.equal(existsSync(join(b.changes, ".git", "rebase-apply")), false);
+      assert.equal(git(remote, "rev-parse", "main"), remoteHead);
+
+      const [volume] = JSON.parse(ok(logbook(b, ["volumes", "--json"])).stdout);
+      assert.equal(volume.sync.state, "diverged");
+      const check = JSON.parse(ok(logbook(b, ["check", "--json"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } })).stdout);
+      assert.match(check.warnings[0], /volume 'private'.*conflict.*rebase was aborted/);
+    });
+  });
+
   test("reads rebase disjoint changes and warn when the remote cannot be reached", async () => {
     await withTwoClones(async ({ a, b, remote }) => {
       ok(logbook(a, NEW));
@@ -666,7 +698,7 @@ describe("sync on read", () => {
       git(b.changes, "remote", "set-url", "origin", join(dirname(b.root), "missing.git"));
       const check = JSON.parse(ok(logbook(b, ["check", "--json"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } })).stdout);
       assert.equal(check.ok, true);
-      assert.match(check.warnings[0], /^cannot reach the remote of volume 'private' \(.*\); showing the local state$/);
+      assert.match(check.warnings[0], /^cannot reach the remote of volume 'private' \(.*\); showing the local state; the commit stays local/);
     });
   });
 

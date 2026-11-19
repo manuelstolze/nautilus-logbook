@@ -207,10 +207,11 @@ describe("sync on read", () => {
     assert.deepEqual(git.local, ["base", "remote-1"]);
   });
 
-  test("releases the lock when reconciliation throws", async () => {
+  test("warns when reconciliation throws and releases the lock", async () => {
     const git = new FakeGit();
     git.pullFastForward = async () => { throw new Error("pull failed"); };
-    await assert.rejects(syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 }), /pull failed/);
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 });
+    assert.match(report.warnings[0], /volume 'private'.*pull failed/);
     assert.equal(git.held, false);
     assert.ok(git.calls.includes("release"));
   });
@@ -283,11 +284,46 @@ describe("sync on read", () => {
     assert.deepEqual(forcePushes(git), []);
   });
 
-  test("warns and reads locally when the remote cannot be reached", async () => {
-    const git = new FakeGit();
-    git.unreachable = true;
-    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
-    assert.deepEqual(report.warnings, ["cannot reach the remote of volume 'private' (remote not found); showing the local state"]);
+  test("warns when the remote cannot be reached or a read sync times out", async () => {
+    const unreachable = new FakeGit();
+    unreachable.unreachable = true;
+    const offline = await syncBeforeRead(oneVolume(new MemoryStore(), unreachable), DEFAULT_SYNC_SETTING);
+    assert.match(offline.warnings[0], /volume 'private'.*remote not found.*commit stays local/);
+
+    const timedOut = new FakeGit();
+    timedOut.local.push("local-1");
+    timedOut.push = async () => {
+      timedOut.calls.push("push");
+      return { type: "timeout" };
+    };
+    const timeoutReport = await syncBeforeRead(oneVolume(new MemoryStore(), timedOut), DEFAULT_SYNC_SETTING);
+    assert.match(timeoutReport.warnings[0], /volume 'private'.*Git timed out.*commit stays local/);
+    assert.deepEqual(timedOut.remote, ["base"]);
+  });
+
+  test("a failed rebase check warns, pushes nothing, and does not stop another volume", async () => {
+    const firstStore = new MemoryStore("first").addChange("nautilus-logbook", "NLO-0001-first");
+    const firstGit = new FakeGit();
+    firstGit.local.push("local-1");
+    firstGit.remote.push("remote-1");
+    firstGit.onRebase = () => firstStore.addChange("nautilus-logbook", "NLO-0001-duplicate");
+    const secondStore = new MemoryStore("second");
+    const secondGit = new FakeGit();
+    secondGit.local.push("local-2");
+    const ports: VolumePorts = {
+      rootStore: new MemoryStore("root"),
+      volumes: [
+        { name: "first", store: firstStore, git: firstGit },
+        { name: "second", store: secondStore, git: secondGit },
+      ],
+    };
+
+    const report = await syncBeforeRead(ports, DEFAULT_SYNC_SETTING);
+    assert.match(report.warnings[0], /change ID 'NLO-0001' is used by more than one change folder/);
+    assert.ok(!firstGit.calls.includes("push"));
+    assert.ok(!firstGit.rebaseInProgress);
+    assert.ok(secondGit.calls.includes("push"));
+    assert.deepEqual(secondGit.remote, ["base", "local-2"]);
   });
 
   test("without an upstream, reaches nothing and reports nothing", async () => {
