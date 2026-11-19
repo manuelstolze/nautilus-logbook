@@ -85,7 +85,7 @@ function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = 
 async function checkErrors(fixture: Fixture): Promise<string[]> {
   const result = runCli(fixture, ["check", "--json"]);
   const output = JSON.parse(result.stdout) as { ok: boolean; errors: string[] };
-  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
   assert.equal(output.ok, false);
   return output.errors;
 }
@@ -127,7 +127,7 @@ test("view is an unknown command", async () => {
     await addChange(fixture);
     const before = await snapshotDirectory(fixture.root);
     const result = runCli(fixture, ["view"]);
-    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.equal(result.stderr.trim(), "ERROR: unknown command: view");
     assert.equal(result.stdout, "");
     assert.deepEqual(await snapshotDirectory(fixture.root), before);
@@ -156,7 +156,7 @@ test("a Logbook without registered volumes behaves as empty", async () => {
     assert.equal(next.stdout.trim(), "NLO-0001");
 
     const show = runCli(fixture, ["show", "NLO-0001"]);
-    assert.equal(show.status, 1, show.stdout + show.stderr);
+    assert.equal(show.status, 2, show.stdout + show.stderr);
     assert.ok(show.stderr.includes("change not found"), show.stderr);
 
     const check = runCli(fixture, ["check", "--json"]);
@@ -584,7 +584,7 @@ test("show finds a change by ID and returns each document status and path", asyn
 
     await addChange(fixture, { repository: "third-repo", folder: "NCH-0007-duplicate" });
     const duplicate = runCli(fixture, ["show", "NCH-0007"]);
-    assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+    assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
     assert.ok(duplicate.stderr.includes("more than one change folder"), duplicate.stderr);
   });
 });

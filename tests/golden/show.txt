@@ -100,7 +100,7 @@ ERROR: expected <KEY>-<NNNN>
 ## invalid change ID (--json)
 $ logbook "show" "nbr-1" "--json"
 --- stdout
-{"error":"expected <KEY>-<NNNN>"}
+{"error":{"code":"usage","message":"expected <KEY>-<NNNN>","details":{}}}
 
 --- stderr
 
@@ -113,16 +113,16 @@ $ logbook "show" "NBR-0099"
 --- stderr
 ERROR: change not found: NBR-0099
 
---- exit: 1
+--- exit: 2
 
 ## unknown change (--json)
 $ logbook "show" "NBR-0099" "--json"
 --- stdout
-{"error":"change not found: NBR-0099"}
+{"error":{"code":"not-found","message":"change not found: NBR-0099","details":{}}}
 
 --- stderr
 
---- exit: 1
+--- exit: 2
 
 ## change ID used twice
 $ logbook "show" "NBR-0001"
@@ -131,16 +131,16 @@ $ logbook "show" "NBR-0001"
 --- stderr
 ERROR: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBR-0001-copy
 
---- exit: 1
+--- exit: 3
 
 ## change ID used twice (--json)
 $ logbook "show" "NBR-0001" "--json"
 --- stdout
-{"error":"change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBR-0001-copy"}
+{"error":{"code":"refused","message":"change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBR-0001-copy","details":{}}}
 
 --- stderr
 
---- exit: 1
+--- exit: 3
 
 ## without change ID
 $ logbook "show"
@@ -149,16 +149,16 @@ $ logbook "show"
 --- stderr
 ERROR: show requires <change-id>
 
---- exit: 2
+--- exit: 1
 
 ## without change ID (--json)
 $ logbook "show" "--json"
 --- stdout
-{"error":"show requires <change-id>"}
+{"error":{"code":"usage","message":"show requires <change-id>","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## with two change IDs
 $ logbook "show" "NBR-0001" "NBR-0002"
@@ -167,16 +167,16 @@ $ logbook "show" "NBR-0001" "NBR-0002"
 --- stderr
 ERROR: show requires <change-id>
 
---- exit: 2
+--- exit: 1
 
 ## with two change IDs (--json)
 $ logbook "show" "NBR-0001" "NBR-0002" "--json"
 --- stdout
-{"error":"show requires <change-id>"}
+{"error":{"code":"usage","message":"show requires <change-id>","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## without volume
 $ logbook "show" "NBR-0001"
@@ -185,16 +185,16 @@ $ logbook "show" "NBR-0001"
 --- stderr
 ERROR: change not found: NBR-0001
 
---- exit: 1
+--- exit: 2
 
 ## without volume (--json)
 $ logbook "show" "NBR-0001" "--json"
 --- stdout
-{"error":"change not found: NBR-0001"}
+{"error":{"code":"not-found","message":"change not found: NBR-0001","details":{}}}
 
 --- stderr
 
---- exit: 1
+--- exit: 2
 
 ## change with invalid documents
 $ logbook "show" "NBR-0002"

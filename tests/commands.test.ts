@@ -234,7 +234,7 @@ describe("check", () => {
   test("reports a document that cannot be read", async () => {
     const store = sampleStore().setReadError("nautilus-bridge", "NBR-0003-after-gap", "plan", "TypeError: bad bytes");
     const result = await check(oneVolume(store));
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 3);
     assert.equal(result.ok, false);
     assert.deepEqual(result.errors, ["volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap/plan.md: TypeError: bad bytes"]);
   });
@@ -266,7 +266,7 @@ describe("check", () => {
     const store = sampleStore();
     store.rootExists = false;
     assert.deepEqual(await check(oneVolume(store)), {
-      exitCode: 1,
+      exitCode: 3,
       ok: false,
       errors: ["Logbook root not found: /logbook"],
       warnings: [],

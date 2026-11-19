@@ -9,6 +9,7 @@ import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../comm
 import type { WriteResult } from "../commands/write-flow.ts";
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
 import type { ClaimValues, ImplementationValues } from "../domain/edits.ts";
+import { exitCodeOf, LogbookError } from "../domain/errors.ts";
 import type { ListFilters } from "../domain/records.ts";
 
 // The terminal adapter: argument parsing, help text, and text or JSON output.
@@ -363,8 +364,16 @@ export function renderCheck(output: Output, json: boolean, result: CheckResult, 
   return result.exitCode;
 }
 
-export function renderError(output: Output, json: boolean, error: unknown): void {
-  const message = error instanceof Error ? error.message : String(error);
-  if (json) writeJson(output, { error: message });
-  else output.stderr(`ERROR: ${message}\n`);
+/**
+ * Writes a failure as a typed error object with `--json`, or as prose on
+ * standard error, and returns its category's exit code. An error that is not
+ * a Logbook error is external.
+ */
+export function renderError(output: Output, json: boolean, error: unknown): number {
+  const typed = error instanceof LogbookError
+    ? error
+    : new LogbookError("external", error instanceof Error ? error.message : String(error));
+  if (json) writeJson(output, { error: { code: typed.code, message: typed.message, details: typed.details } });
+  else output.stderr(`ERROR: ${typed.message}\n`);
+  return exitCodeOf(typed.code);
 }

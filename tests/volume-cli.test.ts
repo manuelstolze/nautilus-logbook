@@ -40,7 +40,7 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
   const invalid = await run(root, ["init", "Bad_Name"]);
   assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
   const duplicate = await run(root, ["init", "work"]);
-  assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+  assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
 
   const volume = join(root, "local", "volumes", "work");
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
@@ -124,7 +124,7 @@ test("new requires a volume for two unknown repositories and keeps known reposit
   assert.equal(JSON.parse(first.stdout).volume, "private");
 
   const wrongVolume = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--volume", "work"]);
-  assert.equal(wrongVolume.status, 1, wrongVolume.stdout + wrongVolume.stderr);
+  assert.equal(wrongVolume.status, 3, wrongVolume.stdout + wrongVolume.stderr);
   assert.match(wrongVolume.stderr, /belongs to volume 'private'/);
 
   const second = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--json"]);

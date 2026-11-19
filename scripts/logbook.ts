@@ -45,7 +45,6 @@ import { show, showDocument } from "../src/commands/show.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { writeDocument } from "../src/commands/write.ts";
 import type { Volume } from "../src/commands/ports.ts";
-import { LogbookError } from "../src/domain/errors.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = new VolumeRegistryFile(ROOT);
@@ -121,8 +120,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
         return renderSync(output, json, await sync(ports, setting));
     }
   } catch (error) {
-    renderError(output, json, error);
-    return error instanceof LogbookError ? 1 : 2;
+    return renderError(output, json, error);
   }
 }
 

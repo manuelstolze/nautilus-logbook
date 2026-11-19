@@ -117,16 +117,16 @@ $ logbook "list" "--status" "finished"
 --- stderr
 ERROR: invalid status filter: finished
 
---- exit: 2
+--- exit: 1
 
 ## invalid status (--json)
 $ logbook "list" "--status" "finished" "--json"
 --- stdout
-{"error":"invalid status filter: finished"}
+{"error":{"code":"usage","message":"invalid status filter: finished","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## unknown option
 $ logbook "list" "--owner" "someone"
@@ -135,16 +135,16 @@ $ logbook "list" "--owner" "someone"
 --- stderr
 ERROR: unknown list option: --owner
 
---- exit: 2
+--- exit: 1
 
 ## unknown option (--json)
 $ logbook "list" "--owner" "someone" "--json"
 --- stdout
-{"error":"unknown list option: --owner"}
+{"error":{"code":"usage","message":"unknown list option: --owner","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## option without value
 $ logbook "list" "--repo"
@@ -153,16 +153,16 @@ $ logbook "list" "--repo"
 --- stderr
 ERROR: missing value for --repo
 
---- exit: 2
+--- exit: 1
 
 ## option without value (--json)
 $ logbook "list" "--repo" "--json"
 --- stdout
-{"error":"missing value for --repo"}
+{"error":{"code":"usage","message":"missing value for --repo","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## empty Logbook without volume
 $ logbook "list"

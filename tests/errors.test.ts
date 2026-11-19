@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { renderError } from "../src/adapters/cli.ts";
 import { CommandError, ERROR_CODES, exitCodeOf, LogbookError, rewrap } from "../src/domain/errors.ts";
 
 describe("error codes", () => {
@@ -39,5 +40,31 @@ describe("error codes", () => {
     assert.deepEqual([wrapped.code, wrapped.message, wrapped.details], ["push-rejected", "no claim was made: rejected", { volume: "private" }]);
     const other = rewrap(new Error("crash"), "no claim was made: crash");
     assert.deepEqual([other.code, other.category, other.message], ["external", "external", "no claim was made: crash"]);
+  });
+});
+
+describe("renderError", () => {
+  function render(json: boolean, error: unknown): { exitCode: number; stdout: string; stderr: string } {
+    let stdout = "";
+    let stderr = "";
+    const exitCode = renderError({ stdout: (text) => void (stdout += text), stderr: (text) => void (stderr += text) }, json, error);
+    return { exitCode, stdout, stderr };
+  }
+
+  test("prints a Logbook error's code, message, and details with --json", () => {
+    assert.deepEqual(render(true, new LogbookError("change-not-found", "change not found: NLO-0009", { change_id: "NLO-0009" })), {
+      exitCode: 2,
+      stdout: '{"error":{"code":"change-not-found","message":"change not found: NLO-0009","details":{"change_id":"NLO-0009"}}}\n',
+      stderr: "",
+    });
+  });
+
+  test("treats any other error as external", () => {
+    assert.deepEqual(render(true, new Error("disk full")), {
+      exitCode: 4,
+      stdout: '{"error":{"code":"external","message":"disk full","details":{}}}\n',
+      stderr: "",
+    });
+    assert.deepEqual(render(false, "odd"), { exitCode: 4, stdout: "", stderr: "ERROR: odd\n" });
   });
 });

@@ -82,7 +82,7 @@ ERROR: next needs both --repo and --slug, or neither
 ## only repository (--json)
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--json"
 --- stdout
-{"error":"next needs both --repo and --slug, or neither"}
+{"error":{"code":"usage","message":"next needs both --repo and --slug, or neither","details":{}}}
 
 --- stderr
 
@@ -100,7 +100,7 @@ ERROR: next needs both --repo and --slug, or neither
 ## only slug (--json)
 $ logbook "next" "NBR" "--slug" "new-thing" "--json"
 --- stdout
-{"error":"next needs both --repo and --slug, or neither"}
+{"error":{"code":"usage","message":"next needs both --repo and --slug, or neither","details":{}}}
 
 --- stderr
 
@@ -118,7 +118,7 @@ ERROR: invalid repository key: nbr (expected <KEY>)
 ## invalid key (--json)
 $ logbook "next" "nbr" "--json"
 --- stdout
-{"error":"invalid repository key: nbr (expected <KEY>)"}
+{"error":{"code":"usage","message":"invalid repository key: nbr (expected <KEY>)","details":{}}}
 
 --- stderr
 
@@ -136,7 +136,7 @@ ERROR: invalid repository key: N (expected <KEY>)
 ## invalid key with repository and slug (--json)
 $ logbook "next" "N" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
 --- stdout
-{"error":"invalid repository key: N (expected <KEY>)"}
+{"error":{"code":"usage","message":"invalid repository key: N (expected <KEY>)","details":{}}}
 
 --- stderr
 
@@ -154,7 +154,7 @@ ERROR: invalid repository ID: Nautilus_Bridge (expected lowercase kebab-case)
 ## invalid repository ID (--json)
 $ logbook "next" "NBR" "--repo" "Nautilus_Bridge" "--slug" "new-thing" "--json"
 --- stdout
-{"error":"invalid repository ID: Nautilus_Bridge (expected lowercase kebab-case)"}
+{"error":{"code":"usage","message":"invalid repository ID: Nautilus_Bridge (expected lowercase kebab-case)","details":{}}}
 
 --- stderr
 
@@ -172,7 +172,7 @@ ERROR: invalid slug: New-Thing (expected lowercase kebab-case)
 ## invalid slug (--json)
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "New-Thing" "--json"
 --- stdout
-{"error":"invalid slug: New-Thing (expected lowercase kebab-case)"}
+{"error":{"code":"usage","message":"invalid slug: New-Thing (expected lowercase kebab-case)","details":{}}}
 
 --- stderr
 
@@ -185,16 +185,16 @@ $ logbook "next"
 --- stderr
 ERROR: next requires a key
 
---- exit: 2
+--- exit: 1
 
 ## without key (--json)
 $ logbook "next" "--json"
 --- stdout
-{"error":"next requires a key"}
+{"error":{"code":"usage","message":"next requires a key","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## option instead of key
 $ logbook "next" "--repo" "nautilus-bridge"
@@ -203,16 +203,16 @@ $ logbook "next" "--repo" "nautilus-bridge"
 --- stderr
 ERROR: next requires a key
 
---- exit: 2
+--- exit: 1
 
 ## option instead of key (--json)
 $ logbook "next" "--repo" "nautilus-bridge" "--json"
 --- stdout
-{"error":"next requires a key"}
+{"error":{"code":"usage","message":"next requires a key","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## unknown option
 $ logbook "next" "NBR" "--title" "x"
@@ -221,16 +221,16 @@ $ logbook "next" "NBR" "--title" "x"
 --- stderr
 ERROR: unknown next option: --title
 
---- exit: 2
+--- exit: 1
 
 ## unknown option (--json)
 $ logbook "next" "NBR" "--title" "x" "--json"
 --- stdout
-{"error":"unknown next option: --title"}
+{"error":{"code":"usage","message":"unknown next option: --title","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## option without value
 $ logbook "next" "NBR" "--repo"
@@ -239,16 +239,16 @@ $ logbook "next" "NBR" "--repo"
 --- stderr
 ERROR: missing value for --repo
 
---- exit: 2
+--- exit: 1
 
 ## option without value (--json)
 $ logbook "next" "NBR" "--repo" "--json"
 --- stdout
-{"error":"missing value for --repo"}
+{"error":{"code":"usage","message":"missing value for --repo","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1
 
 ## without volume
 $ logbook "next" "NBR"

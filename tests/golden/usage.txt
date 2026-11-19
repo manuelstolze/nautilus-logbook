@@ -283,13 +283,13 @@ $ logbook "view"
 --- stderr
 ERROR: unknown command: view
 
---- exit: 2
+--- exit: 1
 
 ## unknown command (--json)
 $ logbook "view" "--json"
 --- stdout
-{"error":"unknown command: view"}
+{"error":{"code":"usage","message":"unknown command: view","details":{}}}
 
 --- stderr
 
---- exit: 2
+--- exit: 1

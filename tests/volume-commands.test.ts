@@ -190,7 +190,7 @@ describe("combined volume snapshot", () => {
     privateStore.addChange("other-repository", "NLO-0003-same-key");
     privateStore.addChange("duplicate-id", "NLO-0001-duplicate");
     const result = await check(ports);
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 3);
     assert.ok(result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")));
     assert.ok(result.errors.some((error) => error.includes("key 'NLO' is used in more than one repository")));
     assert.ok(result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")));
