@@ -152,7 +152,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | Command | Purpose |
 | --- | --- |
 | `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. |
-| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. |
+| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, each volume also has `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
 | `list` | List changes. Filters: `--repo`, `--status`, `--volume`. |
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next free change ID across all volumes. With `--repo` and `--slug`, also print the volume-relative folder path. It does not create anything. |
@@ -242,7 +242,7 @@ Each write command prints one line by default. With `--json`, it returns `id`, `
 The Logbook syncs each registered volume with its own remote when that volume has an upstream. It acts only when a command runs.
 
 - **On write.** A write command pulls and pushes only the volume that holds its change. A pull only fast-forwards. When local commits and the remote have diverged, the command rebases the local commits onto the remote once and runs the check. A conflicting rebase is aborted and the command stops; a failed check, for example two changes with the same ID across volumes, stops it too. A rejected push is rebased once, checked, and pushed again. The Logbook never force-pushes.
-- **On read.** `list`, `show`, `next`, and `check` pull each registered volume that has an upstream when that volume's last fetch is older than the sync interval. The interval applies separately to every volume. Reads only fast-forward and never push. When a remote cannot be reached or has diverged, they read the local state and warn with the volume name.
+- **On read.** `list`, `show`, `next`, and `check` sync a volume only when it has an upstream, syncing is on, and its last fetch is older than the interval. The interval applies separately to every volume. A read fast-forwards a volume that is behind. If the branch has diverged, it rebases the local commits, runs the Logbook check, and pushes them. It never force-pushes. A dirty volume may fast-forward, but a read does not rebase or push it. A held lock skips sync without a warning. A conflict or other sync failure warns with the volume name and reason, leaves the local state for the read, and does not stop reads of other volumes.
 - **`sync`.** `logbook sync` pulls and pushes each registered volume. It reports each volume. If a volume cannot be reached, it warns and continues with the other volumes.
 - **Unreachable remote on write.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit in that volume.
 - **No prompts.** Git runs with `GIT_TERMINAL_PROMPT=0` and, when `GIT_SSH_COMMAND` is not set, `ssh -o BatchMode=yes`. A fetch or push stops after 60 seconds.

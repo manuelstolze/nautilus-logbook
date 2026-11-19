@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
-import { git } from "./helpers/git.ts";
+import { bareRemote, git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
@@ -26,9 +26,10 @@ async function fixture(): Promise<string> {
   return root;
 }
 
-function run(root: string, args: string[]) {
+function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   return spawnSync(process.execPath, [TSX_CLI, join(root, "scripts", "logbook.ts"), ...args], {
     cwd: outside,
+    env: { ...process.env, ...env },
     encoding: "utf8",
   });
 }
@@ -57,8 +58,34 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
     changes: 0,
     is_git_repository: true,
     has_upstream: false,
+    sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
   }]);
   assert.ok(!listed.stdout.includes(volume));
+  assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
+});
+
+test("volumes reports off from local data without contacting the remote", async () => {
+  const root = await fixture();
+  const remote = await bareRemote(outside);
+  const volume = join(outside, "volume");
+  git(outside, "clone", "--quiet", "--branch", "main", remote, volume);
+  git(volume, "fetch", "--quiet");
+  assert.equal((await run(root, ["init", "private", volume])).status, 0);
+  const fetchHead = join(volume, ".git", "FETCH_HEAD");
+  const before = (await stat(fetchHead)).mtimeMs;
+  git(volume, "remote", "set-url", "origin", join(outside, "missing.git"));
+
+  const result = await run(root, ["volumes", "--json"], { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "off" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const [listed] = JSON.parse(result.stdout);
+  assert.deepEqual(listed.sync, {
+    state: "off",
+    ahead: 0,
+    behind: 0,
+    last_fetch_seconds_ago: listed.sync.last_fetch_seconds_ago,
+  });
+  assert.equal(typeof listed.sync.last_fetch_seconds_ago, "number");
+  assert.equal((await stat(fetchHead)).mtimeMs, before);
 });
 
 test("init registers an existing Git repository without changing its history", async () => {
@@ -81,6 +108,7 @@ test("init registers an existing Git repository without changing its history", a
     changes: 0,
     is_git_repository: true,
     has_upstream: false,
+    sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
   }]);
 });
 

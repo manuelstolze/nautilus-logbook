@@ -49,6 +49,8 @@ export interface ChangesGit {
   isRepository(): Promise<boolean>;
   /** The upstream of the current branch, such as `origin/main`, or null without one. */
   upstream(): Promise<string | null>;
+  /** Commit counts on each side of the last fetched upstream, or null without one. */
+  aheadBehind(): Promise<{ ahead: number; behind: number } | null>;
   /** The paths, relative to this volume, that have uncommitted edits or are untracked. */
   isDirty(paths: string[]): Promise<string[]>;
   /** Seconds since the remote was last fetched, or null when it never was. */

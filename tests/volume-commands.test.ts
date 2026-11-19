@@ -9,6 +9,8 @@ import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { writeDocument } from "../src/commands/write.ts";
+import { listVolumes } from "../src/commands/volume-admin.ts";
+import type { VolumeRegistration, VolumeRegistry } from "../src/commands/ports.ts";
 import { CommandError } from "../src/domain/change.ts";
 import type { VolumePorts } from "../src/commands/ports.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
@@ -44,6 +46,50 @@ const APPROVED = {
   spec: "status: approved\napproved: 2026-11-01",
   plan: "status: approved\napproved: 2026-11-01",
 };
+
+describe("volume summary", () => {
+  test("reports each cached sync state without fetching", async () => {
+    const names = ["synced", "ahead", "behind", "diverged", "off", "none"];
+    const registrations = names.map((name) => ({ name, path: `/${name}` }));
+    const stores = new Map(names.map((name) => [name, new MemoryStore(name)]));
+    const gits = new Map(names.map((name) => [name, new FakeGit()]));
+    const configure = (name: string, local: string[], tracking: string[], fetchAge: number | null) => {
+      const git = gits.get(name)!;
+      git.local = local;
+      git.tracking = tracking;
+      git.fetchAge = fetchAge;
+    };
+    configure("synced", ["base"], ["base"], 0);
+    configure("ahead", ["base", "local"], ["base"], 1);
+    configure("behind", ["base"], ["base", "remote"], null);
+    configure("diverged", ["base", "local"], ["base", "remote"], 12);
+    configure("off", ["base", "local"], ["base"], 4);
+    gits.get("none")!.upstreamName = null;
+
+    const registry: VolumeRegistry = {
+      list: async () => registrations,
+      register: async (): Promise<VolumeRegistration> => { throw new Error("not used"); },
+    };
+    const openVolume = (name: string) => ({ store: stores.get(name)!, git: gits.get(name)! });
+    const active = await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume });
+    assert.deepEqual(active.volumes.map(({ name, sync }) => [name, sync]), [
+      ["synced", { state: "synced", ahead: 0, behind: 0, last_fetch_seconds_ago: 0 }],
+      ["ahead", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 1 }],
+      ["behind", { state: "behind", ahead: 0, behind: 1, last_fetch_seconds_ago: null }],
+      ["diverged", { state: "diverged", ahead: 1, behind: 1, last_fetch_seconds_ago: 12 }],
+      ["off", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 4 }],
+      ["none", { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null }],
+    ]);
+
+    const disabled = await listVolumes({ registry, setting: { type: "off" }, openVolume });
+    assert.equal(disabled.volumes.find(({ name }) => name === "off")?.sync.state, "off");
+    assert.equal(disabled.volumes.find(({ name }) => name === "none")?.sync.state, "none");
+    for (const git of gits.values()) {
+      assert.equal(git.calls.includes("fetchRemote"), false);
+      assert.equal(git.calls.includes("push"), false);
+    }
+  });
+});
 
 describe("volume selection", () => {
   test("requires an explicit volume when there is more than one", async () => {
