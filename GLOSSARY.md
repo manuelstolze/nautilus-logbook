@@ -94,7 +94,7 @@ A recorded change with an approved specification, plan, and task list that the c
 _Avoid_: Auto change, scheduled change
 
 **Claim**:
-The record that one machine has taken a change for delegation, recorded in `claimed-by` with the machine name. A change has at most one claim, which counts only once every other machine can see it. Claims never expire; only the change owner releases one.
+The record that one machine has taken a change for delegation, recorded in `claimed-by` with the machine name. A change has at most one claim. When the change's volume has an upstream, the claim counts only once it is pushed there; without one, the local commit is the claim. Claims never expire; only the change owner releases one.
 _Avoid_: Lock, lease, reservation
 
 **Machine name**:
