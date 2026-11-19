@@ -16,6 +16,7 @@ function isPrefix(prefix: string[], history: string[]): boolean {
 export class FakeGit implements ChangesGit {
   repository = true;
   upstreamName: string | null = "origin/main";
+  remoteUrl = "git@example.test:repo.git";
   local = ["base"];
   tracking = ["base"];
   remote = ["base"];
@@ -121,6 +122,12 @@ export class FakeGit implements ChangesGit {
     this.remote = [...this.local];
     this.tracking = [...this.local];
     return { type: "ok", changed };
+  }
+
+  async publishedHead(): Promise<{ remote: string; commit: string } | null> {
+    this.calls.push("publishedHead");
+    if (!this.repository || this.upstreamName === null || !isPrefix(this.local, this.tracking)) return null;
+    return { remote: this.remoteUrl, commit: this.local[this.local.length - 1] };
   }
 
   async head(): Promise<string> {
