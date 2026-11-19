@@ -46,8 +46,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
 - Affected guidance: docs/structure.md, README.md, and the logbook-status skill.
 - Open follow-up: the Bridge changes that use the fields: delegation that stops on
   unfinished prerequisites, the merge request watcher, and queued delegation with
-  the claim. (closed: NBR-0023, NBR-0024, NBR-0025) The list of checks in
-  CONTRIBUTING.md does not name the new fields yet. (open)
+  the claim. (closed: NBR-0023, NBR-0024, NBR-0025) The list of checks in CONTRIBUTING.md does not name the new fields yet. (open)
 
 3.2.0 (2026-11-13)
 - Version: 3.1.0 → 3.2.0
@@ -55,8 +54,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
   in `src/domain/` and `src/commands/` does no I/O, files and Git are reached only
   through ports, and a test enforces the rule (ADR 0001).
 - Affected guidance: docs/structure.md and CONTRIBUTING.md.
-- Open follow-up: plan NLO-0007 again on the new layout, and the Bridge. (closed:
-  NLO-0007 and nautilus-bridge ADR 0014)
+- Open follow-up: plan NLO-0007 again on the new layout, and the Bridge. (closed: NLO-0007 and nautilus-bridge ADR 0014)
 
 3.1.0 (2026-11-12)
 - Version: 3.0.0 → 3.1.0
@@ -66,8 +64,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
   after that switch.
 - Affected guidance: none.
 - Open follow-up: the Logbook change that adds the commands, the Bridge change that
-  uses them (closed: NLO-0007 and NBR-0022), and the Logbook change that removes the
-  paths. (open)
+  uses them, and the Logbook change that removes the paths. (closed: NLO-0007 and NBR-0022 for the commands and their use; open for removing the paths)
 
 3.0.0 (2026-11-12)
 - Version: 2.0.0 → 3.0.0
@@ -80,8 +77,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
   commands and change with the follow-up.
 - Open follow-up: a change that adds commands to create changes, read and write
   document text, approve, set statuses and implementation fields, commit, and
-  `logbook sync` (closed: NLO-0007), and removes document paths from `list --json` and
-  `show --json` (open).
+  `logbook sync`, and removes document paths from `list --json` and `show --json`. (closed: NLO-0007 for the commands; open for removing the paths)
 
 2.0.0 (2026-11-12)
 - Version: 1.1.0 → 2.0.0
@@ -100,8 +96,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
   requests, and never contacts a Git host.
 - Affected guidance: none in this change.
 - Open follow-up: NLO-0006 adds the fields. It updates docs/structure.md, which repeats the
-  small-fix list, and should update the list of checks in CONTRIBUTING.md. (closed:
-  NLO-0006)
+  small-fix list, and should update the list of checks in CONTRIBUTING.md. (closed: NLO-0006)
 
 1.0.1 (2026-11-12)
 - Version: 1.0.0 → 1.0.1
