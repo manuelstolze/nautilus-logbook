@@ -124,7 +124,7 @@ The specification's status is the status of the whole change.
 1. **Draft the specification and plan together.** Both start as `draft`.
 2. **Approve them together.** One approval by the change owner sets both to `approved` with the same `approved` date. The agent records it with `logbook approve <change-id> spec plan`, which commits in the change's volume.
 3. **Draft the task list** only after the specification and plan are approved. The change owner approves it separately, recorded with `logbook approve <change-id> tasks`.
-4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`. The Bridge's `bridge merge-request` command also sets it to `done` once the merge request is merged.
+4. **Finish the change.** With the `logbook-status` skill, the change owner sets the specification to `done` or `abandoned`. The Bridge's watcher (`bridge watch`) also sets it to `done` once the merge request is merged; `bridge merge-request` does the same once when no watcher runs (nautilus-bridge ADR 0010).
 
 ### Changes after approval
 
@@ -148,7 +148,7 @@ The Git history of the change's volume keeps every earlier version.
 A change is `done` once its implementation is merged into the target repository. Two ways set the status:
 
 - The `logbook-status` skill sets a specification to `done` or `abandoned`. It always asks the change owner to confirm first.
-- The Bridge's `bridge merge-request` command sets an `approved` specification to `done` when its `merge-request-status` is `merged` and the plan and task list are approved. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done, because the change owner merges it on the host ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). It asks for no extra confirmation.
+- The Bridge's watcher (`bridge watch`) sets an `approved` specification to `done` when its `merge-request-status` is `merged` and the plan and task list are approved. When no watcher runs, the Bridge's `bridge merge-request` command does the same once (nautilus-bridge ADR 0010). A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done, because the change owner merges it on the host ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). Neither asks for extra confirmation.
 
 The statuses have these conditions:
 
