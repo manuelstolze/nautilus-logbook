@@ -15,11 +15,11 @@ status: draft
 
 ## Requirements
 
-1. <What the change must do.>
+- **R1** — <what the change must do.>
 
 ## Acceptance criteria
 
-- <An observable result that shows a requirement is met.>
+- **AC1** — <an observable result that shows a requirement is met.> (R1)
 
 ## Context and constraints
 
