@@ -12,7 +12,6 @@ import { bareRemote, git, subjects } from "./helpers/git.ts";
 // Logbook whose changes/ is a real Git repository.
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 
 type Logbook = { root: string; changes: string };
 type Run = { status: number | null; stdout: string; stderr: string };
@@ -49,7 +48,7 @@ async function withLogbook(run: (logbook: Logbook, outside: string) => Promise<v
 function logbook(book: Logbook, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Run {
   const env = { ...process.env, ...options.env };
   if (!options.env || !("NAUTILUS_LOGBOOK_SYNC_INTERVAL" in options.env)) delete env.NAUTILUS_LOGBOOK_SYNC_INTERVAL;
-  const result = spawnSync(process.execPath, [TSX_CLI, join(book.root, "scripts", "logbook.ts"), ...args], {
+  const result = spawnSync(process.execPath, [join(book.root, "scripts", "logbook.ts"), ...args], {
     cwd: dirname(book.root),
     env,
     input: options.input ?? "",

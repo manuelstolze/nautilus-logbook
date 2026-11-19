@@ -32,7 +32,11 @@ export class MemoryStore implements ChangeStore {
   readonly written: string[] = [];
   private readonly repositories = new Map<string, Map<string, FakeChange>>();
 
-  constructor(readonly volumeName = "private") {}
+  readonly volumeName: string;
+
+  constructor(volumeName = "private") {
+    this.volumeName = volumeName;
+  }
 
   /** Adds an empty target repository folder in this volume. */
   addRepository(repository: string): this {

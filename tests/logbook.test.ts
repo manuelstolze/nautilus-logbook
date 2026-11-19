@@ -9,7 +9,6 @@ import { git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const VOLUME_DIR = join("local", "volumes", "private");
 
 type Fixture = {
@@ -76,7 +75,7 @@ function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = 
   const env = { ...process.env, ...extraEnv };
   if (!("NAUTILUS_CHARTS" in extraEnv)) delete env.NAUTILUS_CHARTS;
   if (!("NAUTILUS_HOME" in extraEnv)) delete env.NAUTILUS_HOME;
-  return spawnSync(process.execPath, [TSX_CLI, fixture.script, ...args], {
+  return spawnSync(process.execPath, [fixture.script, ...args], {
     cwd: fixture.outside,
     env,
     encoding: "utf8",
@@ -114,7 +113,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
 }
 
 test("importing logbook does not run the CLI", () => {
-  const result = spawnSync(process.execPath, [TSX_CLI, "--eval", `import ${JSON.stringify(SOURCE_SCRIPT)};`], {
+  const result = spawnSync(process.execPath, ["--eval", `import ${JSON.stringify(SOURCE_SCRIPT)};`], {
     cwd: PROJECT_ROOT,
     encoding: "utf8",
   });

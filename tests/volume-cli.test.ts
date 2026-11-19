@@ -3,12 +3,10 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 import { bareRemote, git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 let outside: string;
 
 afterEach(async () => {
@@ -27,7 +25,7 @@ async function fixture(): Promise<string> {
 }
 
 function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
-  return spawnSync(process.execPath, [TSX_CLI, join(root, "scripts", "logbook.ts"), ...args], {
+  return spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), ...args], {
     cwd: outside,
     env: { ...process.env, ...env },
     encoding: "utf8",
