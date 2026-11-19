@@ -93,6 +93,14 @@ for skill in .agents/skills/logbook-status .agents/skills/engineering/*; do
 done
 ```
 
+The skills in `.agents/skills/engineering/` are copies from nautilus-bridge, which is their source. Change them in the Bridge first, then copy the folder unchanged into the Logbook, in a change to the Logbook:
+
+```bash
+rsync -a --delete "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .agents/skills/engineering/
+```
+
+`grill-me` and `grill-with-docs` are shortcuts for the change owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
+
 ## Tooling
 
 The tooling is written in TypeScript. It needs Node 26 or later. Install dependencies once with:
@@ -100,7 +108,7 @@ The tooling is written in TypeScript. It needs Node 26 or later. Install depende
 The TypeScript, `@types/node`, and `tsx` versions follow the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain).
 
 ```bash
-npm install
+npm ci
 ```
 
 Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`. Use `node:test` for tests. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it.
