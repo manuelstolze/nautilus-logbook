@@ -164,7 +164,7 @@ $ logbook "list" "--repo" "--json"
 
 --- exit: 2
 
-## empty Logbook without changes/
+## empty Logbook without volume
 $ logbook "list"
 --- stdout
 No changes.
@@ -173,7 +173,7 @@ No changes.
 
 --- exit: 0
 
-## empty Logbook without changes/ (--json)
+## empty Logbook without volume (--json)
 $ logbook "list" "--json"
 --- stdout
 []
@@ -182,7 +182,7 @@ $ logbook "list" "--json"
 
 --- exit: 0
 
-## empty Logbook with changes/
+## empty Logbook with empty volume
 $ logbook "list"
 --- stdout
 No changes.
@@ -191,7 +191,7 @@ No changes.
 
 --- exit: 0
 
-## empty Logbook with changes/ (--json)
+## empty Logbook with empty volume (--json)
 $ logbook "list" "--json"
 --- stdout
 []
