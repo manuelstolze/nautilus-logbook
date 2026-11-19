@@ -1,6 +1,15 @@
 <!--
 Sync Impact Report
 
+4.0.1 (2026-11-19)
+- Version: 4.0.0 → 4.0.1
+- Changed rules: V drops the sentence that the Bridge still writes in
+  `changes/` directly, which is no longer true, and the reference to that
+  switch. The rule's meaning stays the same (NLO-0016).
+- Affected guidance: none.
+- Open follow-up: the Logbook change that removes the document paths from
+  `list --json` and `show --json`.
+
 4.0.0 (2026-11-18)
 - Version: 3.4.0 → 4.0.0
 - Changed rules: II now places change documents in named, independent volumes
@@ -104,7 +113,7 @@ Sync Impact Report
 
 # nautilus-logbook Constitution
 
-Version 4.0.0
+Version 4.0.1
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -148,7 +157,7 @@ Work that belongs to another module goes to that module.
 
 Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006).
 
-Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. Until the Bridge change that switches to these commands lands, the Bridge still writes in `changes/` directly. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them after that switch.
+Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them.
 
 ### VI. The core does no I/O
 
