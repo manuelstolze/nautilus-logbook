@@ -72,13 +72,13 @@ Include exactly one matching emoji and type. Use `logbook` as the scope, or a na
 Read [docs/structure.md](./docs/structure.md) for the layout, statuses, and approval flow. Change documents live in named volumes, as [rule II of the constitution](./CONSTITUTION.md#ii-change-documents-live-only-in-volumes) sets out. Register a volume from the Logbook root:
 
 ```bash
-npm run logbook -- init private
-npm run logbook -- volumes
+logbook init private
+logbook volumes
 ```
 
-There is no default volume. A target repository stays in one volume. New repositories use `--volume <name>` when more than one volume is registered. Use `npm run logbook -- init <name> <path>` to register an existing Git repository or clone. The optional path may be absolute or relative to the Logbook root.
+There is no default volume. A target repository stays in one volume. New repositories use `--volume <name>` when more than one volume is registered. Use `logbook init <name> <path>` to register an existing Git repository or clone. The optional path may be absolute or relative to the Logbook root.
 
-Create a change with `npm run logbook -- new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits only in the volume that holds the change and syncs that volume with its remote. Do not edit documents or commit with Git in a volume yourself.
+Create a change with `logbook new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits only in the volume that holds the change and syncs that volume with its remote. Do not edit documents or commit with Git in a volume yourself.
 
 Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-change-owner-approves). Follow the [logbook-status skill](./.agents/skills/logbook-status/SKILL.md) to mark a change as done or abandoned.
 
@@ -103,15 +103,25 @@ rsync -a --delete "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .
 
 ## Tooling
 
-The tooling is written in TypeScript. It needs Node 26 or later. Install dependencies once with:
-
-The TypeScript, `@types/node`, and `tsx` versions follow the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain).
+The tooling is written in TypeScript. It needs Node 26 or later, which runs the TypeScript files directly by stripping their types. Use only syntax that Node can strip: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties. The TypeScript and `@types/node` versions follow the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain). Install dependencies once with:
 
 ```bash
 npm ci
 ```
 
+`bin/logbook.js` is the `logbook` command. It is plain JavaScript, so it can check the Node version before it loads the TypeScript files; the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+
 Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`. Use `node:test` for tests. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it.
+
+## Versions
+
+The Logbook has a semantic version in `package.json`, which `logbook --version` and `logbook describe --json` report. The version is the version of the Logbook's contract: its commands, options, `--json` fields, and error codes ([docs/structure.md](./docs/structure.md#errors-and-exit-codes)).
+
+- **Major:** a command, option, `--json` field, or error code is removed or changes its meaning.
+- **Minor:** a command, option, `--json` field, or error code is added.
+- **Patch:** a change that callers cannot see, such as a fix or a documentation change.
+
+A change that changes the contract sets the new version in `package.json` in its merge request. After the merge, the change owner tags the merge commit with `v<version>`, for example `git tag v1.0.0 && git push origin v1.0.0`.
 
 ## Validation
 

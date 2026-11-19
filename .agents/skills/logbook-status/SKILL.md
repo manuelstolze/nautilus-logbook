@@ -10,8 +10,8 @@ Use this skill when the change owner asks to finish or abandon a Logbook change,
 ## Find the change
 
 1. Identify the change ID in the form `<KEY>-<NNNN>`. Ask the change owner if it is unclear.
-2. From the Logbook root, run `npm run --silent logbook -- show <change-id>`. It prints each document's status.
-3. Read the documents with `npm run --silent logbook -- show <change-id> --document <spec|plan|tasks>` when they exist.
+2. Run `logbook show <change-id>`. It prints each document's status. `logbook describe --json` lists every command and error code.
+3. Read the documents with `logbook show <change-id> --document <spec|plan|tasks>` when they exist.
 
 Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
@@ -39,11 +39,11 @@ To release a claim, name the machine from `claimed-by` in `show --json`, for exa
 
 ## Set the status
 
-After the change owner confirms, run one command from the Logbook root:
+After the change owner confirms, run one command:
 
-- **Done:** `npm run --silent logbook -- done <change-id>`
-- **Abandoned:** `npm run --silent logbook -- abandon <change-id> --reason "<change owner's one-line reason>"`
-- **Release the claim:** `npm run --silent logbook -- release <change-id>`
+- **Done:** `logbook done <change-id>`
+- **Abandoned:** `logbook abandon <change-id> --reason "<change owner's one-line reason>"`
+- **Release the claim:** `logbook release <change-id>`
 
 The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in the volume that holds the change, and syncs that volume with its remote:
 
@@ -53,7 +53,7 @@ The command checks the conditions, changes only the specification's frontmatter,
 
 Do not edit the documents or run Git in a volume yourself.
 
-If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval or a document with uncommitted edits. If it says that the change's volume is not a Git repository, ask the change owner to restore or repair that volume before you retry.
+If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval (error code `approval-order`) or a document with uncommitted edits. If it says that the change's volume is not a Git repository, ask the change owner to restore or repair that volume before you retry.
 
 ## Report
 

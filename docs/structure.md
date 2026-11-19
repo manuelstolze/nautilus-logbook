@@ -143,7 +143,7 @@ A claim stays after a change is done; it records which machine delegated it. `lo
 
 ## The `logbook` service
 
-`scripts/logbook.ts` is the entry point over the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)). `init` registers a volume, and `volumes` lists the registered volumes. `list`, `show`, `next`, and `check` read changes across volumes. `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write changes or sync volumes. Commands that take a change ID find it in any registered volume. Paths in `list --json` and `show --json` are relative to that change's volume. Without registered volumes, `list`, `show`, and `next` behave as for an empty Logbook, and `check` gives the setup hint. It uses the Node.js standard library. Run a command with `npm run logbook -- <command>`. The `tsx` package runs the TypeScript file. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+The `logbook` command, `bin/logbook.js`, is the entry point. It is plain JavaScript: it checks the running Node version against `engines` in `package.json` and fails with the error code `unsupported-runtime` below it, before it loads `scripts/logbook.ts`, which runs the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)). `init` registers a volume, and `volumes` lists the registered volumes. `list`, `show`, `next`, and `check` read changes across volumes. `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write changes or sync volumes. Commands that take a change ID find it in any registered volume. Paths in `list --json` and `show --json` are relative to that change's volume. Without registered volumes, `list`, `show`, and `next` behave as for an empty Logbook, and `check` gives the setup hint. It uses the Node.js standard library. Run a command with `logbook <command>` from any folder once the command is linked into `~/.local/bin` ([README](../README.md#setup)). Node runs the TypeScript files directly by stripping their types. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
 The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `volume`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, `prerequisites`, `queued`, `claimed_by`, `repository`, `number`, `slug`, `path`, and `documents`. Document paths are relative to the volume. `ticket` and the five implementation fields come from `spec.md` and are `null` when absent. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, and `claimed_by` is the machine name or `null`. The text output does not show these fields. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
@@ -172,17 +172,19 @@ The service prints compact text with one line per change by default. `--json` pr
 | `claim <change-id> --machine <name> [--remote <url>] [--branch <name>]` | Set `claimed-by`, and `remote` and `branch` when given, in one commit. `--branch` may come without `--remote`; `--remote` needs `--branch`. It needs an approved specification, plan, and task list, but not the queue flag. It refuses a `done` or `abandoned` change, a change another machine claimed, and a different `remote` or `branch` for the same machine. The same claim again changes nothing and succeeds. See [Claims](#claims). |
 | `release <change-id>` | Remove `claimed-by` and keep `remote`, `branch`, and the merge request fields. It refuses a change that is not claimed. Run it only after the change owner confirms. |
 | `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. |
+| `describe` | Describe the module, its error codes, and its commands. See [The `describe` format](#the-describe-format). |
+| `--version` | Print `logbook <version>`; with `--json`, print `{"module": "logbook", "version": "<version>"}`. |
 
 `show` accepts a change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
 
 ```console
-$ npm run logbook -- next NLO --repo nautilus-logbook --slug example --volume work
+$ logbook next NLO --repo nautilus-logbook --slug example --volume work
 NLO-0005 work:nautilus-logbook/NLO-0005-example
-$ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example --volume work
+$ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 {"key":"NLO","next":"NLO-0005","volume":"work","path":"nautilus-logbook/NLO-0005-example"}
 ```
 
-`check` reports these errors and exits with code 1:
+`check` reports these errors and exits with code 3. Its report stays its output: text lines or `{"ok": false, "errors", "warnings"}`, not an error object.
 
 - Change folder names that do not match `<KEY>-<NNNN>-<slug>`, change IDs used by more than one folder, and change numbers below `0001`.
 - A repository folder whose changes use more than one key, or a key used in more than one repository folder.
@@ -213,9 +215,53 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example --vo
 
 Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume.
 
+### Errors and exit codes
+
+Every failure has an error code. Callers branch on the code, never on the message (nautilus-bridge ADR 0017). With `--json`, a failed command prints one object on standard output and nothing else:
+
+```json
+{"error": {"code": "claim-held", "message": "cannot claim NLO-0001: it is claimed by laptop-1", "details": {"change_id": "NLO-0001", "claimed_by": "laptop-1", "machine": "desktop"}}}
+```
+
+Without `--json`, it prints `ERROR: <message>` on standard error. Each code belongs to a category, and the category sets the exit code. A case that callers decide on has its own code; every other failure has its category's code. An unexpected error is `external`.
+
+| Code | Category | Exit | When | `details` |
+| --- | --- | --- | --- | --- |
+| `usage` | usage | 1 | An unknown command, a missing or invalid argument or option. | — |
+| `not-found` | not found | 2 | A missing document, or no volume is registered. | — |
+| `change-not-found` | not found | 2 | No change has the change ID. | `change_id` |
+| `volume-not-found` | not found | 2 | No volume with the name is registered. | `volume` |
+| `refused` | refused | 3 | A rule of the Logbook refuses the command, for example a `done` change or uncommitted edits. | — |
+| `claim-held` | refused | 3 | A machine holds the claim, or the same machine claimed it with another `remote` or `branch`. | `change_id`, `claimed_by`, `machine`, and for the second case `remote` and `branch` |
+| `claim-raced` | refused | 3 | The remote changed the claim while the claim was pushed. | `change_id`, `machine` |
+| `push-rejected` | refused | 3 | The remote rejected the push again after one rebase. | `volume` |
+| `invalid-document` | refused | 3 | A write would add `check` errors; nothing was changed. | `change_id`, `volume`, `errors` |
+| `approval-order` | refused | 3 | A document must be approved first, for example a task list before the specification and plan. | `change_id`, `documents` |
+| `external` | external | 4 | Git, a file, or the volume registry failed. | — |
+| `remote-unreachable` | external | 4 | The remote of a volume cannot be reached where the command needs it, as for `claim`. | `volume` |
+| `unsupported-runtime` | external | 4 | The running Node is below `engines` in `package.json`. | `required`, `running` |
+
+When `claim` removes its own commit after a failed push, the error keeps the code and `details` of the failure and its message starts with `no claim was made:`. A write that committed but could not push keeps them too.
+
+### The `describe` format
+
+`logbook describe --json` prints the contract in one object, read from the same command table as the argument parser and the help text:
+
+- `module` and `version`: `logbook` and the version from `package.json`.
+- `errors`: every error code with its `category`, `exit_code`, and `meaning`.
+- `commands`: every command with its `name`, `usage` (the help line), `summary`, `arguments` (the positional arguments as a JSON Schema array with `prefixItems`), `options` (the `--name value` options as a JSON Schema object, keyed by the name without `--`), `output` (`type`, `object` or `array`, and the `--json` output `fields` with a description each), and `errors` (the codes the command can fail with).
+
+`--json`, `--help`, and `--version` are global and appear in no command's options. Without `--json`, `describe` prints the same as prose.
+
+This is the model for the other modules: Charts and the Library copy the error object, the categories and exit codes, the `describe` format, `--version`, and the Node check in their own changes. Each module adds its own codes.
+
+### Versions
+
+The version in `package.json` is the version of this contract. [CONTRIBUTING.md](../CONTRIBUTING.md#versions) states when it changes and the tag step after the merge.
+
 ### Write commands
 
-Each write command prints one line by default. With `--json`, it returns `id`, `volume`, the `documents` it changed, the new `statuses` of the change's documents, the `commit`, and a `sync` object when it pulled, pushed, or warned. Errors exit with code 1 for an invalid request or a failed check, and 2 for an unexpected error.
+Each write command prints one line by default. With `--json`, it returns `id`, `volume`, the `documents` it changed, the new `statuses` of the change's documents, the `commit`, and a `sync` object when it pulled, pushed, or warned. Failures use the [error codes](#errors-and-exit-codes).
 
 - **Commits.** Each write command stages and commits only the documents it changed in the volume that holds the change. Writing identical text or recording unchanged values makes no commit.
 
@@ -234,7 +280,7 @@ Each write command prints one line by default. With `--json`, it returns `id`, `
   | `claim` | `🔧 chore(logbook): claim <change-id> on <machine>` |
   | `release` | `🔧 chore(logbook): release <change-id> claim` |
 
-- **Checks.** A write command runs the validation of `logbook check` on the result. When the write adds an error, it restores every file it touched, makes no commit, and reports the errors. Errors the Logbook already had do not count.
+- **Checks.** A write command runs the validation of `logbook check` on the result. When the write adds an error, it restores every file it touched, makes no commit, and fails with `invalid-document`, which lists the added errors in `details.errors`. Errors the Logbook already had do not count.
 - **Uncommitted edits.** A write command refuses to change a document that has uncommitted edits in its volume.
 - **Git.** Each registered volume is its own Git repository. A write command needs the Git repository of the change's volume.
 - **Lock.** Write and sync commands hold a lock in the volume they use. A second command waits up to 10 seconds, then stops with an error that names the volume. A lock left by a process that no longer runs is removed.
@@ -257,7 +303,7 @@ Warnings go to standard error in text output. `check --json` adds them to its `w
 
 A claim keeps two machines from delegating the same change. It counts only once it is pushed to the remote of the change's volume, so `claim` syncs more strictly than the other write commands:
 
-- **With an upstream.** `claim` pulls first and fails when the remote cannot be reached, so it sees another machine's claim before it writes. After it commits, it pushes. When the push fails for any reason, such as a rejected push whose rebase conflicts, an unreachable remote, or a timeout, it removes its own commit, leaves `spec.md` as it was, and exits with an error that starts with `no claim was made:`. A rejected push that rebases cleanly is checked again, including the claim's own rules, since the other commits may have changed the change, and then pushed again.
+- **With an upstream.** `claim` pulls first and fails with `remote-unreachable` when the remote cannot be reached, so it sees another machine's claim before it writes. After it commits, it pushes. When the push fails for any reason, such as a rejected push whose rebase conflicts, an unreachable remote, or a timeout, it removes its own commit, leaves `spec.md` as it was, and exits with an error that starts with `no claim was made:` and keeps the failure's code, such as `push-rejected` or `remote-unreachable`. A rejected push that rebases cleanly is checked again, including the claim's own rules, since the other commits may have changed the change, and then pushed again; when those rules now give another result, it fails with `claim-raced`. Another machine's claim fails with `claim-held`.
 - **Without an upstream.** The local commit is the claim.
 - **Syncing off with an upstream.** With `NAUTILUS_LOGBOOK_SYNC_INTERVAL=off`, `claim` refuses, because no other machine could see the claim.
 
@@ -267,10 +313,10 @@ A claim keeps two machines from delegating the same change. It counts only once 
 
 The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-architecture.md)). [Rule VI of the constitution](../CONSTITUTION.md#vi-the-core-does-no-io) sets the dependency rule, and `tests/architecture.test.ts` enforces it.
 
-- **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, and the commit messages. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
+- **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, the commit messages, and the error codes in `src/domain/errors.ts`. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
 - **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` parses arguments, reads standard input and the sync setting, and renders text or JSON.
-- **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and maps errors to exit codes.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
+- **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and reads the version from `package.json`. `bin/logbook.js` checks the Node version and then runs it.
 
 Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
 
@@ -285,8 +331,8 @@ Change documents live in one of any number of registered volumes. Each volume is
 Register a volume from the Logbook root:
 
 ```bash
-npm run logbook -- init work
-npm run logbook -- volumes
+logbook init work
+logbook volumes
 ```
 
 Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume.
