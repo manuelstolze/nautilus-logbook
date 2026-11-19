@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, resolve } from "node:path";
 import type { VolumeRegistration, VolumeRegistry } from "../commands/ports.ts";
+import { CommandError } from "../domain/errors.ts";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE = "local/volumes.toml";
@@ -82,15 +83,15 @@ export class VolumeRegistryFile implements VolumeRegistry {
   }
 
   async register(name: string, path?: string): Promise<VolumeRegistration> {
-    if (!NAME.test(name)) throw new Error("invalid volume name: use lowercase kebab-case");
+    if (!NAME.test(name)) throw new CommandError("invalid volume name: use lowercase kebab-case", "usage");
     const entries = await this.list();
     if (entries.some((entry) => entry.name === name)) {
-      throw new Error(`volume name ${JSON.stringify(name)} is already registered`);
+      throw new CommandError(`volume name ${JSON.stringify(name)} is already registered`, "refused");
     }
     const target = resolve(this.root, path ?? `local/volumes/${name}`);
     if (entries.some((entry) => entry.path === target)) {
       const existing = entries.find((entry) => entry.path === target)!;
-      throw new Error(`path is already registered as volume ${JSON.stringify(existing.name)}`);
+      throw new CommandError(`path is already registered as volume ${JSON.stringify(existing.name)}`, "refused");
     }
     try {
       await mkdir(target, { recursive: true });

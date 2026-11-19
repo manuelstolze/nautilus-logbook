@@ -1,4 +1,4 @@
-import { CHANGE_NAME, CommandError } from "../domain/change.ts";
+import { CHANGE_NAME } from "../domain/change.ts";
 import type { SyncSetting } from "./sync.ts";
 import type { ChangesGit, ChangeStore, VolumeRegistration, VolumeRegistry } from "./ports.ts";
 
@@ -11,15 +11,8 @@ export async function initVolume(
   name: string,
   path?: string,
 ): Promise<InitVolumeResult> {
-  let registration: VolumeRegistration;
-  try {
-    registration = await ports.registry.register(name, path);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/^invalid volume name/.test(message)) throw new CommandError(message, "usage");
-    if (/^(volume name |path is already registered)/.test(message)) throw new CommandError(message, "refused");
-    throw error;
-  }
+  // The registry throws typed errors for an invalid or taken name or path.
+  const registration: VolumeRegistration = await ports.registry.register(name, path);
   const git = ports.openGit(registration.path);
   if (!(await git.isRepository())) {
     try {
