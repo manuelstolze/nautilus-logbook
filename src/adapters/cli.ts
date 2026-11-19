@@ -7,9 +7,22 @@ import type { SyncResult } from "../commands/sync-command.ts";
 import type { InitVolumeResult, ListVolumesResult } from "../commands/volume-admin.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
-import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, STATUSES, type ChangeRecord, type DocumentKind } from "../domain/change.ts";
+import {
+  CHANGE_ID,
+  CommandError,
+  DOCUMENTS,
+  HARNESS_TYPE,
+  IMPLEMENTATION_FIELDS,
+  KEY,
+  MACHINE,
+  MERGE_REQUEST_STATUSES,
+  STATUSES,
+  TICKET,
+  type ChangeRecord,
+  type DocumentKind,
+} from "../domain/change.ts";
 import type { ClaimValues, ImplementationValues } from "../domain/edits.ts";
-import { exitCodeOf, LogbookError } from "../domain/errors.ts";
+import { ERROR_CATEGORIES, ERROR_CODES, exitCodeOf, LogbookError, type ErrorCode } from "../domain/errors.ts";
 import type { ListFilters } from "../domain/records.ts";
 
 // The terminal adapter: argument parsing, help text, and text or JSON output.
@@ -35,7 +48,8 @@ export type Command =
   | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" }
   | { name: "init"; volumeName: string; path?: string }
-  | { name: "volumes" };
+  | { name: "volumes" }
+  | { name: "describe" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help. */
 export function readInvocation(argv: string[]): Invocation {
@@ -43,31 +57,6 @@ export function readInvocation(argv: string[]): Invocation {
   const args = argv.filter((argument) => argument !== "--json");
   const help = args.length === 0 || args.includes("--help") || args.includes("-h");
   return { json, help, args };
-}
-
-export function helpText(): string {
-  return [
-    "Usage: logbook [--json] <command>",
-    "Commands:",
-    "  init <name> [<path>]",
-    "  volumes",
-    "  list [--repo <id>] [--status <status>] [--volume <name>]",
-    "  show <change-id> [--document <spec|plan|tasks>]",
-    "  next <key> [--repo <id> --slug <slug>] [--volume <name>]",
-    "  check",
-    "  new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]",
-    "  write <change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
-    "  approve <change-id> <spec plan|tasks>",
-    "  done <change-id>",
-    "  abandon <change-id> --reason <reason>",
-    "  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>]",
-    "  prerequisites <change-id> [<change-id>...]",
-    "  queue <change-id>",
-    "  unqueue <change-id>",
-    "  claim <change-id> --machine <name> [--remote <url>] [--branch <name>]",
-    "  release <change-id>",
-    "  sync",
-  ].join("\n");
 }
 
 export function parseListOptions(args: string[]): ListFilters {
@@ -166,69 +155,388 @@ function parseChangeCommand(
   return { changeId: values[0], values: values.slice(1), options: parseOptions(command, rest, options) };
 }
 
+/** A JSON Schema, as `describe` prints it. */
+export type JsonSchema = { [key: string]: unknown };
+
+/**
+ * One command of the Logbook. The parser, the help text, and `describe` read
+ * this table, so a command exists in all three or in none.
+ */
+export type CommandSpec = {
+  name: Command["name"];
+  /** The help line after the command name. */
+  usage: string;
+  summary: string;
+  /** The positional arguments as a JSON Schema array. */
+  arguments: JsonSchema;
+  /** The `--name value` options as a JSON Schema object. */
+  options: JsonSchema;
+  /** The fields of the `--json` output. */
+  output: { type: "object" | "array"; fields: Record<string, string> };
+  errors: ErrorCode[];
+  parse(args: string[]): Command;
+};
+
+const CHANGE_ID_SCHEMA: JsonSchema = { type: "string", title: "change-id", description: "a change ID, <KEY>-<NNNN>", pattern: CHANGE_ID.source };
+const DOCUMENT_SCHEMA: JsonSchema = { type: "string", title: "document", enum: [...DOCUMENTS] };
+const ALL_STATUSES = [...new Set(Object.values(STATUSES).flatMap((set) => [...set]))].sort();
+
+/** Positional arguments: fixed items, then optional ones, then any number of `rest`. */
+function positionalSchema(required: JsonSchema[], optional: JsonSchema[] = [], rest?: JsonSchema): JsonSchema {
+  const items = [...required, ...optional];
+  return {
+    type: "array",
+    prefixItems: items,
+    items: rest ?? false,
+    minItems: required.length,
+    ...(rest === undefined ? { maxItems: items.length } : {}),
+  };
+}
+
+/** Options given as `--name value`. */
+function optionsSchema(properties: Record<string, JsonSchema> = {}, required: string[] = []): JsonSchema {
+  return { type: "object", properties, required, additionalProperties: false };
+}
+
+const text = (description: string): JsonSchema => ({ type: "string", description });
+
+const RECORD_FIELDS: Record<string, string> = {
+  id: "the change ID",
+  volume: "the volume that holds the change",
+  key: "the repository key",
+  ticket: "the ticket, or null",
+  remote: "the target repository's remote, or null",
+  branch: "the implementation branch, or null",
+  merge_request: "the merge request URL, or null",
+  merge_request_status: "the merge request status, or null",
+  harness_type: "the implementation agent's harness type, or null",
+  prerequisites: "the prerequisite change IDs, each with its specification status or null",
+  queued: "whether the change is queued",
+  claimed_by: "the machine that claimed the change, or null",
+  repository: "the target repository ID",
+  number: "the change number",
+  slug: "the change slug",
+  path: "the change folder, relative to its volume",
+  documents: "each document's status and path relative to the volume",
+};
+const WRITE_FIELDS: Record<string, string> = {
+  id: "the change ID",
+  volume: "the volume that holds the change",
+  documents: "the documents the command changed",
+  statuses: "the status of each document after the command",
+  commit: "the new commit, or null when nothing changed",
+  sync: "what the sync pulled, pushed, or warned about, when anything",
+};
+const READ_ERRORS: ErrorCode[] = ["usage", "external"];
+const CHANGE_WRITE_ERRORS: ErrorCode[] = ["usage", "change-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"];
+
+/** A command that takes no arguments. */
+function bare(name: "check" | "sync" | "volumes" | "describe"): (args: string[]) => Command {
+  return (args) => {
+    if (args.length > 0) throw new CommandError(`${name} takes no arguments`, "usage");
+    return { name };
+  };
+}
+
+/** A write command that takes only `<change-id>`. */
+function changeOnly(name: "done" | "queue" | "unqueue" | "release"): (args: string[]) => Command {
+  return (args) => ({ name, changeId: parseChangeCommand(name, args, "<change-id>", [], (count) => count === 0).changeId });
+}
+
+export const COMMANDS: CommandSpec[] = [
+  {
+    name: "init",
+    usage: "<name> [<path>]",
+    summary: "Registers a volume and initializes Git in it when needed.",
+    arguments: positionalSchema([{ ...text("the volume name, lowercase kebab-case"), title: "name" }], [{ ...text("the volume folder"), title: "path" }]),
+    options: optionsSchema(),
+    output: { type: "object", fields: { name: "the registered volume" } },
+    errors: ["usage", "refused", "external"],
+    parse: (args) => {
+      if (args.length < 1 || args.length > 2 || args[0].startsWith("--")) throw new CommandError("init requires <name> [<path>]", "usage");
+      return { name: "init", volumeName: args[0], ...(args[1] === undefined ? {} : { path: args[1] }) };
+    },
+  },
+  {
+    name: "volumes",
+    usage: "",
+    summary: "Lists the registered volumes with their sync state, without paths.",
+    arguments: positionalSchema([]),
+    options: optionsSchema(),
+    output: {
+      type: "array",
+      fields: {
+        name: "the volume name",
+        repositories: "the number of target repositories",
+        changes: "the number of changes",
+        is_git_repository: "whether the volume is a Git repository",
+        has_upstream: "whether the volume has an upstream",
+        sync: "the sync state, ahead and behind counts, and seconds since the last fetch",
+      },
+    },
+    errors: READ_ERRORS,
+    parse: bare("volumes"),
+  },
+  {
+    name: "list",
+    usage: "[--repo <id>] [--status <status>] [--volume <name>]",
+    summary: "Lists changes across volumes.",
+    arguments: positionalSchema([]),
+    options: optionsSchema({
+      repo: text("only changes of this target repository"),
+      status: { type: "string", description: "only changes whose specification has this status", enum: ALL_STATUSES },
+      volume: text("only changes in this volume"),
+    }),
+    output: { type: "array", fields: RECORD_FIELDS },
+    errors: ["usage", "volume-not-found", "external"],
+    parse: (args) => ({ name: "list", ...parseListOptions(args) }),
+  },
+  {
+    name: "show",
+    usage: "<change-id> [--document <spec|plan|tasks>]",
+    summary: "Shows a change, or one document's frontmatter and body.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema({ document: { ...DOCUMENT_SCHEMA, description: "show this document instead of the change" } }),
+    output: {
+      type: "object",
+      fields: {
+        ...RECORD_FIELDS,
+        remote_location: "the volume's remote, a commit it has, and the document paths, or null",
+        document: "with --document: the document kind",
+        frontmatter: "with --document: the frontmatter fields",
+        body: "with --document: the body text",
+      },
+    },
+    errors: ["usage", "change-not-found", "not-found", "refused", "external"],
+    parse: parseShowOptions,
+  },
+  {
+    name: "next",
+    usage: "<key> [--repo <id> --slug <slug>] [--volume <name>]",
+    summary: "Finds the next free change ID, and with a repository and slug its folder.",
+    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
+    options: optionsSchema({
+      repo: text("the target repository, together with --slug"),
+      slug: text("the change slug, together with --repo"),
+      volume: text("the volume for a new target repository"),
+    }),
+    output: {
+      type: "object",
+      fields: { key: "the repository key", next: "the next free change ID", volume: "the chosen volume", path: "the change folder, relative to the volume" },
+    },
+    errors: ["usage", "volume-not-found", "not-found", "refused", "external"],
+    parse: (args) => ({ name: "next", ...parseNextOptions(args) }),
+  },
+  {
+    name: "check",
+    usage: "",
+    summary: "Validates all registered volumes; with errors it prints its report and exits with 3.",
+    arguments: positionalSchema([]),
+    options: optionsSchema(),
+    output: { type: "object", fields: { ok: "whether the Logbook is valid", errors: "the errors", warnings: "the warnings" } },
+    errors: READ_ERRORS,
+    parse: bare("check"),
+  },
+  {
+    name: "new",
+    usage: "<key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]",
+    summary: "Creates a change with draft specification and plan.",
+    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
+    options: optionsSchema({
+      repo: text("the target repository ID"),
+      slug: text("the change slug"),
+      title: text("the change title"),
+      ticket: { type: "string", description: "a ticket ID", pattern: TICKET.source },
+      volume: text("the volume for a new target repository"),
+    }, ["repo", "slug", "title"]),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
+    parse: (args) => ({ name: "new", ...parseNewOptions(args) }),
+  },
+  {
+    name: "write",
+    usage: "<change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
+    summary: "Replaces a document's body with standard input.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA, DOCUMENT_SCHEMA]),
+    options: optionsSchema({ fix: text("a small fix that keeps every approval") }),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
+    parse: (args) => {
+      const parsed = parseChangeCommand("write", args, "<change-id> <spec|plan|tasks>", ["fix"], (count) => count === 1);
+      return { name: "write", changeId: parsed.changeId, document: parseDocument(parsed.values[0]), fix: parsed.options.fix };
+    },
+  },
+  {
+    name: "approve",
+    usage: "<change-id> <spec plan|tasks>",
+    summary: "Records the change owner's approval of the specification and plan, or of the task list.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA, DOCUMENT_SCHEMA], [DOCUMENT_SCHEMA]),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
+    parse: (args) => {
+      const parsed = parseChangeCommand("approve", args, "<change-id> <spec plan|tasks>", [], (count) => count > 0);
+      return { name: "approve", changeId: parsed.changeId, documents: parsed.values };
+    },
+  },
+  {
+    name: "done",
+    usage: "<change-id>",
+    summary: "Sets an approved change to done.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
+    parse: changeOnly("done"),
+  },
+  {
+    name: "abandon",
+    usage: "<change-id> --reason <reason>",
+    summary: "Abandons a change with a reason.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema({ reason: text("one line") }, ["reason"]),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: CHANGE_WRITE_ERRORS,
+    parse: (args) => {
+      const parsed = parseChangeCommand("abandon", args, "<change-id>", ["reason"], (count) => count === 0);
+      return { name: "abandon", changeId: parsed.changeId, reason: parsed.options.reason };
+    },
+  },
+  {
+    name: "record",
+    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>]",
+    summary: "Records implementation fields and keeps every approval.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: {
+      ...optionsSchema({
+        remote: text("the target repository's remote"),
+        branch: text("the implementation branch"),
+        "merge-request": text("the merge request URL"),
+        "merge-request-status": { type: "string", description: "the merge request status", enum: [...MERGE_REQUEST_STATUSES] },
+        "harness-type": { type: "string", description: "the implementation agent's harness type", pattern: HARNESS_TYPE.source },
+      }),
+      minProperties: 1,
+    },
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: CHANGE_WRITE_ERRORS,
+    parse: (args) => {
+      const parsed = parseChangeCommand("record", args, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
+      return { name: "record", changeId: parsed.changeId, values: parsed.options };
+    },
+  },
+  {
+    name: "prerequisites",
+    usage: "<change-id> [<change-id>...]",
+    summary: "Replaces a change's prerequisites, or removes them without IDs.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA], [], CHANGE_ID_SCHEMA),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: CHANGE_WRITE_ERRORS,
+    parse: (args) => {
+      const parsed = parseChangeCommand("prerequisites", args, "<change-id> [<change-id>...]", [], () => true);
+      return { name: "prerequisites", changeId: parsed.changeId, prerequisites: parsed.values };
+    },
+  },
+  {
+    name: "queue",
+    usage: "<change-id>",
+    summary: "Queues an approved change for the watcher.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
+    parse: changeOnly("queue"),
+  },
+  {
+    name: "unqueue",
+    usage: "<change-id>",
+    summary: "Removes the queue flag of a change that is not claimed.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: CHANGE_WRITE_ERRORS,
+    parse: changeOnly("unqueue"),
+  },
+  {
+    name: "claim",
+    usage: "<change-id> --machine <name> [--remote <url>] [--branch <name>]",
+    summary: "Claims an approved change for a machine; the claim counts only once the remote has it.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: {
+      ...optionsSchema({
+        machine: { type: "string", description: "the machine that claims the change", pattern: MACHINE.source },
+        remote: text("the target repository's remote, together with --branch"),
+        branch: text("the implementation branch"),
+      }, ["machine"]),
+      dependentRequired: { remote: ["branch"] },
+    },
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: [...CHANGE_WRITE_ERRORS, "approval-order", "claim-held", "claim-raced", "remote-unreachable"],
+    parse: (args) => {
+      const parsed = parseChangeCommand("claim", args, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
+      const { machine, remote, branch } = parsed.options;
+      if (machine === undefined) throw new CommandError("claim needs --machine", "usage");
+      if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote", "usage");
+      return {
+        name: "claim",
+        changeId: parsed.changeId,
+        machine,
+        ...(remote === undefined ? {} : { remote }),
+        ...(branch === undefined ? {} : { branch }),
+      };
+    },
+  },
+  {
+    name: "release",
+    usage: "<change-id>",
+    summary: "Removes a change's claim and keeps every approval.",
+    arguments: positionalSchema([CHANGE_ID_SCHEMA]),
+    options: optionsSchema(),
+    output: { type: "object", fields: WRITE_FIELDS },
+    errors: CHANGE_WRITE_ERRORS,
+    parse: changeOnly("release"),
+  },
+  {
+    name: "sync",
+    usage: "",
+    summary: "Pulls and pushes every volume with a remote; failures are warnings.",
+    arguments: positionalSchema([]),
+    options: optionsSchema(),
+    output: { type: "object", fields: { volumes: "each volume's outcome", warnings: "the volumes that failed and why" } },
+    errors: READ_ERRORS,
+    parse: bare("sync"),
+  },
+  {
+    name: "describe",
+    usage: "",
+    summary: "Describes the module, its error codes, and its commands; use --json.",
+    arguments: positionalSchema([]),
+    options: optionsSchema(),
+    output: {
+      type: "object",
+      fields: {
+        module: "the module name",
+        version: "the module version",
+        errors: "every error code with its category, exit code, and meaning",
+        commands: "every command with its summary, arguments, options, output fields, and error codes",
+      },
+    },
+    errors: ["usage"],
+    parse: bare("describe"),
+  },
+];
+
+export function helpText(): string {
+  const lines = COMMANDS.map(({ name, usage }) => `  ${usage === "" ? name : `${name} ${usage}`}`);
+  return ["Usage: logbook [--json] <command>", "Commands:", ...lines].join("\n");
+}
+
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
-  if (command === "init") {
-    if (commandArgs.length < 1 || commandArgs.length > 2 || commandArgs[0].startsWith("--")) throw new CommandError("init requires <name> [<path>]", "usage");
-    return { name: "init", volumeName: commandArgs[0], ...(commandArgs[1] === undefined ? {} : { path: commandArgs[1] }) };
-  }
-  if (command === "volumes") {
-    if (commandArgs.length > 0) throw new CommandError("volumes takes no arguments", "usage");
-    return { name: "volumes" };
-  }
-  if (command === "list") return { name: "list", ...parseListOptions(commandArgs) };
-  if (command === "show") return parseShowOptions(commandArgs);
-  if (command === "next") return { name: "next", ...parseNextOptions(commandArgs) };
-  if (command === "check") {
-    if (commandArgs.length > 0) throw new CommandError("check takes no arguments", "usage");
-    return { name: "check" };
-  }
-  if (command === "new") return { name: "new", ...parseNewOptions(commandArgs) };
-  if (command === "write") {
-    const parsed = parseChangeCommand("write", commandArgs, "<change-id> <spec|plan|tasks>", ["fix"], (count) => count === 1);
-    return { name: "write", changeId: parsed.changeId, document: parseDocument(parsed.values[0]), fix: parsed.options.fix };
-  }
-  if (command === "approve") {
-    const parsed = parseChangeCommand("approve", commandArgs, "<change-id> <spec plan|tasks>", [], (count) => count > 0);
-    return { name: "approve", changeId: parsed.changeId, documents: parsed.values };
-  }
-  if (command === "done") {
-    return { name: "done", changeId: parseChangeCommand("done", commandArgs, "<change-id>", [], (count) => count === 0).changeId };
-  }
-  if (command === "abandon") {
-    const parsed = parseChangeCommand("abandon", commandArgs, "<change-id>", ["reason"], (count) => count === 0);
-    return { name: "abandon", changeId: parsed.changeId, reason: parsed.options.reason };
-  }
-  if (command === "record") {
-    const parsed = parseChangeCommand("record", commandArgs, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
-    return { name: "record", changeId: parsed.changeId, values: parsed.options };
-  }
-  if (command === "prerequisites") {
-    const parsed = parseChangeCommand("prerequisites", commandArgs, "<change-id> [<change-id>...]", [], () => true);
-    return { name: "prerequisites", changeId: parsed.changeId, prerequisites: parsed.values };
-  }
-  if (command === "queue" || command === "unqueue" || command === "release") {
-    return { name: command, changeId: parseChangeCommand(command, commandArgs, "<change-id>", [], (count) => count === 0).changeId };
-  }
-  if (command === "claim") {
-    const parsed = parseChangeCommand("claim", commandArgs, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
-    const { machine, remote, branch } = parsed.options;
-    if (machine === undefined) throw new CommandError("claim needs --machine", "usage");
-    if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote", "usage");
-    return {
-      name: "claim",
-      changeId: parsed.changeId,
-      machine,
-      ...(remote === undefined ? {} : { remote }),
-      ...(branch === undefined ? {} : { branch }),
-    };
-  }
-  if (command === "sync") {
-    if (commandArgs.length > 0) throw new CommandError("sync takes no arguments", "usage");
-    return { name: "sync" };
-  }
-  throw new CommandError(`unknown command: ${command}`, "usage");
+  const spec = COMMANDS.find(({ name }) => name === command);
+  if (spec === undefined) throw new CommandError(`unknown command: ${command}`, "usage");
+  return spec.parse(commandArgs);
 }
 
 export function formatRecord(record: ChangeRecord, includePaths = false): string {
@@ -322,6 +630,55 @@ export function renderVolumes(output: Output, json: boolean, result: ListVolumes
     output.stdout(`${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`);
   }
   return result.exitCode;
+}
+
+/** The module's name and version, which the composition root reads from `package.json`. */
+export type ModuleInfo = { module: string; version: string };
+
+export type Description = ModuleInfo & {
+  errors: Array<{ code: ErrorCode; category: string; exit_code: number; meaning: string }>;
+  commands: Array<Omit<CommandSpec, "parse">>;
+};
+
+/** What `describe --json` prints: the module, its error codes, and its commands from the command table. */
+export function describeModule(info: ModuleInfo): Description {
+  return {
+    module: info.module,
+    version: info.version,
+    errors: (Object.keys(ERROR_CODES) as ErrorCode[]).map((code) => ({
+      code,
+      category: ERROR_CODES[code].category,
+      exit_code: exitCodeOf(code),
+      meaning: ERROR_CODES[code].meaning,
+    })),
+    commands: COMMANDS.map(({ name, usage, summary, arguments: positional, options, output, errors }) => ({
+      name,
+      usage,
+      summary,
+      arguments: positional,
+      options,
+      output,
+      errors,
+    })),
+  };
+}
+
+export function renderDescribe(output: Output, json: boolean, info: ModuleInfo): number {
+  const description = describeModule(info);
+  if (json) {
+    writeJson(output, description);
+    return 0;
+  }
+  const lines = [`${description.module} ${description.version}`, "Commands:"];
+  for (const command of description.commands) {
+    lines.push(`  ${command.usage === "" ? command.name : `${command.name} ${command.usage}`}`, `      ${command.summary}`);
+  }
+  lines.push("Error codes:");
+  for (const error of description.errors) lines.push(`  ${error.code} (exit ${error.exit_code}): ${error.meaning}`);
+  lines.push("Exit codes by category:");
+  for (const [category, { exitCode, meaning }] of Object.entries(ERROR_CATEGORIES)) lines.push(`  ${exitCode} ${category}: ${meaning}`);
+  output.stdout(`${lines.join("\n")}\n`);
+  return 0;
 }
 
 export function renderHelp(output: Output): number {

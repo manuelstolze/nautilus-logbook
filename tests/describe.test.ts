@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { join, resolve } from "node:path";
+import { describe, test } from "node:test";
+import { COMMANDS, describeModule, helpText } from "../src/adapters/cli.ts";
+import { ERROR_CODES } from "../src/domain/errors.ts";
+
+const PROJECT_ROOT = resolve(import.meta.dirname, "..");
+const SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
+const R6_CODES = [
+  "change-not-found",
+  "volume-not-found",
+  "claim-held",
+  "claim-raced",
+  "push-rejected",
+  "remote-unreachable",
+  "invalid-document",
+  "approval-order",
+  "unsupported-runtime",
+];
+
+function run(args: string[]): { status: number | null; stdout: string; stderr: string } {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8" });
+}
+
+/** The command names that the help text lists. */
+function helpCommands(text: string): string[] {
+  return text.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
+}
+
+describe("describe", () => {
+  test("lists every command that the help text lists, and no other", () => {
+    const help = run(["--help"]);
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const commands = (JSON.parse(described.stdout) as { commands: Array<{ name: string }> }).commands.map(({ name }) => name);
+    assert.deepEqual(commands, helpCommands(help.stdout));
+    assert.ok(commands.includes("describe"));
+  });
+
+  test("lists every error code with its exit code and meaning, including each specific code", () => {
+    const { errors } = JSON.parse(run(["describe", "--json"]).stdout) as { errors: Array<{ code: string; exit_code: number; meaning: string }> };
+    assert.deepEqual(errors.map(({ code }) => code), Object.keys(ERROR_CODES));
+    for (const code of R6_CODES) assert.ok(errors.some((error) => error.code === code), code);
+    for (const error of errors) {
+      assert.ok([1, 2, 3, 4].includes(error.exit_code), error.code);
+      assert.ok(error.meaning.length > 0, error.code);
+    }
+  });
+
+  test("prints the module and a prose list of commands without --json", () => {
+    const result = run(["describe"]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /^logbook \S+\nCommands:\n  init <name> \[<path>\]\n      Registers a volume/);
+    assert.match(result.stdout, /\nError codes:\n  usage \(exit 1\): /);
+  });
+
+  test("refuses arguments", () => {
+    const result = run(["describe", "extra", "--json"]);
+    assert.equal(result.status, 1);
+    assert.equal(JSON.parse(result.stdout).error.code, "usage");
+  });
+});
+
+describe("command table", () => {
+  test("gives every command a summary, schemas, output fields, and known error codes", () => {
+    for (const command of COMMANDS) {
+      assert.ok(command.summary.trim().length > 0, `${command.name}: summary`);
+      assert.equal(command.arguments.type, "array", `${command.name}: arguments schema`);
+      assert.ok(Array.isArray(command.arguments.prefixItems), `${command.name}: arguments schema items`);
+      assert.equal(command.options.type, "object", `${command.name}: options schema`);
+      assert.equal(typeof command.options.properties, "object", `${command.name}: options schema properties`);
+      assert.ok(Object.keys(command.output.fields).length > 0, `${command.name}: output fields`);
+      assert.ok(command.errors.length > 0, `${command.name}: error codes`);
+      assert.ok(command.errors.includes("usage"), `${command.name}: usage error`);
+      for (const code of command.errors) assert.ok(code in ERROR_CODES, `${command.name}: ${code}`);
+    }
+  });
+
+  test("names each command once, and the help text has one line per command", () => {
+    const names = COMMANDS.map(({ name }) => name);
+    assert.equal(new Set(names).size, names.length);
+    assert.deepEqual(helpCommands(helpText()), names);
+  });
+
+  test("describe prints the table without the parsers", () => {
+    const description = describeModule({ module: "logbook", version: "9.9.9" });
+    assert.equal(description.version, "9.9.9");
+    assert.deepEqual(description.commands.map(({ name }) => name), COMMANDS.map(({ name }) => name));
+    assert.ok(description.commands.every((command) => !("parse" in command)));
+    JSON.stringify(description);
+  });
+
+  test("covers each specific code of a caller-relevant case in at least one command", () => {
+    const used = new Set(COMMANDS.flatMap(({ errors }) => errors));
+    for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime")) assert.ok(used.has(code as never), code);
+  });
+});
