@@ -1,18 +1,18 @@
 <!--
 Sync Impact Report
 
-4.0.2 (2026-11-19)
-- Version: 4.0.1 → 4.0.2
-- Changed rules: II's heading loses its trailing period. The rule's meaning and
-  its anchor stay the same. The earlier Sync Impact Reports move to
-  docs/constitution-history.md (NLO-0017).
-- Affected guidance: docs/constitution-history.md.
-- Open follow-up: none.
+4.1.0 (2026-11-19)
+- Version: 4.0.2 → 4.1.0
+- Changed rules: V permits `show --json` to return a remote location on a
+  volume's remote, not a path into the Logbook's store (NLO-0020).
+- Affected guidance: docs/structure.md.
+- Open follow-up: remove the temporary document paths from `list --json` and
+  `show --json`. (open)
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.0.2
+Version 4.1.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -54,7 +54,7 @@ Work that belongs to another module goes to that module.
 
 ### V. The Logbook is reached only through its commands
 
-Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006).
+Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006). A remote location — the URL of a volume's remote without credentials, a commit that the remote has, and a document's path relative to the volume's root — is an address on that remote, not a path into the Logbook's store, and `show --json` may return it.
 
 Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them.
 
