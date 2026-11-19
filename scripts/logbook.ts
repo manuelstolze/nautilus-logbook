@@ -68,7 +68,8 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
       return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, command.path));
     }
     if (command.name === "volumes") {
-      return renderVolumes(output, json, await listVolumes({ registry, openVolume: (name, path) => openVolume(name, path) }));
+      const setting = parseSyncSetting(process.env.NAUTILUS_LOGBOOK_SYNC_INTERVAL);
+      return renderVolumes(output, json, await listVolumes({ registry, setting, openVolume: (name, path) => openVolume(name, path) }));
     }
 
     const registrations = await registry.list();
