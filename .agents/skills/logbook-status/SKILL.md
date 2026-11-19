@@ -21,7 +21,7 @@ A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, an
 
 ## Other ways to done
 
-A merged merge request of a change with an approved specification, plan, and task list counts as the change owner's confirmation that the change is done, because the change owner merges it on the host ([rule I of the constitution](../../../CONSTITUTION.md#i-only-the-change-owner-approves)). The Bridge's `bridge merge-request` command sets such a specification to `done` without asking again. When the change owner asks this skill to mark a change done, still ask them to confirm: the request alone is not a merged merge request.
+A merged merge request of a change with an approved specification, plan, and task list counts as the change owner's confirmation that the change is done, because the change owner merges it on the host ([rule I of the constitution](../../../CONSTITUTION.md#i-only-the-change-owner-approves)). The Bridge's watcher (`bridge watch`) sets such a specification to `done` without asking again, and `bridge merge-request` does the same once when no watcher runs (nautilus-bridge ADR 0010). When the change owner asks this skill to mark a change done, still ask them to confirm: the request alone is not a merged merge request.
 
 ## Confirm with the change owner
 
