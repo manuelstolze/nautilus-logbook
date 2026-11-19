@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -817,6 +817,87 @@ describe("typed errors", () => {
       const report = JSON.parse(json.stdout) as { ok: boolean; errors: string[] };
       assert.equal(report.ok, false);
       assert.match(report.errors[0], /spec\.md: invalid or missing status/);
+    });
+  });
+});
+
+describe("specific error codes", () => {
+  /** Runs a failing command with --json and returns its error object after checking the exit code. */
+  function jsonError(result: Run, exitCode: number): { code: string; message: string; details: Record<string, unknown> } {
+    assert.equal(result.status, exitCode, result.stdout + result.stderr);
+    return (JSON.parse(result.stdout) as { error: { code: string; message: string; details: Record<string, unknown> } }).error;
+  }
+
+  test("change-not-found and volume-not-found exit with 2 and name the change or volume", async () => {
+    await withLogbook(async (book) => {
+      const change = jsonError(logbook(book, ["show", "NLO-0009", "--json"]), 2);
+      assert.deepEqual(change, { code: "change-not-found", message: "change not found: NLO-0009", details: { change_id: "NLO-0009" } });
+      const volume = jsonError(logbook(book, ["list", "--volume", "work", "--json"]), 2);
+      assert.deepEqual(volume, { code: "volume-not-found", message: "unknown volume 'work'", details: { volume: "work" } });
+    });
+  });
+
+  test("claim-held exits with 3 and names the machine that holds the claim", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      ok(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1"]));
+      const error = jsonError(logbook(book, ["claim", "NLO-0001", "--machine", "desktop", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "claim-held",
+        message: "cannot claim NLO-0001: it is claimed by laptop-1",
+        details: { change_id: "NLO-0001", claimed_by: "laptop-1", machine: "desktop" },
+      });
+    });
+  });
+
+  test("invalid-document exits with 3 and lists the check errors", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const args = ["record", "NLO-0001", "--remote", "https://user:token@github.com/example/x.git", "--branch", "feat/x", "--json"];
+      const error = jsonError(logbook(book, args), 3);
+      assert.equal(error.code, "invalid-document");
+      assert.deepEqual(Object.keys(error.details), ["change_id", "volume", "errors"]);
+      assert.equal(error.details.change_id, "NLO-0001");
+      assert.equal(error.details.volume, "private");
+      assert.match((error.details.errors as string[])[0], /spec\.md: remote must be/);
+    });
+  });
+
+  test("approval-order exits with 3 and names the documents to approve first", async () => {
+    await withLogbook(async (book) => {
+      ok(logbook(book, NEW));
+      const error = jsonError(logbook(book, ["approve", "NLO-0001", "tasks", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "approval-order",
+        message: "approving the task list needs an approved spec and plan in NLO-0001",
+        details: { change_id: "NLO-0001", documents: ["spec", "plan"] },
+      });
+    });
+  });
+
+  test("remote-unreachable exits with 4 and names the volume", async () => {
+    await withTwoClones(async ({ outside, a }) => {
+      approvedChange(a);
+      git(a.changes, "remote", "set-url", "origin", join(outside, "moved.git"));
+      const error = jsonError(logbook(a, ["claim", "NLO-0001", "--machine", "laptop-1", "--json"]), 4);
+      assert.equal(error.code, "remote-unreachable");
+      assert.match(error.message, /^cannot reach the remote of volume 'private'/);
+      assert.deepEqual(error.details, { volume: "private" });
+    });
+  });
+
+  test("push-rejected exits with 3 and names the volume", async () => {
+    await withTwoClones(async ({ remote, a }) => {
+      approvedChange(a);
+      const hook = join(remote, "hooks", "pre-receive");
+      await writeFile(hook, "#!/bin/sh\nexit 1\n");
+      await chmod(hook, 0o755);
+      const error = jsonError(logbook(a, ["claim", "NLO-0001", "--machine", "laptop-1", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "push-rejected",
+        message: "no claim was made: the remote of volume 'private' rejected the push again; run logbook sync",
+        details: { volume: "private" },
+      });
     });
   });
 });

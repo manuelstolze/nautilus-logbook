@@ -1,4 +1,5 @@
 import { CommandError } from "../domain/change.ts";
+import { LogbookError } from "../domain/errors.ts";
 import { changePath, nextChangeId, requireRepositoryId, requireRepositoryKey, requireSlug } from "../domain/records.ts";
 import type { VolumePorts } from "./ports.ts";
 import { loadSnapshot } from "./volume-set.ts";
@@ -20,7 +21,7 @@ export async function next(ports: VolumePorts, options: NextOptions): Promise<Ne
   const changeId = nextChangeId(snapshot, key);
   if (repository === undefined || slug === undefined) {
     if (requestedVolume !== undefined && !ports.volumes.some(({ name }) => name === requestedVolume)) {
-      throw new CommandError(`unknown volume '${requestedVolume}'`, "not-found");
+      throw new LogbookError("volume-not-found", `unknown volume '${requestedVolume}'`, { volume: requestedVolume });
     }
     return { exitCode: 0, key, next: changeId, ...(requestedVolume === undefined ? {} : { volume: requestedVolume }) };
   }

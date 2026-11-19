@@ -1,4 +1,5 @@
 import { CommandError } from "../domain/change.ts";
+import { LogbookError } from "../domain/errors.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
 import { checkLogbook } from "../domain/validation.ts";
 import type { ChangesGit, ChangeStore, VolumePorts } from "./ports.ts";
@@ -37,7 +38,7 @@ function describe(outcome: GitOutcome): string {
 function offline(outcome: GitOutcome, ports: Ports, report: SyncReport, unreachable: Unreachable, local: string): boolean {
   if (outcome.type !== "unreachable" && outcome.type !== "timeout") return false;
   const message = `cannot reach the remote of volume '${ports.volume}' (${describe(outcome)})`;
-  if (unreachable === "fail") throw new CommandError(message, "external");
+  if (unreachable === "fail") throw new LogbookError("remote-unreachable", message, { volume: ports.volume });
   report.warnings.push(`${message}; ${local}`);
   return true;
 }
@@ -93,7 +94,7 @@ export async function push(
     pushed = await ports.git.push();
     if (offline(pushed, ports, report, unreachable, local)) return;
     if (pushed.type === "rejected") {
-      throw new CommandError(`the remote of volume '${ports.volume}' rejected the push again; run logbook sync`, "refused");
+      throw new LogbookError("push-rejected", `the remote of volume '${ports.volume}' rejected the push again; run logbook sync`, { volume: ports.volume });
     }
   }
   if (pushed.type !== "ok") throw new CommandError(`cannot push volume '${ports.volume}': ${describe(pushed)}`, "external");

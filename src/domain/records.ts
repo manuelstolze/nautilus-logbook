@@ -14,6 +14,7 @@ import {
   type DocumentKind,
   type DocumentStatus,
 } from "./change.ts";
+import { LogbookError } from "./errors.ts";
 import { documentFrontmatter, type FrontmatterResult } from "./frontmatter.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, Snapshot } from "./snapshot.ts";
 
@@ -106,7 +107,7 @@ export function findChange(snapshot: Snapshot, changeId: string): ChangeRecord {
       if (change.name.startsWith(`${changeId}-`) && CHANGE_NAME.test(change.name)) matches.push({ repository, change });
     }
   }
-  if (matches.length === 0) throw new CommandError(`change not found: ${changeId}`, "not-found");
+  if (matches.length === 0) throw new LogbookError("change-not-found", `change not found: ${changeId}`, { change_id: changeId });
   if (matches.length > 1) {
     const paths = matches.map(({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`);
     throw new CommandError(`change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`, "refused");

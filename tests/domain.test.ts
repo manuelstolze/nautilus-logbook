@@ -561,7 +561,10 @@ describe("edits", () => {
     for (const kinds of [["spec"], ["plan"], ["spec", "tasks"], ["spec", "plan", "tasks"], []]) {
       assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), kinds, DATE), invalid);
     }
-    assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE), CommandError);
+    assert.throws(
+      () => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE),
+      { code: "approval-order", details: { change_id: ID, documents: ["spec", "plan"] } },
+    );
     assert.throws(() => approve(ID, texts(approved(), approved()), ["spec", "plan"], DATE), CommandError);
     assert.throws(() => approve(ID, texts(approved(), approved()), ["tasks"], DATE), failure(`${ID} has no tasks`));
   });

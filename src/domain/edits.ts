@@ -1,4 +1,5 @@
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, TICKET, type DocumentKind } from "./change.ts";
+import { LogbookError } from "./errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument, type DocumentParts } from "./document.ts";
 import { harnessTypeError } from "./validation.ts";
 
@@ -44,7 +45,9 @@ function requireOpen(changeId: string, texts: ChangeTexts, what: string): void {
 function requireApprovedChange(changeId: string, texts: ChangeTexts, what: string): void {
   requireOpen(changeId, texts, what);
   const missing = DOCUMENTS.filter((kind) => statusOf(changeId, texts, kind) !== "approved");
-  if (missing.length > 0) throw new CommandError(`cannot ${what} ${changeId}: ${missing.join(", ")} must be approved`, "refused");
+  if (missing.length > 0) {
+    throw new LogbookError("approval-order", `cannot ${what} ${changeId}: ${missing.join(", ")} must be approved`, { change_id: changeId, documents: missing });
+  }
 }
 
 /**
@@ -67,7 +70,7 @@ function resetApprovals(changeId: string, texts: ChangeTexts, result: NewTexts):
 
 function requireApprovedSpecAndPlan(changeId: string, texts: ChangeTexts, what: string): void {
   if (statusOf(changeId, texts, "spec") !== "approved" || statusOf(changeId, texts, "plan") !== "approved") {
-    throw new CommandError(`${what} needs an approved spec and plan in ${changeId}`, "refused");
+    throw new LogbookError("approval-order", `${what} needs an approved spec and plan in ${changeId}`, { change_id: changeId, documents: ["spec", "plan"] });
   }
 }
 
@@ -147,7 +150,7 @@ export function approve(changeId: string, texts: ChangeTexts, kinds: string[], d
 export function markDone(changeId: string, texts: ChangeTexts): NewTexts {
   const missing = (["spec", "plan", "tasks"] as const).filter((kind) => statusOf(changeId, texts, kind) !== "approved");
   if (missing.length > 0) {
-    throw new CommandError(`cannot mark ${changeId} done: ${missing.join(", ")} must be approved`, "refused");
+    throw new LogbookError("approval-order", `cannot mark ${changeId} done: ${missing.join(", ")} must be approved`, { change_id: changeId, documents: missing });
   }
   return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "status", "done")) };
 }
@@ -233,7 +236,7 @@ export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimV
   const before = documentFields(spec);
   const claimedBy = before["claimed-by"];
   if (claimedBy !== undefined && claimedBy !== machine) {
-    throw new CommandError(`cannot claim ${changeId}: it is claimed by ${claimedBy}`, "refused");
+    throw new LogbookError("claim-held", `cannot claim ${changeId}: it is claimed by ${claimedBy}`, { change_id: changeId, claimed_by: claimedBy, machine });
   }
   const remote = values.remote === undefined ? undefined : requireOneLine("--remote", values.remote);
   const branch = values.branch === undefined ? undefined : requireOneLine("--branch", values.branch);
@@ -242,7 +245,13 @@ export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimV
     ((remote !== undefined && remote !== before.remote) || (branch !== undefined && branch !== before.branch))
   ) {
     const recorded = `remote ${before.remote ?? "(none)"} and branch ${before.branch ?? "(none)"}`;
-    throw new CommandError(`cannot claim ${changeId}: ${machine} claimed it with ${recorded}`, "refused");
+    throw new LogbookError("claim-held", `cannot claim ${changeId}: ${machine} claimed it with ${recorded}`, {
+      change_id: changeId,
+      claimed_by: claimedBy,
+      machine,
+      remote: before.remote ?? null,
+      branch: before.branch ?? null,
+    });
   }
   spec = setField(spec, "claimed-by", machine);
   if (remote !== undefined) spec = setField(spec, "remote", remote);

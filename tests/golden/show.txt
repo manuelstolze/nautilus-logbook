@@ -118,7 +118,7 @@ ERROR: change not found: NBR-0099
 ## unknown change (--json)
 $ logbook "show" "NBR-0099" "--json"
 --- stdout
-{"error":{"code":"not-found","message":"change not found: NBR-0099","details":{}}}
+{"error":{"code":"change-not-found","message":"change not found: NBR-0099","details":{"change_id":"NBR-0099"}}}
 
 --- stderr
 
@@ -190,7 +190,7 @@ ERROR: change not found: NBR-0001
 ## without volume (--json)
 $ logbook "show" "NBR-0001" "--json"
 --- stdout
-{"error":{"code":"not-found","message":"change not found: NBR-0001","details":{}}}
+{"error":{"code":"change-not-found","message":"change not found: NBR-0001","details":{"change_id":"NBR-0001"}}}
 
 --- stderr
 

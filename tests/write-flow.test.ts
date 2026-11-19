@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
-import { CommandError } from "../src/domain/change.ts";
+import { LogbookError } from "../src/domain/errors.ts";
 import { failure } from "./helpers/errors.ts";
 import type { Snapshot } from "../src/domain/snapshot.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
@@ -80,7 +80,9 @@ describe("write flow", () => {
     const { store, git } = setup();
     const invalid = "---\nstatus: finished\n---\n\n# New\n";
     await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(invalid)), (error: Error) => {
-      assert.ok(error instanceof CommandError);
+      assert.ok(error instanceof LogbookError);
+      assert.equal(error.code, "invalid-document");
+      assert.match(String((error.details.errors as string[])[0]), /spec\.md: invalid or missing status/);
       assert.match(error.message, /^logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: invalid or missing status/);
       return true;
     });

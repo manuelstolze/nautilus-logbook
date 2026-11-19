@@ -115,7 +115,7 @@ export async function runWrite(
     : findChange(initial, options.changeId).volume;
   if (volumeName === undefined) throw new CommandError("a volume is required for this write", "usage");
   const volume = ports.volumes.find((candidate) => candidate.name === volumeName);
-  if (!volume) throw new CommandError(`volume '${volumeName}' is not registered`, "not-found");
+  if (!volume) throw new LogbookError("volume-not-found", `volume '${volumeName}' is not registered`, { volume: volumeName });
   const { unreachable = "warn" } = options;
   await requireRepository(volume);
   if (unreachable === "fail" && setting.type === "off" && (await volume.git.upstream()) !== null) {
@@ -143,7 +143,10 @@ export async function runWrite(
       await volume.store.writeDocuments(changed);
       try {
         const added = checkLogbook(await loadSnapshot(ports)).errors.filter((error) => !errorsBefore.includes(error));
-        if (added.length > 0) throw new CommandError([`logbook check fails after the write in volume '${volume.name}'; nothing was changed:`, ...added].join("\n"), "refused");
+        if (added.length > 0) {
+          const message = [`logbook check fails after the write in volume '${volume.name}'; nothing was changed:`, ...added].join("\n");
+          throw new LogbookError("invalid-document", message, { change_id: plan.changeId, volume: volume.name, errors: added });
+        }
         const committed = await volume.git.commit(paths, plan.message);
         if (committed.type === "failed") throw new CommandError(`cannot commit in volume '${volume.name}': ${committed.message}`, "external");
         commit = committed.commit;

@@ -483,6 +483,22 @@ describe("claim", () => {
     assert.equal(store.text(SPEC), before);
   });
 
+  test("fails with claim-raced and removes its commit when the remote changed the claim during the rebase", async () => {
+    const { store, git } = approved();
+    const before = store.text(SPEC);
+    git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    git.rejectPushes = 1;
+    // The rebased spec has lost the claim, so the claim's rules give another text.
+    git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "laptop-1" }), {
+      code: "claim-raced",
+      message: "no claim was made: cannot claim NLO-0001: the remote changed its claim",
+      details: { change_id: "NLO-0001", machine: "laptop-1" },
+    });
+    assert.deepEqual(git.commits, []);
+    assert.equal(store.text(SPEC), before);
+  });
+
   test("removes its commit when the push cannot reach the remote or times out", async () => {
     for (const outcome of [{ type: "unreachable", message: "remote not found" }, { type: "timeout" }] as const) {
       const { store, git } = approved();
