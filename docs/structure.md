@@ -222,7 +222,6 @@ $ npm run logbook -- --json next NLO --repo nautilus-logbook --slug example --vo
 
 - No volume is registered. The warning names `logbook init <name>`.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
-- The old `changes/` folder still exists. The warning points to `docs/migrating-to-volumes.md`.
 
 Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume.
 

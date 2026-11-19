@@ -101,7 +101,17 @@ npm run logbook -- init private
 npm run check
 ```
 
-There is no default volume. Register a volume for each target repository group, for example `npm run logbook -- init work` and `npm run logbook -- init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, the Logbook pulls before and pushes after writes in that volume, and reads pull at most every 30 seconds. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns syncing off. `logbook sync` syncs every volume at once. For the later move from `changes/` to volumes, follow [the migration guide](docs/migrating-to-volumes.md).
+There is no default volume. Register a volume for each target repository group, for example `npm run logbook -- init work` and `npm run logbook -- init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, the Logbook pulls before and pushes after writes in that volume, and reads pull at most every 30 seconds. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns syncing off. `logbook sync` syncs every volume at once.
+
+To set up another machine, clone each volume from its remote into a local folder, register it, and check the Logbook:
+
+```bash
+git clone <remote> local/volumes/<name>
+npm run logbook -- init <name> local/volumes/<name>
+npm run logbook -- check
+```
+
+Repeat the first two commands for each volume. Do not copy `local/volumes.toml` between machines. It is local to each Logbook checkout.
 
 Skills live in `.agents/skills/`. For Claude Code, link them into the ignored `.claude/skills/`:
 
