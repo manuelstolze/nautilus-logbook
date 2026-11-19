@@ -862,3 +862,25 @@ test("JSON works before or after a command", async () => {
     assert.deepEqual(JSON.parse(before.stdout), JSON.parse(after.stdout));
   });
 });
+
+test("--version prints the module and the version from package.json", async () => {
+  await withFixture(async (fixture) => {
+    const text = runCli(fixture, ["--version"]);
+    assert.equal(text.status, 0, text.stdout + text.stderr);
+    assert.equal(text.stdout, "logbook 1.0.0\n");
+    const json = runCli(fixture, ["--version", "--json"]);
+    assert.equal(json.status, 0, json.stdout + json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.0.0" });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.0.0");
+
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.0.0"', '"version": "1.2.3"'));
+    assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
+  });
+});
+
+test("package.json starts the Logbook at version 1.0.0", async () => {
+  const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
+  assert.equal(manifest.version, "1.0.0");
+});

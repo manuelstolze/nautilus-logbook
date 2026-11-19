@@ -30,7 +30,7 @@ import type { ListFilters } from "../domain/records.ts";
 /** Where the CLI writes. The composition root connects it to the process. */
 export type Output = { stdout(text: string): void; stderr(text: string): void };
 
-export type Invocation = { json: boolean; help: boolean; args: string[] };
+export type Invocation = { json: boolean; help: boolean; version: boolean; args: string[] };
 
 export type Command =
   | ({ name: "list" } & ListFilters)
@@ -51,12 +51,13 @@ export type Command =
   | { name: "volumes" }
   | { name: "describe" };
 
-/** Splits off `--json` anywhere in the arguments and detects a request for help. */
+/** Splits off `--json` anywhere in the arguments and detects a request for help or for the version. */
 export function readInvocation(argv: string[]): Invocation {
   const json = argv.includes("--json");
   const args = argv.filter((argument) => argument !== "--json");
   const help = args.length === 0 || args.includes("--help") || args.includes("-h");
-  return { json, help, args };
+  const version = args.length === 1 && args[0] === "--version";
+  return { json, help, version, args };
 }
 
 export function parseListOptions(args: string[]): ListFilters {
@@ -678,6 +679,13 @@ export function renderDescribe(output: Output, json: boolean, info: ModuleInfo):
   lines.push("Exit codes by category:");
   for (const [category, { exitCode, meaning }] of Object.entries(ERROR_CATEGORIES)) lines.push(`  ${exitCode} ${category}: ${meaning}`);
   output.stdout(`${lines.join("\n")}\n`);
+  return 0;
+}
+
+/** Prints `logbook <version>`, or the module and version as JSON. */
+export function renderVersion(output: Output, json: boolean, info: ModuleInfo): number {
+  if (json) writeJson(output, { module: info.module, version: info.version });
+  else output.stdout(`${info.module} ${info.version}\n`);
   return 0;
 }
 

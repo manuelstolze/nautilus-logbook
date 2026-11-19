@@ -20,6 +20,7 @@ import {
   renderShowDocument,
   renderSync,
   renderSyncWarnings,
+  renderVersion,
   renderVolumes,
   renderWrite,
   today,
@@ -66,8 +67,9 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
   };
-  const { json, help, args } = readInvocation(argv);
+  const { json, help, version, args } = readInvocation(argv);
   if (help) return renderHelp(output);
+  if (version) return renderVersion(output, json, moduleInfo());
 
   try {
     const command = parseCommand(args);
