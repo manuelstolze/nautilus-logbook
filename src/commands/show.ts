@@ -48,7 +48,7 @@ export async function showDocument(
 ): Promise<ShowDocumentResult> {
   const { record, texts } = changeTexts(await loadSnapshot(ports), changeId);
   const text = texts[document];
-  if (text === null) throw new CommandError(`${record.id} has no ${document}`);
+  if (text === null) throw new CommandError(`${record.id} has no ${document}`, "not-found");
   const parts = splitDocument(record.documents[document].path, text);
   return { exitCode: 0, changeId: record.id, volume: record.volume, document, text, frontmatter: { ...documentFields(parts) }, body: parts.body };
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
+import { failure } from "./helpers/errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
 import {
   abandon,
@@ -435,7 +436,7 @@ describe("next change IDs", () => {
   });
 
   test("rejects an invalid key", () => {
-    assert.throws(() => nextChangeId(snapshot({}), "abc"), new CommandError("invalid repository key: abc (expected <KEY>)"));
+    assert.throws(() => nextChangeId(snapshot({}), "abc"), failure("invalid repository key: abc (expected <KEY>)"));
   });
 });
 
@@ -476,7 +477,7 @@ describe("documents", () => {
   });
 
   test("rejects a document without frontmatter and a value that is not one line", () => {
-    assert.throws(() => splitDocument(LABEL, "# No frontmatter\n"), new CommandError(`${LABEL}: missing frontmatter opening '---'`));
+    assert.throws(() => splitDocument(LABEL, "# No frontmatter\n"), failure(`${LABEL}: missing frontmatter opening '---'`));
     assert.throws(() => setField(splitDocument(LABEL, SPEC), "reason", "two\nlines"), CommandError);
   });
 });
@@ -498,8 +499,8 @@ describe("edits", () => {
       spec: doc("status: draft", "# Specification: Example\n\n## Problem\n"),
       plan: doc("status: draft", "# Plan: Example\n"),
     });
-    assert.throws(() => newChange(templates, undefined), new CommandError("title must be one non-empty line"));
-    assert.throws(() => newChange(templates, "  "), new CommandError("title must be one non-empty line"));
+    assert.throws(() => newChange(templates, undefined), failure("title must be one non-empty line"));
+    assert.throws(() => newChange(templates, "  "), failure("title must be one non-empty line"));
   });
 
   test("newChange adds a valid ticket only to the specification", () => {
@@ -508,7 +509,7 @@ describe("edits", () => {
       spec: doc("status: draft\nticket: ABC-12", "# Specification: Example\n"),
       plan: doc("status: draft", "# Plan: Example\n"),
     });
-    assert.throws(() => newChange(templates, "Example", "abc-12"), new CommandError("ticket must look like ABC-123"));
+    assert.throws(() => newChange(templates, "Example", "abc-12"), failure("ticket must look like ABC-123"));
   });
 
   test("writeBody replaces the body and keeps the frontmatter of a draft", () => {
@@ -518,7 +519,7 @@ describe("edits", () => {
 
   test("writeBody rejects an empty body and one that starts with ---", () => {
     const current = texts("status: draft", "status: draft");
-    assert.throws(() => writeBody(ID, current, "spec", " \n"), new CommandError("the document body is empty"));
+    assert.throws(() => writeBody(ID, current, "spec", " \n"), failure("the document body is empty"));
     assert.throws(() => writeBody(ID, current, "spec", "---\nstatus: x\n---\n"), CommandError);
   });
 
@@ -534,14 +535,14 @@ describe("edits", () => {
   test("writeBody with --fix keeps every status and date", () => {
     const current = texts(approved(), approved(), approved("2026-11-02"));
     assert.deepEqual(writeBody(ID, current, "plan", "# Fixed\n", "typo"), { plan: doc(approved(), "# Fixed\n") });
-    assert.throws(() => writeBody(ID, current, "plan", "# Fixed\n", ""), new CommandError("--fix must be one non-empty line"));
+    assert.throws(() => writeBody(ID, current, "plan", "# Fixed\n", ""), failure("--fix must be one non-empty line"));
   });
 
   test("writeBody creates a task list only after the spec and plan are approved", () => {
     assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), { tasks: doc("status: draft", "# Tasks\n") });
     assert.throws(
       () => writeBody(ID, texts("status: draft", "status: draft"), "tasks", "# Tasks\n"),
-      new CommandError(`a task list needs an approved spec and plan in ${ID}`),
+      failure(`a task list needs an approved spec and plan in ${ID}`),
     );
   });
 
@@ -556,26 +557,26 @@ describe("edits", () => {
       plan: doc(approved(DATE)),
     });
     assert.deepEqual(approve(ID, texts(approved(), approved(), "status: draft"), ["tasks"], DATE), { tasks: doc(approved(DATE)) });
-    const invalid = new CommandError("approve takes 'spec plan' together or 'tasks' alone");
+    const invalid = failure("approve takes 'spec plan' together or 'tasks' alone");
     for (const kinds of [["spec"], ["plan"], ["spec", "tasks"], ["spec", "plan", "tasks"], []]) {
       assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), kinds, DATE), invalid);
     }
     assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE), CommandError);
     assert.throws(() => approve(ID, texts(approved(), approved()), ["spec", "plan"], DATE), CommandError);
-    assert.throws(() => approve(ID, texts(approved(), approved()), ["tasks"], DATE), new CommandError(`${ID} has no tasks`));
+    assert.throws(() => approve(ID, texts(approved(), approved()), ["tasks"], DATE), failure(`${ID} has no tasks`));
   });
 
   test("markDone keeps the approval date and needs every document approved", () => {
     assert.deepEqual(markDone(ID, texts(approved(), approved(), approved())), { spec: doc("status: done\napproved: 2026-11-01") });
     assert.throws(
       () => markDone(ID, texts(approved(), approved(), "status: draft")),
-      new CommandError(`cannot mark ${ID} done: tasks must be approved`),
+      failure(`cannot mark ${ID} done: tasks must be approved`),
     );
   });
 
   test("abandon removes the approval and adds a one-line reason", () => {
     assert.deepEqual(abandon(ID, texts(approved(), approved()), "Not needed"), { spec: doc("status: abandoned\nreason: Not needed") });
-    assert.throws(() => abandon(ID, texts(approved(), approved()), undefined), new CommandError("--reason must be one non-empty line"));
+    assert.throws(() => abandon(ID, texts(approved(), approved()), undefined), failure("--reason must be one non-empty line"));
     assert.throws(() => abandon(ID, texts(approved(), approved()), "two\nlines"), CommandError);
   });
 
@@ -628,7 +629,7 @@ describe("edits", () => {
   });
 
   test("setPrerequisites refuses a done or abandoned change", () => {
-    assert.throws(() => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []), new CommandError(`cannot set the prerequisites of ${ID}: it is done`));
+    assert.throws(() => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []), failure(`cannot set the prerequisites of ${ID}: it is done`));
     assert.throws(() => setPrerequisites(ID, all("status: abandoned\nreason: x"), ["ABC-0002"]), CommandError);
   });
 
@@ -639,16 +640,16 @@ describe("edits", () => {
   });
 
   test("queue refuses an unapproved task list and a done or abandoned change", () => {
-    assert.throws(() => queueChange(ID, texts(approved(), approved(), "status: draft")), new CommandError(`cannot queue ${ID}: tasks must be approved`));
-    assert.throws(() => queueChange(ID, texts(approved(), approved())), new CommandError(`cannot queue ${ID}: tasks must be approved`));
-    assert.throws(() => queueChange(ID, all("status: done\napproved: 2026-11-01")), new CommandError(`cannot queue ${ID}: it is done`));
-    assert.throws(() => queueChange(ID, all("status: abandoned\nreason: x")), new CommandError(`cannot queue ${ID}: it is abandoned`));
+    assert.throws(() => queueChange(ID, texts(approved(), approved(), "status: draft")), failure(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, texts(approved(), approved())), failure(`cannot queue ${ID}: tasks must be approved`));
+    assert.throws(() => queueChange(ID, all("status: done\napproved: 2026-11-01")), failure(`cannot queue ${ID}: it is done`));
+    assert.throws(() => queueChange(ID, all("status: abandoned\nreason: x")), failure(`cannot queue ${ID}: it is abandoned`));
   });
 
   test("unqueue refuses a claimed change", () => {
     assert.throws(
       () => unqueueChange(ID, all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1`)),
-      new CommandError(`cannot unqueue ${ID}: it is claimed by laptop-1`),
+      failure(`cannot unqueue ${ID}: it is claimed by laptop-1`),
     );
   });
 
@@ -670,20 +671,20 @@ describe("edits", () => {
 
   test("claim refuses another machine, another remote or branch, and an unapproved or finished change", () => {
     const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
-    assert.throws(() => claimChange(ID, claimed, { machine: "desktop" }), new CommandError(`cannot claim ${ID}: it is claimed by laptop-1`));
+    assert.throws(() => claimChange(ID, claimed, { machine: "desktop" }), failure(`cannot claim ${ID}: it is claimed by laptop-1`));
     assert.throws(
       () => claimChange(ID, claimed, { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/y" }),
-      new CommandError(`cannot claim ${ID}: laptop-1 claimed it with remote https://example.com/a.git and branch feat/x`),
+      failure(`cannot claim ${ID}: laptop-1 claimed it with remote https://example.com/a.git and branch feat/x`),
     );
-    assert.throws(() => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: tasks must be approved`));
-    assert.throws(() => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }), new CommandError(`cannot claim ${ID}: it is done`));
-    assert.throws(() => claimChange(ID, all(), { machine: " " }), new CommandError("--machine must be one non-empty line"));
+    assert.throws(() => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }), failure(`cannot claim ${ID}: tasks must be approved`));
+    assert.throws(() => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }), failure(`cannot claim ${ID}: it is done`));
+    assert.throws(() => claimChange(ID, all(), { machine: " " }), failure("--machine must be one non-empty line"));
   });
 
   test("release removes only the claim and refuses an unclaimed change", () => {
     const claimed = all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1\n${REMOTE}`);
     assert.deepEqual(releaseChange(ID, claimed), { spec: doc(`${approved()}\nqueued: yes\n${REMOTE}`) });
-    assert.throws(() => releaseChange(ID, all()), new CommandError(`cannot release ${ID}: it is not claimed`));
+    assert.throws(() => releaseChange(ID, all()), failure(`cannot release ${ID}: it is not claimed`));
   });
 
   test("commit messages", () => {

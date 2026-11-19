@@ -12,7 +12,7 @@ export type NextResult = { exitCode: 0; key: string; next: string; volume?: stri
 export async function next(ports: VolumePorts, options: NextOptions): Promise<NextResult> {
   const { key, repository, slug, volume: requestedVolume } = options;
   if ((repository === undefined) !== (slug === undefined)) {
-    throw new CommandError("next needs both --repo and --slug, or neither");
+    throw new CommandError("next needs both --repo and --slug, or neither", "usage");
   }
   if (repository !== undefined) requireRepositoryId(repository);
   if (slug !== undefined) requireSlug(slug);
@@ -20,7 +20,7 @@ export async function next(ports: VolumePorts, options: NextOptions): Promise<Ne
   const changeId = nextChangeId(snapshot, key);
   if (repository === undefined || slug === undefined) {
     if (requestedVolume !== undefined && !ports.volumes.some(({ name }) => name === requestedVolume)) {
-      throw new CommandError(`unknown volume '${requestedVolume}'`);
+      throw new CommandError(`unknown volume '${requestedVolume}'`, "not-found");
     }
     return { exitCode: 0, key, next: changeId, ...(requestedVolume === undefined ? {} : { volume: requestedVolume }) };
   }

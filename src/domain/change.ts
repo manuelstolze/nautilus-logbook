@@ -71,8 +71,8 @@ export function prerequisiteEntries(value: string | undefined): string[] {
   return value === undefined ? [] : value.split(PREREQUISITE_SEPARATOR);
 }
 
-/** An error that the CLI reports with exit code 1. Any other error, including an argument parsing error, exits with code 2. */
-export class CommandError extends Error {}
+/** A Logbook error with its category's own code; the error model is in errors.ts. */
+export { CommandError } from "./errors.ts";
 
 // Paths stored in change records are relative to their volume.
 

@@ -10,7 +10,7 @@ export type ListResult = { exitCode: 0; records: ChangeRecord[] };
 export async function list(ports: VolumePorts, filters: ListFilters = {}): Promise<ListResult> {
   const snapshot = await loadSnapshot(ports);
   if (filters.volume && !snapshot.volumes.some((volume) => volume.name === filters.volume)) {
-    throw new CommandError(`unknown volume '${filters.volume}'`);
+    throw new CommandError(`unknown volume '${filters.volume}'`, "not-found");
   }
   return { exitCode: 0, records: listChanges(snapshot, filters) };
 }

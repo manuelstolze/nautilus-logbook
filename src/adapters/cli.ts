@@ -74,13 +74,13 @@ export function parseListOptions(args: string[]): ListFilters {
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     const value = args[index + 1];
-    if (option !== "--repo" && option !== "--status" && option !== "--volume") throw new Error(`unknown list option: ${option}`);
-    if (!value || value.startsWith("--")) throw new Error(`missing value for ${option}`);
+    if (option !== "--repo" && option !== "--status" && option !== "--volume") throw new CommandError(`unknown list option: ${option}`, "usage");
+    if (!value || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
     if (option === "--repo") options.repository = value;
     else if (option === "--volume") options.volume = value;
     else {
       const allStatuses = new Set(Object.values(STATUSES).flatMap((set) => [...set]));
-      if (!allStatuses.has(value as never)) throw new Error(`invalid status filter: ${value}`);
+      if (!allStatuses.has(value as never)) throw new CommandError(`invalid status filter: ${value}`, "usage");
       options.status = value;
     }
     index += 1;
@@ -90,20 +90,20 @@ export function parseListOptions(args: string[]): ListFilters {
 
 export function parseNextOptions(args: string[]): NextOptions {
   const [key, ...rest] = args;
-  if (!key || key.startsWith("--")) throw new Error("next requires a key");
+  if (!key || key.startsWith("--")) throw new CommandError("next requires a key", "usage");
   const options: NextOptions = { key };
   for (let index = 0; index < rest.length; index += 1) {
     const option = rest[index];
     const value = rest[index + 1];
-    if (option !== "--repo" && option !== "--slug" && option !== "--volume") throw new Error(`unknown next option: ${option}`);
-    if (!value || value.startsWith("--")) throw new Error(`missing value for ${option}`);
+    if (option !== "--repo" && option !== "--slug" && option !== "--volume") throw new CommandError(`unknown next option: ${option}`, "usage");
+    if (!value || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
     if (option === "--repo") options.repository = value;
     else if (option === "--slug") options.slug = value;
     else options.volume = value;
     index += 1;
   }
   if ((options.repository === undefined) !== (options.slug === undefined)) {
-    throw new CommandError("next needs both --repo and --slug, or neither");
+    throw new CommandError("next needs both --repo and --slug, or neither", "usage");
   }
   return options;
 }
@@ -114,16 +114,16 @@ function parseOptions(command: string, args: string[], names: string[]): Record<
   for (let index = 0; index < args.length; index += 2) {
     const option = args[index];
     const value = args[index + 1];
-    if (!option.startsWith("--") || !names.includes(option.slice(2))) throw new Error(`unknown ${command} option: ${option}`);
-    if (value === undefined || value.startsWith("--")) throw new Error(`missing value for ${option}`);
-    if (option.slice(2) in options) throw new Error(`${option} given twice`);
+    if (!option.startsWith("--") || !names.includes(option.slice(2))) throw new CommandError(`unknown ${command} option: ${option}`, "usage");
+    if (value === undefined || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
+    if (option.slice(2) in options) throw new CommandError(`${option} given twice`, "usage");
     options[option.slice(2)] = value;
   }
   return options;
 }
 
 function parseDocument(value: string): DocumentKind {
-  if (!DOCUMENTS.includes(value as DocumentKind)) throw new CommandError(`invalid document: ${value} (expected spec, plan, or tasks)`);
+  if (!DOCUMENTS.includes(value as DocumentKind)) throw new CommandError(`invalid document: ${value} (expected spec, plan, or tasks)`, "usage");
   return value as DocumentKind;
 }
 
@@ -135,7 +135,7 @@ function positionals(args: string[]): { values: string[]; rest: string[] } {
 
 export function parseShowOptions(args: string[]): Extract<Command, { name: "show" }> {
   const { values, rest } = positionals(args);
-  if (values.length !== 1) throw new Error("show requires <change-id>");
+  if (values.length !== 1) throw new CommandError("show requires <change-id>", "usage");
   const options = parseOptions("show", rest, ["document"]);
   return {
     name: "show",
@@ -146,9 +146,9 @@ export function parseShowOptions(args: string[]): Extract<Command, { name: "show
 
 export function parseNewOptions(args: string[]): NewOptions {
   const { values, rest } = positionals(args);
-  if (values.length !== 1) throw new Error("new requires a key");
+  if (values.length !== 1) throw new CommandError("new requires a key", "usage");
   const options = parseOptions("new", rest, ["repo", "slug", "title", "ticket", "volume"]);
-  if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title");
+  if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title", "usage");
   return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
 }
 
@@ -161,7 +161,7 @@ function parseChangeCommand(
   accepts: (count: number) => boolean,
 ): { changeId: string; values: string[]; options: Record<string, string> } {
   const { values, rest } = positionals(args);
-  if (values.length === 0 || !accepts(values.length - 1)) throw new Error(`${command} requires ${usage}`);
+  if (values.length === 0 || !accepts(values.length - 1)) throw new CommandError(`${command} requires ${usage}`, "usage");
   return { changeId: values[0], values: values.slice(1), options: parseOptions(command, rest, options) };
 }
 
@@ -169,18 +169,18 @@ function parseChangeCommand(
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
   if (command === "init") {
-    if (commandArgs.length < 1 || commandArgs.length > 2 || commandArgs[0].startsWith("--")) throw new Error("init requires <name> [<path>]");
+    if (commandArgs.length < 1 || commandArgs.length > 2 || commandArgs[0].startsWith("--")) throw new CommandError("init requires <name> [<path>]", "usage");
     return { name: "init", volumeName: commandArgs[0], ...(commandArgs[1] === undefined ? {} : { path: commandArgs[1] }) };
   }
   if (command === "volumes") {
-    if (commandArgs.length > 0) throw new Error("volumes takes no arguments");
+    if (commandArgs.length > 0) throw new CommandError("volumes takes no arguments", "usage");
     return { name: "volumes" };
   }
   if (command === "list") return { name: "list", ...parseListOptions(commandArgs) };
   if (command === "show") return parseShowOptions(commandArgs);
   if (command === "next") return { name: "next", ...parseNextOptions(commandArgs) };
   if (command === "check") {
-    if (commandArgs.length > 0) throw new Error("check takes no arguments");
+    if (commandArgs.length > 0) throw new CommandError("check takes no arguments", "usage");
     return { name: "check" };
   }
   if (command === "new") return { name: "new", ...parseNewOptions(commandArgs) };
@@ -213,8 +213,8 @@ export function parseCommand(args: string[]): Command {
   if (command === "claim") {
     const parsed = parseChangeCommand("claim", commandArgs, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
     const { machine, remote, branch } = parsed.options;
-    if (machine === undefined) throw new CommandError("claim needs --machine");
-    if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote");
+    if (machine === undefined) throw new CommandError("claim needs --machine", "usage");
+    if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote", "usage");
     return {
       name: "claim",
       changeId: parsed.changeId,
@@ -224,10 +224,10 @@ export function parseCommand(args: string[]): Command {
     };
   }
   if (command === "sync") {
-    if (commandArgs.length > 0) throw new Error("sync takes no arguments");
+    if (commandArgs.length > 0) throw new CommandError("sync takes no arguments", "usage");
     return { name: "sync" };
   }
-  throw new Error(`unknown command: ${command}`);
+  throw new CommandError(`unknown command: ${command}`, "usage");
 }
 
 export function formatRecord(record: ChangeRecord, includePaths = false): string {
@@ -250,7 +250,7 @@ export function parseSyncSetting(value: string | undefined): SyncSetting {
   if (value === undefined || value === "") return DEFAULT_SYNC_SETTING;
   if (value === "off") return { type: "off" };
   if (/^[0-9]+$/.test(value)) return { type: "interval", seconds: Number(value) };
-  throw new CommandError(`NAUTILUS_LOGBOOK_SYNC_INTERVAL must be a number of seconds or off, not '${value}'`);
+  throw new CommandError(`NAUTILUS_LOGBOOK_SYNC_INTERVAL must be a number of seconds or off, not '${value}'`, "usage");
 }
 
 /** Reads a stream, such as standard input, to its end as UTF-8 text. */

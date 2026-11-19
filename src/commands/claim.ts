@@ -27,7 +27,7 @@ export async function claim(ports: WritePorts, setting: SyncSetting, options: Cl
         verify: (rebased) => {
           const current = changeTexts(rebased, changeId);
           if (claimChange(current.record.id, current.texts, values).spec !== current.texts.spec) {
-            throw new CommandError(`cannot claim ${current.record.id}: the remote changed its claim`);
+            throw new CommandError(`cannot claim ${current.record.id}: the remote changed its claim`, "refused");
           }
         },
       };

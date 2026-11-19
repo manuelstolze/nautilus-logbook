@@ -16,7 +16,8 @@ export async function initVolume(
     registration = await ports.registry.register(name, path);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    if (/^(invalid volume name|volume name |path is already registered)/.test(message)) throw new CommandError(message);
+    if (/^invalid volume name/.test(message)) throw new CommandError(message, "usage");
+    if (/^(volume name |path is already registered)/.test(message)) throw new CommandError(message, "refused");
     throw error;
   }
   const git = ports.openGit(registration.path);

@@ -11,7 +11,7 @@ import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { writeDocument } from "../src/commands/write.ts";
 import { listVolumes } from "../src/commands/volume-admin.ts";
 import type { VolumeRegistration, VolumeRegistry } from "../src/commands/ports.ts";
-import { CommandError } from "../src/domain/change.ts";
+import { failure } from "./helpers/errors.ts";
 import type { VolumePorts } from "../src/commands/ports.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { MemoryStore } from "./fakes/memory-store.ts";
@@ -96,7 +96,7 @@ describe("volume selection", () => {
     const { ports } = setup();
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, { key: "HCF", repository: "herdr-config", slug: "example", title: "Example" }),
-      new CommandError("choose a volume with --volume; registered volumes: work, private"),
+      failure("choose a volume with --volume; registered volumes: work, private"),
     );
   });
 
@@ -122,7 +122,7 @@ describe("volume selection", () => {
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "PIC", repository: "pi-config", slug: "next", title: "Next", volume: "work",
       }),
-      new CommandError("repository 'pi-config' belongs to volume 'private', not 'work'"),
+      failure("repository 'pi-config' belongs to volume 'private', not 'work'"),
     );
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
       key: "PIC", repository: "pi-config", slug: "next", title: "Next",
@@ -142,7 +142,7 @@ describe("volume selection", () => {
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "NLO", repository: "nautilus-logbook", slug: "other", title: "Other", volume: "missing",
       }),
-      new CommandError("unknown volume 'missing'"),
+      failure("unknown volume 'missing'"),
     );
   });
 });
