@@ -72,3 +72,30 @@ _Avoid_: Finished, closed
 **Abandoned**:
 The final status of a change that will not be implemented, with a recorded reason.
 _Avoid_: Cancelled, rejected
+
+## Implementation and workflow state
+
+**Implementation fields**:
+The fields in a specification that record facts about a change's implementation: `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. The Bridge writes them, the Logbook checks only their form, and setting them needs no new approval.
+
+**Harness type**:
+The program that runs a change's implementation agent, as the change owner chose it, recorded in the implementation field `harness-type`. The Logbook checks only its form and does not know which harness types exist.
+_Avoid_: Agent (for this choice), agent kind
+
+**Prerequisite**:
+A recorded change that must be done before another recorded change may be delegated or resumed. It is recorded only on the change it blocks, and it may belong to another target repository. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
+_Avoid_: Dependency, blocker, linked change
+
+**Workflow fields**:
+The fields in a specification that record workflow state for the Bridge's watcher, not the change's meaning: the queue flag `queued` and the claim `claimed-by`. Setting or removing them needs no new approval.
+
+**Queued change**:
+A recorded change with an approved specification, plan, and task list that the change owner has flagged for the Bridge's watcher, recorded as `queued: yes`. The change owner can remove the flag until the change is claimed for delegation.
+_Avoid_: Auto change, scheduled change
+
+**Claim**:
+The record that one machine has taken a change for delegation, recorded in `claimed-by` with the machine name. A change has at most one claim, which counts only once every other machine can see it. Claims never expire; only the change owner releases one.
+_Avoid_: Lock, lease, reservation
+
+**Machine name**:
+The name of one of the change owner's machines, such as `laptop-1`, that the Logbook records in a claim. The Logbook checks only its form.

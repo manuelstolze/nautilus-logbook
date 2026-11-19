@@ -8,23 +8,7 @@ Architecture decision records (ADRs) are not part of the Logbook. They live in e
 
 ## Terms
 
-**Change**: One unit of work on one target repository. A recorded change is identified by its change ID.
-
-**Volume**: An independent set of recorded changes with its own history, named by the change owner. All changes of one target repository live in one volume.
-
-**Change ID**: The repository key followed by a four-digit number counted per key, for example `NBR-0001`. It uniquely identifies a change across the Logbook.
-
-**Repository key**: A 2- to 5-character uppercase code for a target repository, for example `NBR`. The first character is a letter. Other characters are letters or digits.
-
-**Ticket**: An optional reference to an issue in an external tracker, such as Jira. The Logbook checks its form but does not contact the tracker.
-
-**Specification**: What the change must achieve and why (`spec.md`).
-
-**Plan**: How the change will be made and checked (`plan.md`).
-
-**Task list**: The ordered tasks that implement the plan (`tasks.md`).
-
-**Approval**: The change owner's explicit confirmation of a document. Only the change owner approves. Agents draft and edit, but never approve.
+[GLOSSARY.md](../GLOSSARY.md) defines the terms used here.
 
 ## Layout
 
