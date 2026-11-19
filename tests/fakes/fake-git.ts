@@ -54,6 +54,15 @@ export class FakeGit implements ChangesGit {
     return this.upstreamName;
   }
 
+  async aheadBehind(): Promise<{ ahead: number; behind: number } | null> {
+    this.calls.push("aheadBehind");
+    if (this.upstreamName === null) return null;
+    return {
+      ahead: this.local.filter((commit) => !this.tracking.includes(commit)).length,
+      behind: this.tracking.filter((commit) => !this.local.includes(commit)).length,
+    };
+  }
+
   async isDirty(paths: string[]): Promise<string[]> {
     this.calls.push("isDirty");
     return paths.filter((path) => this.dirty.has(path));

@@ -86,6 +86,7 @@ describe("GitCli", () => {
       const local = join(outside, "local");
       git(outside, "init", "--quiet", local);
       assert.equal(await new GitCli(local).upstream(), null);
+      assert.equal(await new GitCli(local).aheadBehind(), null);
       assert.equal(await new GitCli(local).isRepository(), true);
 
       // Inside another repository, an empty .git folder is not a repository and has no upstream.
@@ -95,6 +96,28 @@ describe("GitCli", () => {
       assert.equal(await empty.isRepository(), false);
       assert.equal(await empty.upstream(), null);
       assert.equal(await new GitCli(join(outside, "missing")).upstream(), null);
+    });
+  });
+
+  test("counts commits against the last fetched upstream without fetching", async () => {
+    await withRemote(async ({ a, b }) => {
+      const adapter = new GitCli(b);
+      assert.deepEqual(await adapter.aheadBehind(), { ahead: 0, behind: 0 });
+
+      await commitFile(b, "local.md", "local\n");
+      assert.deepEqual(await adapter.aheadBehind(), { ahead: 1, behind: 0 });
+      git(b, "push", "--quiet");
+      git(a, "pull", "--quiet");
+
+      await commitFile(a, "remote.md", "remote\n");
+      git(a, "push", "--quiet");
+      // The remote changed, but this adapter only sees its fetched tracking ref.
+      assert.deepEqual(await adapter.aheadBehind(), { ahead: 0, behind: 0 });
+
+      assert.equal((await adapter.fetchRemote()).type, "ok");
+      assert.deepEqual(await adapter.aheadBehind(), { ahead: 0, behind: 1 });
+      await commitFile(b, "another-local.md", "local\n");
+      assert.deepEqual(await adapter.aheadBehind(), { ahead: 1, behind: 1 });
     });
   });
 

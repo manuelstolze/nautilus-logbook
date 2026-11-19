@@ -128,6 +128,17 @@ export class GitCli implements ChangesGit {
     return tracking && `${tracking.remote}/${tracking.merge.replace(/^refs\/heads\//, "")}`;
   }
 
+  async aheadBehind(): Promise<{ ahead: number; behind: number } | null> {
+    if (this.tracking() === null) return null;
+    const result = this.run(["rev-list", "--left-right", "--count", "HEAD...@{upstream}"]);
+    if (result.status !== 0) throw new Error(`git rev-list failed in this volume: ${lastLine(result.stderr)}`);
+    const counts = result.stdout.trim().split(/\s+/).map(Number);
+    if (counts.length !== 2 || counts.some((count) => !Number.isInteger(count))) {
+      throw new Error("git rev-list returned invalid ahead/behind counts");
+    }
+    return { ahead: counts[0], behind: counts[1] };
+  }
+
   async isDirty(paths: string[]): Promise<string[]> {
     if (paths.length === 0) return [];
     const result = this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
