@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # The Logbook uses lean hexagonal architecture
 
 Every Nautilus module uses lean hexagonal architecture: the core does no I/O, ports exist only at real boundaries, code is organised per command, and each script has one composition root. The modules share this one rule; only the number of ports differs. Each module records the decision in its own ADR, and this is the Logbook's. Charts was the pilot (nautilus-charts ADR 0001), and the owner confirmed it before the Library and the Logbook followed.
