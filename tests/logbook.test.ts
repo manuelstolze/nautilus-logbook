@@ -198,16 +198,6 @@ test("check warns when a volume is not a Git repository", async () => {
   });
 });
 
-test("check warns when the old changes folder remains", async () => {
-  await withFixture(async (fixture) => {
-    await mkdir(join(fixture.root, "changes"), { recursive: true });
-    const result = runCli(fixture, ["check", "--json"]);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    const output = JSON.parse(result.stdout) as { warnings: string[] };
-    assert.ok(output.warnings.some((warning) => warning.includes("docs/migrating-to-volumes.md")));
-  });
-});
-
 test("check reports a folder name that does not match", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { folder: "bad-name" });

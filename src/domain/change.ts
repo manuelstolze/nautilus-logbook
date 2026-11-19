@@ -39,8 +39,6 @@ export const MACHINE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 /** The separator of the change IDs in `prerequisites`. */
 export const PREREQUISITE_SEPARATOR = ", ";
 
-/** The folder at the Logbook root that holds every change folder. */
-export const CHANGES_DIR = "changes";
 /** Folders at the Logbook root that `check` does not scan for the old layout. */
 export const TOOL_DIRS = new Set(["brand", "docs", "templates", "scripts", "tests", "node_modules", "dist", "coverage", "local"]);
 
