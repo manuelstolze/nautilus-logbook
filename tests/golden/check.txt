@@ -16,7 +16,7 @@ $ logbook "check" "--json"
 
 --- exit: 0
 
-## without changes/
+## without volume
 $ logbook "check"
 --- stdout
 WARNING: no volumes are registered. Create one with: logbook init <name>
@@ -26,7 +26,7 @@ OK: Logbook is valid
 
 --- exit: 0
 
-## without changes/ (--json)
+## without volume (--json)
 $ logbook "check" "--json"
 --- stdout
 {"ok":true,"errors":[],"warnings":["no volumes are registered. Create one with: logbook init <name>"]}
@@ -35,7 +35,7 @@ $ logbook "check" "--json"
 
 --- exit: 0
 
-## changes/ without .git
+## volume without .git
 $ logbook "check"
 --- stdout
 WARNING: volume 'private' is not a Git repository
@@ -45,7 +45,7 @@ OK: Logbook is valid
 
 --- exit: 0
 
-## changes/ without .git (--json)
+## volume without .git (--json)
 $ logbook "check" "--json"
 --- stdout
 {"ok":true,"errors":[],"warnings":["volume 'private' is not a Git repository"]}
@@ -106,7 +106,6 @@ $ logbook "check" "--json"
 ## frontmatter errors
 $ logbook "check"
 --- stdout
-WARNING: changes/ still exists; move it using docs/migrating-to-volumes.md
 ERROR: volume 'private': nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'
 ERROR: volume 'private': nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'
 ERROR: volume 'private': nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line
@@ -126,7 +125,7 @@ ERROR: volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown front
 ## frontmatter errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["volume 'private': nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'","volume 'private': nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'"],"warnings":["changes/ still exists; move it using docs/migrating-to-volumes.md"]}
+{"ok":false,"errors":["volume 'private': nautilus-charts/NCH-0001-frontmatter/spec.md: missing frontmatter opening '---'","volume 'private': nautilus-charts/NCH-0001-frontmatter/plan.md: missing frontmatter closing '---'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:4: expected a key: value line","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:5: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:6: invalid frontmatter field","volume 'private': nautilus-charts/NCH-0002-fields/spec.md:7: duplicate field 'status'","volume 'private': nautilus-charts/NCH-0002-fields/spec.md: unknown frontmatter field 'owner'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'ticket'","volume 'private': nautilus-charts/NCH-0002-fields/plan.md: unknown frontmatter field 'remote'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'branch'","volume 'private': nautilus-charts/NCH-0002-fields/tasks.md: unknown frontmatter field 'reason'"],"warnings":[]}
 
 --- stderr
 

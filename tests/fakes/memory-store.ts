@@ -22,7 +22,6 @@ export class MemoryStore implements ChangeStore {
   rootExists = true;
   changesExists = true;
   changesIsGitRepository = true;
-  legacyChangesExists = false;
   rootFolders: RootFolder[] | { error: string } = [];
   templates: Record<DocumentKind, string> = {
     spec: "---\nstatus: draft\n---\n\n# Specification: <title>\n\n## Problem and outcome\n",
@@ -136,7 +135,6 @@ export class MemoryStore implements ChangeStore {
     return structuredClone({
       root: this.root,
       rootExists: this.rootExists,
-      legacyChangesExists: this.legacyChangesExists,
       rootFolders,
       volumes: [{ name: this.volumeName, exists: this.changesExists, isGitRepository: this.changesExists && this.changesIsGitRepository }],
       repositories,

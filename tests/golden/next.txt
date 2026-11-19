@@ -250,7 +250,7 @@ $ logbook "next" "NBR" "--repo" "--json"
 
 --- exit: 2
 
-## without changes/
+## without volume
 $ logbook "next" "NBR"
 --- stdout
 NBR-0001
@@ -259,7 +259,7 @@ NBR-0001
 
 --- exit: 0
 
-## without changes/ (--json)
+## without volume (--json)
 $ logbook "next" "NBR" "--json"
 --- stdout
 {"key":"NBR","next":"NBR-0001"}

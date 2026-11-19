@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import type { ChangeStore } from "../commands/ports.ts";
-import { CHANGES_DIR, DOCUMENTS, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
+import { DOCUMENTS, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../domain/snapshot.ts";
 
 type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
@@ -94,11 +94,9 @@ export class FileStore implements ChangeStore {
 
   async load(): Promise<Snapshot> {
     const rootExists = await isDirectory(this.root);
-    const legacyChangesExists = await isDirectory(resolve(this.root, CHANGES_DIR));
     const snapshot: Snapshot = {
       root: this.root,
       rootExists,
-      legacyChangesExists,
       rootFolders: [],
       volumes: [],
       repositories: [],
@@ -174,10 +172,7 @@ export class FileStore implements ChangeStore {
     try {
       const entries = await readdir(this.root, { withFileTypes: true });
       names = entries
-        .filter(
-          (entry) =>
-            entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== CHANGES_DIR && !TOOL_DIRS.has(entry.name),
-        )
+        .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && !TOOL_DIRS.has(entry.name))
         .map((entry) => entry.name)
         .sort();
     } catch (error) {

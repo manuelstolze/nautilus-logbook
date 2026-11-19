@@ -30,8 +30,6 @@ export type Snapshot = {
   /** The Logbook root as the store sees it, for the message when it is missing. */
   root: string;
   rootExists: boolean;
-  /** Whether the old `changes/` folder still exists at the Logbook root. */
-  legacyChangesExists: boolean;
   /** The root folders to scan, sorted by name, or why the root could not be read. */
   rootFolders: RootFolder[] | { error: string };
   /** Registered volumes and their local state. */

@@ -178,7 +178,7 @@ $ logbook "show" "NBR-0001" "NBR-0002" "--json"
 
 --- exit: 2
 
-## without changes/
+## without volume
 $ logbook "show" "NBR-0001"
 --- stdout
 
@@ -187,7 +187,7 @@ ERROR: change not found: NBR-0001
 
 --- exit: 1
 
-## without changes/ (--json)
+## without volume (--json)
 $ logbook "show" "NBR-0001" "--json"
 --- stdout
 {"error":"change not found: NBR-0001"}

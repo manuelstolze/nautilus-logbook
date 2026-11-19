@@ -19,8 +19,9 @@ const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const UPDATE = process.env.UPDATE_GOLDEN === "1";
 const VOLUME_DIR = join("local", "volumes", "private");
 
+/** Maps a fixture path that starts with `volume/` into the fixture's volume, `VOLUME_DIR`. */
 function mapVolumePath(root: string, path: string): string {
-  return path.startsWith("changes/") ? join(root, VOLUME_DIR, path.slice("changes/".length)) : join(root, path);
+  return path.startsWith("volume/") ? join(root, VOLUME_DIR, path.slice("volume/".length)) : join(root, path);
 }
 
 type Fixture = { outside: string; root: string };
@@ -56,16 +57,16 @@ async function makeFixture(): Promise<Fixture> {
   git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
   await mkdir(join(root, "local"), { recursive: true });
   await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
-  await change(root, "changes/nautilus-bridge/NBR-0001-first-change", {
+  await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
     spec: "status: approved\napproved: 2026-11-01",
     plan: "status: approved\napproved: 2026-11-01",
     tasks: "status: approved\napproved: 2026-11-02",
   });
-  await change(root, "changes/nautilus-bridge/NBR-0002-second-change", {
+  await change(root, "volume/nautilus-bridge/NBR-0002-second-change", {
     spec: "status: draft",
     plan: "status: draft",
   });
-  await change(root, "changes/nautilus-bridge/NBR-0004-after-gap", {
+  await change(root, "volume/nautilus-bridge/NBR-0004-after-gap", {
     spec: [
       "status: done",
       "approved: 2026-11-03",
@@ -79,14 +80,14 @@ async function makeFixture(): Promise<Fixture> {
     plan: "status: approved\napproved: 2026-11-03",
     tasks: "status: approved\napproved: 2026-11-04",
   });
-  await change(root, "changes/nautilus-logbook/NLO-0001-abandoned-change", {
+  await change(root, "volume/nautilus-logbook/NLO-0001-abandoned-change", {
     spec: "status: abandoned\nreason: Replaced by another change.",
     plan: "status: draft",
   });
   return { outside, root };
 }
 
-const removeChanges = async ({ root }: Fixture) => {
+const removeVolume = async ({ root }: Fixture) => {
   await rm(join(root, VOLUME_DIR), { recursive: true, force: true });
   await rm(join(root, "local", "volumes.toml"), { force: true });
 };
@@ -102,12 +103,12 @@ const CASES: Record<string, Case[]> = {
     { name: "invalid status", argv: ["list", "--status", "finished"] },
     { name: "unknown option", argv: ["list", "--owner", "someone"] },
     { name: "option without value", argv: ["list", "--repo"] },
-    { name: "empty Logbook without changes/", argv: ["list"], setup: removeChanges },
+    { name: "empty Logbook without volume", argv: ["list"], setup: removeVolume },
     {
-      name: "empty Logbook with changes/",
+      name: "empty Logbook with empty volume",
       argv: ["list"],
       setup: async (fixture) => {
-        await removeChanges(fixture);
+        await removeVolume(fixture);
         const volume = join(fixture.root, VOLUME_DIR);
         await mkdir(volume, { recursive: true });
         git(volume, "init", "--quiet", "--initial-branch=main");
@@ -120,10 +121,10 @@ const CASES: Record<string, Case[]> = {
       name: "skipped folders",
       argv: ["list"],
       setup: async ({ root }) => {
-        await change(root, "changes/.hidden/HID-0001-hidden", { spec: "status: draft", plan: "status: draft" });
-        await change(root, "changes/__pycache__/PYC-0001-cache", { spec: "status: draft", plan: "status: draft" });
+        await change(root, "volume/.hidden/HID-0001-hidden", { spec: "status: draft", plan: "status: draft" });
+        await change(root, "volume/__pycache__/PYC-0001-cache", { spec: "status: draft", plan: "status: draft" });
         await mkdir(join(root, VOLUME_DIR, "nautilus-bridge", "not-a-change"), { recursive: true });
-        await write(root, "changes/nautilus-bridge/NBR-0009-a-file", "not a folder\n");
+        await write(root, "volume/nautilus-bridge/NBR-0009-a-file", "not a folder\n");
       },
     },
   ],
@@ -136,7 +137,7 @@ const CASES: Record<string, Case[]> = {
       name: "change with prerequisites, queue flag, and claim",
       argv: ["show", "NBR-0001"],
       setup: ({ root }) =>
-        change(root, "changes/nautilus-bridge/NBR-0001-first-change", {
+        change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
           spec: "status: approved\napproved: 2026-11-01\nprerequisites: NLO-0001, NLO-9999\nqueued: yes\nclaimed-by: laptop-1",
         }),
     },
@@ -145,25 +146,25 @@ const CASES: Record<string, Case[]> = {
     {
       name: "change ID used twice",
       argv: ["show", "NBR-0001"],
-      setup: ({ root }) => change(root, "changes/nautilus-charts/NBR-0001-copy", { spec: "status: draft", plan: "status: draft" }),
+      setup: ({ root }) => change(root, "volume/nautilus-charts/NBR-0001-copy", { spec: "status: draft", plan: "status: draft" }),
     },
     { name: "without change ID", argv: ["show"] },
     { name: "with two change IDs", argv: ["show", "NBR-0001", "NBR-0002"] },
-    { name: "without changes/", argv: ["show", "NBR-0001"], setup: removeChanges },
+    { name: "without volume", argv: ["show", "NBR-0001"], setup: removeVolume },
     {
       name: "change with invalid documents",
       argv: ["show", "NBR-0002"],
       setup: async ({ root }) => {
-        await write(root, "changes/nautilus-bridge/NBR-0002-second-change/spec.md", "no frontmatter\n");
-        await write(root, "changes/nautilus-bridge/NBR-0002-second-change/plan.md", "---\napproved: 2026-11-01\n---\n");
-        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/NBR-0002-second-change/tasks.md"));
+        await write(root, "volume/nautilus-bridge/NBR-0002-second-change/spec.md", "no frontmatter\n");
+        await write(root, "volume/nautilus-bridge/NBR-0002-second-change/plan.md", "---\napproved: 2026-11-01\n---\n");
+        await mkdir(mapVolumePath(root, "volume/nautilus-bridge/NBR-0002-second-change/tasks.md"));
       },
     },
     {
       name: "change with an unreadable specification",
       argv: ["show", "NBR-0002"],
       setup: ({ root }) =>
-        write(root, "changes/nautilus-bridge/NBR-0002-second-change/spec.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xff, 0x0a])),
+        write(root, "volume/nautilus-bridge/NBR-0002-second-change/spec.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xff, 0x0a])),
     },
   ],
   next: [
@@ -181,22 +182,22 @@ const CASES: Record<string, Case[]> = {
     { name: "option instead of key", argv: ["next", "--repo", "nautilus-bridge"] },
     { name: "unknown option", argv: ["next", "NBR", "--title", "x"] },
     { name: "option without value", argv: ["next", "NBR", "--repo"] },
-    { name: "without changes/", argv: ["next", "NBR"], setup: removeChanges },
+    { name: "without volume", argv: ["next", "NBR"], setup: removeVolume },
     {
       name: "key in other folders",
       argv: ["next", "NBR"],
       setup: async ({ root }) => {
-        await change(root, "changes/nautilus-charts/NBR-0003-elsewhere", { spec: "status: draft", plan: "status: draft" });
-        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/NBR-0005-bad_slug"), { recursive: true });
+        await change(root, "volume/nautilus-charts/NBR-0003-elsewhere", { spec: "status: draft", plan: "status: draft" });
+        await mkdir(mapVolumePath(root, "volume/nautilus-bridge/NBR-0005-bad_slug"), { recursive: true });
         await mkdir(join(root, "nautilus-bridge/NBR-0006-old-layout"), { recursive: true });
       },
     },
   ],
   check: [
     { name: "ok", argv: ["check"] },
-    { name: "without changes/", argv: ["check"], setup: removeChanges },
+    { name: "without volume", argv: ["check"], setup: removeVolume },
     {
-      name: "changes/ without .git",
+      name: "volume without .git",
       argv: ["check"],
       setup: ({ root }) => rm(join(root, VOLUME_DIR, ".git"), { recursive: true }),
     },
@@ -206,31 +207,31 @@ const CASES: Record<string, Case[]> = {
       argv: ["check"],
       setup: async ({ root }) => {
         const draft = { spec: "status: draft", plan: "status: draft" };
-        await mkdir(mapVolumePath(root, "changes/nautilus-bridge/bad-folder"), { recursive: true });
-        await change(root, "changes/nautilus-bridge/NBR-0000-zero", draft);
-        await change(root, "changes/nautilus-bridge/NBR-0001-duplicate", draft);
-        await change(root, "changes/nautilus-charts/NBR-0007-other-repository", draft);
-        await change(root, "changes/nautilus-logbook/NLX-0001-second-key", draft);
-        await change(root, "changes/Bad_Repository/BAD-0001-bad-repository", draft);
-        await change(root, "changes/nautilus-library/NLI-0001-extra-entries", draft);
-        await write(root, "changes/nautilus-library/NLI-0001-extra-entries/notes.txt", "notes\n");
-        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0001-extra-entries/assets"));
-        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0001-extra-entries/tasks.md"));
-        await change(root, "changes/nautilus-library/NLI-0002-missing-spec", { plan: "status: draft" });
-        await mkdir(mapVolumePath(root, "changes/nautilus-library/NLI-0003-empty"));
-        await write(root, "changes/nautilus-library/README.md", "not a change\n");
+        await mkdir(mapVolumePath(root, "volume/nautilus-bridge/bad-folder"), { recursive: true });
+        await change(root, "volume/nautilus-bridge/NBR-0000-zero", draft);
+        await change(root, "volume/nautilus-bridge/NBR-0001-duplicate", draft);
+        await change(root, "volume/nautilus-charts/NBR-0007-other-repository", draft);
+        await change(root, "volume/nautilus-logbook/NLX-0001-second-key", draft);
+        await change(root, "volume/Bad_Repository/BAD-0001-bad-repository", draft);
+        await change(root, "volume/nautilus-library/NLI-0001-extra-entries", draft);
+        await write(root, "volume/nautilus-library/NLI-0001-extra-entries/notes.txt", "notes\n");
+        await mkdir(mapVolumePath(root, "volume/nautilus-library/NLI-0001-extra-entries/assets"));
+        await mkdir(mapVolumePath(root, "volume/nautilus-library/NLI-0001-extra-entries/tasks.md"));
+        await change(root, "volume/nautilus-library/NLI-0002-missing-spec", { plan: "status: draft" });
+        await mkdir(mapVolumePath(root, "volume/nautilus-library/NLI-0003-empty"));
+        await write(root, "volume/nautilus-library/README.md", "not a change\n");
       },
     },
     {
       name: "frontmatter errors",
       argv: ["check"],
       setup: async ({ root }) => {
-        const folder = "changes/nautilus-charts/NCH-0001-frontmatter";
-        await mkdir(join(root, folder), { recursive: true });
+        const folder = "volume/nautilus-charts/NCH-0001-frontmatter";
+        await mkdir(mapVolumePath(root, folder), { recursive: true });
         await write(root, `${folder}/spec.md`, "# No frontmatter\n");
         await write(root, `${folder}/plan.md`, "---\nstatus: draft\n");
         await write(root, `${folder}/tasks.md`, "---\r\nstatus: draft\r\n---\r\n");
-        const second = "changes/nautilus-charts/NCH-0002-fields";
+        const second = "volume/nautilus-charts/NCH-0002-fields";
         await write(
           root,
           `${second}/spec.md`,
@@ -244,7 +245,7 @@ const CASES: Record<string, Case[]> = {
       name: "status and approval errors",
       argv: ["check"],
       setup: async ({ root }) => {
-        const base = "changes/nautilus-charts";
+        const base = "volume/nautilus-charts";
         await change(root, `${base}/NCH-0001-invalid-statuses`, { spec: "status: finished", plan: "status: done" });
         await change(root, `${base}/NCH-0002-missing-status`, { spec: "ticket: NCH-2", plan: "approved: 2026-11-01" });
         await change(root, `${base}/NCH-0003-approved-without-date`, { spec: "status: approved", plan: "status: approved" });
@@ -304,7 +305,7 @@ const CASES: Record<string, Case[]> = {
       name: "implementation field errors",
       argv: ["check"],
       setup: async ({ root }) => {
-        const base = "changes/nautilus-charts";
+        const base = "volume/nautilus-charts";
         const plan = "status: draft";
         const specs = [
           "remote: https://example.com/a.git",
@@ -371,14 +372,14 @@ const CASES: Record<string, Case[]> = {
       name: "document that is not valid UTF-8",
       argv: ["check"],
       setup: ({ root }) =>
-        write(root, "changes/nautilus-bridge/NBR-0002-second-change/plan.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xc3, 0x28, 0x0a])),
+        write(root, "volume/nautilus-bridge/NBR-0002-second-change/plan.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xc3, 0x28, 0x0a])),
     },
     {
       name: "warning with errors",
       argv: ["check"],
       setup: async ({ root }) => {
         await rm(join(root, VOLUME_DIR, ".git"), { recursive: true });
-        await write(root, "changes/nautilus-bridge/NBR-0002-second-change/notes.md", "notes\n");
+        await write(root, "volume/nautilus-bridge/NBR-0002-second-change/notes.md", "notes\n");
       },
     },
   ],

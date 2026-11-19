@@ -70,7 +70,6 @@ function snapshot(repositories: Record<string, ChangeFolder[]>): Snapshot {
   return {
     root: "/logbook",
     rootExists: true,
-    legacyChangesExists: false,
     rootFolders: [],
     volumes: [{ name: "private", exists: true, isGitRepository: true }],
     repositories: Object.entries(repositories).map(([name, changes]) => ({ volume: "private", name, changes })),

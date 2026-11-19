@@ -3,7 +3,6 @@ import {
   CHANGE_ID,
   CHANGE_NAME,
   changeLabel,
-  CHANGES_DIR,
   DOCUMENTS,
   documentLabel,
   entryLabel,
@@ -249,9 +248,6 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   for (const volume of snapshot.volumes) {
     if (!volume.exists) warnings.push(`volume '${volume.name}' is not available`);
     else if (!volume.isGitRepository) warnings.push(`volume '${volume.name}' is not a Git repository`);
-  }
-  if (snapshot.legacyChangesExists) {
-    warnings.push(`${CHANGES_DIR}/ still exists; move it using docs/migrating-to-volumes.md`);
   }
 
   if ("error" in snapshot.rootFolders) throw new Error(snapshot.rootFolders.error);
