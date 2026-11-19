@@ -25,7 +25,8 @@ function run(args: string[]): { status: number | null; stdout: string; stderr: s
 
 /** The command names that the help text lists. */
 function helpCommands(text: string): string[] {
-  return text.split("\n").filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
+  const lines = text.split("\n");
+  return lines.slice(lines.indexOf("Commands:") + 1).filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
 }
 
 describe("describe", () => {

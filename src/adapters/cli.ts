@@ -529,7 +529,7 @@ export const COMMANDS: CommandSpec[] = [
 
 export function helpText(): string {
   const lines = COMMANDS.map(({ name, usage }) => `  ${usage === "" ? name : `${name} ${usage}`}`);
-  return ["Usage: logbook [--json] <command>", "Commands:", ...lines].join("\n");
+  return ["Usage: logbook [--json] <command>", "       logbook --version [--json]", "Commands:", ...lines].join("\n");
 }
 
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */

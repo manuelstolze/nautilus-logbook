@@ -68,10 +68,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     stderr: (text) => void process.stderr.write(text),
   };
   const { json, help, version, args } = readInvocation(argv);
-  if (help) return renderHelp(output);
-  if (version) return renderVersion(output, json, moduleInfo());
-
   try {
+    if (help) return renderHelp(output);
+    if (version) return renderVersion(output, json, moduleInfo());
     const command = parseCommand(args);
     if (command.name === "describe") return renderDescribe(output, json, moduleInfo());
     if (command.name === "init") {
