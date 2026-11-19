@@ -336,7 +336,7 @@ export function renderList(output: Output, json: boolean, result: ListResult): n
 }
 
 export function renderShow(output: Output, json: boolean, result: ShowResult): number {
-  if (json) writeJson(output, result.record);
+  if (json) writeJson(output, { ...result.record, remote_location: result.remote_location });
   else output.stdout(`${formatRecord(result.record, true)}\n`);
   return result.exitCode;
 }

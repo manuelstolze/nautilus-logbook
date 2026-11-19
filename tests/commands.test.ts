@@ -94,6 +94,39 @@ describe("show", () => {
     });
   });
 
+  test("returns a remote location with volume-relative paths and a null missing document", async () => {
+    const git = new FakeGit();
+    const result = await show(oneVolume(sampleStore(), git), "NLO-0001");
+    assert.deepEqual(result.remote_location, {
+      remote: git.remoteUrl,
+      commit: "base",
+      paths: {
+        spec: "nautilus-logbook/NLO-0001-with-fields/spec.md",
+        plan: "nautilus-logbook/NLO-0001-with-fields/plan.md",
+        tasks: null,
+      },
+    });
+  });
+
+  test("returns no remote location without a published head and strips URL credentials", async () => {
+    const git = new FakeGit();
+    const ports = oneVolume(sampleStore(), git);
+    git.upstreamName = null;
+    assert.equal((await show(ports, "NLO-0001")).remote_location, null);
+
+    git.upstreamName = "origin/main";
+    git.local.push("unpublished");
+    assert.equal((await show(ports, "NLO-0001")).remote_location, null);
+
+    git.local.pop();
+    git.repository = false;
+    assert.equal((await show(ports, "NLO-0001")).remote_location, null);
+
+    git.repository = true;
+    git.remoteUrl = "https://user:token@example.com/a/b.git";
+    assert.equal((await show(ports, "NLO-0001")).remote_location?.remote, "https://example.com/a/b.git");
+  });
+
   test("resolves the prerequisites and returns the queue flag and the claim", async () => {
     const store = sampleStore().addChange("nautilus-logbook", "NLO-0002-later", {
       spec: "status: draft\nprerequisites: NBR-0001, NLO-9999, NBR-0003\nqueued: yes\nclaimed-by: laptop-1",
