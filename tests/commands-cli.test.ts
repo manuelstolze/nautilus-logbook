@@ -169,6 +169,28 @@ describe("show --document", () => {
       assert.equal(record.documents.spec.path, `${FOLDER}/spec.md`);
     });
   });
+
+  test("returns the pushed volume remote, commit, and document paths in JSON", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-published-"));
+    try {
+      const remote = await bareRemote(outside);
+      await withLogbook(async (book) => {
+        approvedChange(book);
+        const result = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"], OFF)).stdout);
+        assert.deepEqual(result.remote_location, {
+          remote,
+          commit: git(book.changes, "rev-parse", "HEAD"),
+          paths: {
+            spec: `${FOLDER}/spec.md`,
+            plan: `${FOLDER}/plan.md`,
+            tasks: `${FOLDER}/tasks.md`,
+          },
+        });
+      }, remote);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
 });
 
 

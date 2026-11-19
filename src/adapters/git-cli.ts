@@ -204,6 +204,16 @@ export class GitCli implements ChangesGit {
     return { type: "unreachable", message: lastLine(result.stderr) };
   }
 
+  async publishedHead(): Promise<{ remote: string; commit: string } | null> {
+    const tracking = this.tracking();
+    if (tracking === null) return null;
+    const remote = this.ok(["remote", "get-url", tracking.remote]);
+    const commit = this.ok(["rev-parse", "HEAD"]);
+    if (remote === null || commit === null) return null;
+    if (this.run(["merge-base", "--is-ancestor", "HEAD", "@{upstream}"]).status !== 0) return null;
+    return { remote, commit };
+  }
+
   async head(): Promise<string> {
     const head = this.ok(["rev-parse", "HEAD"]);
     if (head === null) throw new Error("volume has no commit");

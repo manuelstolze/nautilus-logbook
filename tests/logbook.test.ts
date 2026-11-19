@@ -555,6 +555,7 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.slug, "example");
     assert.equal(record.path, "other-repo/NCH-0007-example");
     assert.equal(record.volume, "private");
+    assert.equal(record.remote_location, null);
     assert.deepEqual(Object.keys(record).sort(), [
       "branch",
       "claimed_by",
@@ -569,6 +570,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "prerequisites",
       "queued",
       "remote",
+      "remote_location",
       "repository",
       "slug",
       "ticket",

@@ -121,6 +121,36 @@ describe("GitCli", () => {
     });
   });
 
+  test("reports the published head and does not fetch", async () => {
+    await withRemote(async ({ a, b }) => {
+      const adapter = new GitCli(a);
+      const commit = git(a, "rev-parse", "HEAD");
+      const remote = git(a, "remote", "get-url", "origin");
+      assert.deepEqual(await adapter.publishedHead(), { remote, commit });
+
+      await commitFile(b, "published.md", "published\n");
+      git(b, "push", "--quiet");
+      assert.deepEqual(await adapter.publishedHead(), { remote, commit });
+      assert.equal(git(a, "rev-parse", "origin/main"), commit);
+
+      await commitFile(a, "local.md", "local\n");
+      assert.equal(await adapter.publishedHead(), null);
+    });
+  });
+
+  test("returns no published head without a repository or upstream", async () => {
+    await withRemote(async ({ outside }) => {
+      const local = join(outside, "local");
+      git(outside, "init", "--quiet", "--initial-branch=main", local);
+      await commitFile(local, "local.md", "local\n");
+      assert.equal(await new GitCli(local).publishedHead(), null);
+
+      const notRepository = join(outside, "not-a-repository");
+      await mkdir(notRepository);
+      assert.equal(await new GitCli(notRepository).publishedHead(), null);
+    });
+  });
+
   test("fast-forwards, and reports a diverged branch as rejected", async () => {
     await withRemote(async ({ a, b }) => {
       await commitFile(a, "a.md", "a\n");

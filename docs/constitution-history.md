@@ -5,6 +5,14 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.0.2 (2026-11-19)
+- Version: 4.0.1 → 4.0.2
+- Changed rules: II's heading loses its trailing period. The rule's meaning and
+  its anchor stay the same. The earlier Sync Impact Reports move to
+  docs/constitution-history.md (NLO-0017).
+- Affected guidance: docs/constitution-history.md.
+- Open follow-up: none.
+
 4.0.1 (2026-11-19)
 - Version: 4.0.0 → 4.0.1
 - Changed rules: V drops the sentence that the Bridge still writes in
