@@ -942,3 +942,15 @@ test("the logbook command fails with unsupported-runtime below engines before it
     assert.equal(text.stderr, `ERROR: logbook needs Node 999.1.0 or later, but this is Node ${running}\n`);
   });
 });
+
+test("the logbook command reports a failure outside the Logbook as external", async () => {
+  await withFixture(async (fixture) => {
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"node": ">=26"', '"node": "^26"'));
+    const json = await runLinked(fixture, ["list", "--json"]);
+    assert.equal(json.status, 4, json.stdout + json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), {
+      error: { code: "external", message: "engines.node must have the form >=X.Y.Z, not '^26'", details: {} },
+    });
+  });
+});

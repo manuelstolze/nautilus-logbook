@@ -22,14 +22,17 @@ export function minimumNodeVersion(range) {
 }
 
 /**
- * Whether `running` is at least `minimum`; both are `X.Y.Z`.
+ * Whether `running` is at least `minimum`; both are `X.Y.Z`, and a
+ * prerelease suffix such as `-nightly…` is ignored.
  * @param {string} running
  * @param {string} minimum
  * @returns {boolean}
  */
 export function atLeast(running, minimum) {
-  const have = running.split(".").map(Number);
-  const need = minimum.split(".").map(Number);
+  /** @param {string} version */
+  const parts = (version) => version.split("-")[0].split(".").map((part) => Number(part) || 0);
+  const have = parts(running);
+  const need = parts(minimum);
   for (let index = 0; index < 3; index += 1) {
     const difference = (have[index] ?? 0) - (need[index] ?? 0);
     if (difference !== 0) return difference > 0;
@@ -65,14 +68,21 @@ export function enginesRange() {
  * @returns {Promise<number>}
  */
 async function run(argv) {
-  const error = runtimeError(process.versions.node, enginesRange());
-  if (error !== null) {
+  /** @param {{ code: string, message: string, details: object }} error */
+  const fail = (error) => {
     if (argv.includes("--json")) process.stdout.write(`${JSON.stringify({ error })}\n`);
     else process.stderr.write(`ERROR: ${error.message}\n`);
     return 4;
+  };
+  try {
+    const error = runtimeError(process.versions.node, enginesRange());
+    if (error !== null) return fail(error);
+    const { main } = await import("../scripts/logbook.ts");
+    return await main(argv);
+  } catch (error) {
+    // Anything that escapes the Logbook's own error handling is an external failure.
+    return fail({ code: "external", message: error instanceof Error ? error.message : String(error), details: {} });
   }
-  const { main } = await import("../scripts/logbook.ts");
-  return main(argv);
 }
 
 if (process.argv[1] && realpathSync(resolve(process.argv[1])) === realpathSync(fileURLToPath(import.meta.url))) {

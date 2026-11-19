@@ -14,6 +14,8 @@ describe("Node version check", () => {
     assert.equal(atLeast("27.0.0", "26.4.0"), true);
     assert.equal(atLeast("26.3.9", "26.4.0"), false);
     assert.equal(atLeast("100.0.0", "99.0.0"), true);
+    assert.equal(atLeast("26.1.0-nightly20261101abc", "26.0.0"), true);
+    assert.equal(atLeast("25.9.0-pre", "26.0.0"), false);
   });
 
   test("reads the minimum from a >= range", () => {
