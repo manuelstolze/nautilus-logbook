@@ -222,6 +222,9 @@ describe("GitCli", () => {
       const first = await adapter.lock(1);
       assert.equal(first.type, "ok");
       assert.equal((await readFile(path, "utf8")).trim(), String(process.pid));
+      const immediate = Date.now();
+      assert.deepEqual(await adapter.lock(0), { type: "locked", lock: "changes/.git/logbook.lock" });
+      assert.ok(Date.now() - immediate < 250);
       const started = Date.now();
       assert.deepEqual(await adapter.lock(1), { type: "locked", lock: "changes/.git/logbook.lock" });
       assert.ok(Date.now() - started >= 900);

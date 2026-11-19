@@ -158,6 +158,44 @@ describe("sync on read", () => {
     assert.ok(git.calls.includes("fetchRemote"));
   });
 
+  test("does not wait for a held lock and skips that volume without a warning", async () => {
+    const git = new FakeGit();
+    git.lockHeld = true;
+    git.remote.push("remote-1");
+    const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 });
+    assert.deepEqual(report, { pulled: false, pushed: false, warnings: [] });
+    assert.deepEqual(git.local, ["base"]);
+    assert.ok(git.calls.includes("lock 0"));
+    assert.ok(!git.calls.some((call) => ["pullFastForward", "release"].includes(call)));
+
+    git.lockHeld = false;
+    git.fetchAge = 31;
+    const later = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
+    assert.equal(later.pulled, true);
+    assert.deepEqual(git.local, ["base", "remote-1"]);
+  });
+
+  test("releases the lock when reconciliation throws", async () => {
+    const git = new FakeGit();
+    git.pullFastForward = async () => { throw new Error("pull failed"); };
+    await assert.rejects(syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 }), /pull failed/);
+    assert.equal(git.held, false);
+    assert.ok(git.calls.includes("release"));
+  });
+
+  test("syncs once inside an interval and releases the lock", async () => {
+    const git = new FakeGit();
+    git.fetchAge = 31;
+    git.remote.push("remote-1");
+    const ports = oneVolume(new MemoryStore(), git);
+    await syncBeforeRead(ports, DEFAULT_SYNC_SETTING);
+    await syncBeforeRead(ports, DEFAULT_SYNC_SETTING);
+    assert.equal(git.calls.filter((call) => call === "fetchRemote").length, 1);
+    assert.equal(git.calls.filter((call) => call === "lock 0").length, 1);
+    assert.ok(git.calls.filter((call) => call === "push").length <= 1);
+    assert.equal(git.held, false);
+  });
+
   test("an interval of 0 pulls on every read, and off never reaches the remote", async () => {
     const git = new FakeGit();
     git.fetchAge = 0;

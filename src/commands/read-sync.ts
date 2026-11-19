@@ -21,13 +21,19 @@ export async function syncBeforeRead(ports: VolumePorts, setting: SyncSetting): 
       report.warnings.push(`cannot get the remote of volume '${volume.name}'; ${local}`);
       continue;
     }
-    const forward = await volume.git.pullFastForward();
-    if (forward.type === "ok") report.pulled ||= forward.changed;
-    else if (forward.type === "rejected") {
-      report.warnings.push(`volume '${volume.name}' and its remote have diverged; ${local}. Run logbook sync`);
-    } else {
-      const reason = forward.type === "failed" ? `: ${forward.message}` : "";
-      report.warnings.push(`cannot pull into volume '${volume.name}'${reason}; ${local}`);
+    const lock = await volume.git.lock(0);
+    if (lock.type === "locked") continue;
+    try {
+      const forward = await volume.git.pullFastForward();
+      if (forward.type === "ok") report.pulled ||= forward.changed;
+      else if (forward.type === "rejected") {
+        report.warnings.push(`volume '${volume.name}' and its remote have diverged; ${local}. Run logbook sync`);
+      } else {
+        const reason = forward.type === "failed" ? `: ${forward.message}` : "";
+        report.warnings.push(`cannot pull into volume '${volume.name}'${reason}; ${local}`);
+      }
+    } finally {
+      await lock.release();
     }
   }
   return report;

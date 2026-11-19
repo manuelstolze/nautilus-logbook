@@ -572,6 +572,25 @@ describe("sync on write", () => {
 });
 
 describe("sync on read", () => {
+  test("a held volume lock does not delay a read or expose remote changes", async () => {
+    await withTwoClones(async ({ a, b }) => {
+      ok(logbook(a, NEW));
+      ok(logbook(b, newChange("NBR", "nautilus-bridge", "local"), OFF));
+      const lockPath = join(b.changes, ".git", "logbook.lock");
+      await writeFile(lockPath, `${process.pid}\n`);
+      try {
+        const started = Date.now();
+        const result = ok(logbook(b, ["list"], { env: { NAUTILUS_LOGBOOK_SYNC_INTERVAL: "0" } }));
+        assert.ok(Date.now() - started < 2000);
+        assert.equal(result.stderr, "");
+        assert.match(result.stdout, /nautilus-bridge\/NBR-0001-local/);
+        assert.doesNotMatch(result.stdout, /nautilus-logbook\/NLO-0001-example/);
+      } finally {
+        await rm(lockPath, { force: true });
+      }
+    });
+  });
+
   test("reads pull only after the interval; 0 pulls every time and off never", async () => {
     await withTwoClones(async ({ a, b }) => {
       ok(logbook(b, ["sync"]));
