@@ -702,6 +702,25 @@ describe("sync on read", () => {
     });
   });
 
+  test("sync off keeps every read local and does not contact the remote", async () => {
+    await withTwoClones(async ({ outside, a, b }) => {
+      ok(logbook(b, newChange("NBR", "nautilus-bridge", "local"), OFF));
+      ok(logbook(a, NEW));
+      git(b.changes, "remote", "set-url", "origin", join(outside, "missing.git"));
+      const head = git(b.changes, "rev-parse", "HEAD");
+      const tracking = git(b.changes, "rev-parse", "origin/main");
+      const reads = [["list"], ["show", "NBR-0001"], ["next", "NBR"], ["check"]];
+
+      for (const args of reads) {
+        const result = ok(logbook(b, args, OFF));
+        assert.equal(result.stderr, "", args.join(" "));
+        assert.doesNotMatch(result.stdout, /sync|pull|push/i, args.join(" "));
+      }
+      assert.equal(git(b.changes, "rev-parse", "HEAD"), head);
+      assert.equal(git(b.changes, "rev-parse", "origin/main"), tracking);
+    });
+  });
+
   test("without a remote, every command works and prints nothing about syncing", async () => {
     await withLogbook(async (book) => {
       const runs: Array<{ args: string[]; input?: string }> = [
