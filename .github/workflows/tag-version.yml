@@ -1,6 +1,8 @@
 # Tags main with v<version> from package.json after each merge, so nobody
 # tags by hand (nautilus-bridge ADR 0017). scripts/tag-version.mjs does the
-# work and changes nothing when the tag already exists.
+# work and changes nothing when the tag already exists. There is no
+# concurrency group: it keeps only one pending run and cancels the others,
+# which could leave a version untagged; the script handles a race instead.
 name: tag-version
 
 on:
@@ -10,16 +12,11 @@ on:
 permissions:
   contents: write
 
-concurrency:
-  group: tag-version
-  cancel-in-progress: false
-
 jobs:
   tag:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
           fetch-tags: true
       - run: node scripts/tag-version.mjs
