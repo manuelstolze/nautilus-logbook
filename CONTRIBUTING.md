@@ -111,7 +111,7 @@ npm ci
 
 `bin/logbook.js` is the `logbook` command. It is plain JavaScript, so it can check the Node version before it loads the TypeScript files; the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
 
-Keep production code under `src/`, the entry point in `scripts/`, and tests under `tests/`. Use `node:test` for tests. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it.
+Keep production code under `src/`, the entry point and the `tag-version` script in `scripts/`, and tests under `tests/`. Use `node:test` for tests. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it.
 
 ## Versions
 
@@ -121,7 +121,7 @@ The Logbook has a semantic version in `package.json`, which `logbook --version` 
 - **Minor:** a command, option, `--json` field, or error code is added.
 - **Patch:** a change that callers cannot see, such as a fix or a documentation change.
 
-A change that changes the contract sets the new version in `package.json` in its merge request. After the merge, the change owner tags the merge commit with `v<version>`, for example `git tag v1.0.0 && git push origin v1.0.0`.
+A change that changes the contract sets the new version in `package.json` in its merge request. After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.yml) tags `v<version>` on `main`; nobody tags by hand.
 
 ## Validation
 
