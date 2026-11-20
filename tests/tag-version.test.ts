@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
@@ -34,6 +34,13 @@ async function release(clone: string, version: string): Promise<string> {
 
 function tagVersion(clone: string) {
   return spawnSync(process.execPath, [SCRIPT], { cwd: clone, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+}
+
+/** Installs a pre-receive hook with the shell `body` in the bare remote. */
+async function hook(remote: string, body: string): Promise<void> {
+  const path = join(remote, "hooks/pre-receive");
+  await put(path, `#!/bin/sh\n${body}`);
+  await chmod(path, 0o755);
 }
 
 /** The remote's tags as `<commit> <ref>` lines. */
@@ -80,6 +87,40 @@ describe("tag-version script", () => {
       assert.equal(remoteTags(remote), before);
       assert.equal(before, `${tagged} refs/tags/v1.2.3`);
       assert.equal(git(clone, "tag", "--list"), "");
+    });
+  });
+
+  test("succeeds without a change when another run pushes v<version> first", async () => {
+    await withClone(async ({ remote, clone }) => {
+      const first = await release(clone, "1.2.3");
+      await release(clone, "1.2.3");
+      // The remote takes the other run's tag and refuses this run's push.
+      await hook(remote, `env -u GIT_QUARANTINE_PATH git update-ref refs/tags/v1.2.3 ${first}\nexit 1\n`);
+      const result = tagVersion(clone);
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(remoteTags(remote), `${first} refs/tags/v1.2.3`);
+      assert.match(result.stdout, /v1\.2\.3 was pushed to origin meanwhile/);
+    });
+  });
+
+  test("fails when the remote refuses the tag", async () => {
+    await withClone(async ({ remote, clone }) => {
+      await release(clone, "1.2.3");
+      await hook(remote, "exit 1\n");
+      const result = tagVersion(clone);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /tag-version: git push origin refs\/tags\/v1\.2\.3 failed/);
+      assert.equal(remoteTags(remote), "");
+    });
+  });
+
+  test("fails without a version in package.json", async () => {
+    await withClone(async ({ remote, clone }) => {
+      await release(clone, "");
+      const result = tagVersion(clone);
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /package\.json has no semantic version such as 1\.2\.3/);
+      assert.equal(remoteTags(remote), "");
     });
   });
 
