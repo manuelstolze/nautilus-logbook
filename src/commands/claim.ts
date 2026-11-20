@@ -1,4 +1,4 @@
-import { CommandError } from "../domain/change.ts";
+import { LogbookError } from "../domain/errors.ts";
 import { claimChange, type ClaimValues } from "../domain/edits.ts";
 import { claimMessage } from "../domain/messages.ts";
 import { changeTexts } from "../domain/records.ts";
@@ -27,7 +27,10 @@ export async function claim(ports: WritePorts, setting: SyncSetting, options: Cl
         verify: (rebased) => {
           const current = changeTexts(rebased, changeId);
           if (claimChange(current.record.id, current.texts, values).spec !== current.texts.spec) {
-            throw new CommandError(`cannot claim ${current.record.id}: the remote changed its claim`);
+            throw new LogbookError("claim-raced", `cannot claim ${current.record.id}: the remote changed its claim`, {
+              change_id: current.record.id,
+              machine: values.machine.trim(),
+            });
           }
         },
       };

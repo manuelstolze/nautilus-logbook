@@ -58,9 +58,9 @@ test("registers an existing Git repository without changing its history or files
 test("refuses invalid names, duplicate names, and a path used by another volume", async () => {
   const path = await root();
   const registry = new VolumeRegistryFile(path);
-  await assert.rejects(registry.register("Bad_Name"), /invalid volume name/);
+  await assert.rejects(registry.register("Bad_Name"), { code: "usage", message: /invalid volume name/ });
   const first = await registry.register("work");
-  await assert.rejects(registry.register("work"), /already registered/);
+  await assert.rejects(registry.register("work"), { code: "refused", message: /already registered/ });
   await assert.rejects(registry.register("private", first.path), /already registered as volume "work"/);
 });
 

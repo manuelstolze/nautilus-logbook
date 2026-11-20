@@ -60,35 +60,37 @@ Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and dr
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
-Or run the script directly from the Logbook root:
+Or run the `logbook` command from any folder once [Setup](#setup) has linked it:
 
 ```bash
-npm run --silent logbook -- init <name> [<path>]
-npm run --silent logbook -- volumes [--json]
-npm run --silent logbook -- list              # filters: --repo, --status, --volume
-npm run --silent logbook -- show <change-id> [--document spec|plan|tasks]
-npm run --silent logbook -- next <key> [--repo <id> --slug <slug>] [--volume <name>]
-npm run --silent logbook -- check
-npm run --silent logbook -- new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]
-npm run --silent logbook -- write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
-npm run --silent logbook -- approve <change-id> spec plan        # or: tasks
-npm run --silent logbook -- done <change-id>
-npm run --silent logbook -- abandon <change-id> --reason "<one line>"
-npm run --silent logbook -- record <change-id> --remote <url> --branch <name>
-npm run --silent logbook -- prerequisites <change-id> [<change-id>...]   # none: remove them
-npm run --silent logbook -- queue <change-id>                 # or: unqueue
-npm run --silent logbook -- claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
-npm run --silent logbook -- release <change-id>
-npm run --silent logbook -- sync
+logbook init <name> [<path>]
+logbook volumes [--json]
+logbook list              # filters: --repo, --status, --volume
+logbook show <change-id> [--document spec|plan|tasks]
+logbook next <key> [--repo <id> --slug <slug>] [--volume <name>]
+logbook check
+logbook new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]
+logbook write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
+logbook approve <change-id> spec plan        # or: tasks
+logbook done <change-id>
+logbook abandon <change-id> --reason "<one line>"
+logbook record <change-id> --remote <url> --branch <name>
+logbook prerequisites <change-id> [<change-id>...]   # none: remove them
+logbook queue <change-id>                 # or: unqueue
+logbook claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
+logbook release <change-id>
+logbook sync
+logbook describe --json   # every command, its options and output, and every error code
+logbook --version         # add --json for {"module": "logbook", "version": "…"}
 ```
 
-`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
+`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 
 | Needs | Without it |
 | --- | --- |
-| Node 26 or later | The `logbook` script does not run. The Markdown documents stay readable. |
+| Node 26 or later | The `logbook` command stops with the error code `unsupported-runtime`. The Markdown documents stay readable. |
 | Git and at least one registered volume | `list` and `show` behave as for an empty Logbook, and `check` gives the setup hint. Write commands need a registered volume. |
 | A remote for a volume | Commands work locally, but that volume does not sync between machines. |
 
@@ -97,18 +99,23 @@ npm run --silent logbook -- sync
 ```bash
 cd "$NAUTILUS_HOME/nautilus-logbook"
 npm ci
-npm run logbook -- init private
+mkdir -p ~/.local/bin
+ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
+logbook --version
+logbook init private
 npm run check
 ```
 
-There is no default volume. Register a volume for each target repository group, for example `npm run logbook -- init work` and `npm run logbook -- init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, writes pull and push their volume. By default, reads sync each volume at most once per 30 seconds: they fast-forward, or rebase and check diverged local commits before pushing. A dirty volume is not rebased or pushed. A held lock skips sync without a warning; other failures leave the local state visible and produce a warning. The Logbook never force-pushes. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns read syncing off. `logbook sync` syncs every volume at once.
+The link puts the `logbook` command on `PATH` when `~/.local/bin` is on it, whichever Node version nvm has active; do not use `npm link`. Link it once per machine. The command runs with plain Node and works from any folder.
+
+There is no default volume. Register a volume for each target repository group, for example `logbook init work` and `logbook init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, writes pull and push their volume. By default, reads sync each volume at most once per 30 seconds: they fast-forward, or rebase and check diverged local commits before pushing. A dirty volume is not rebased or pushed. A held lock skips sync without a warning; other failures leave the local state visible and produce a warning. The Logbook never force-pushes. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns read syncing off. `logbook sync` syncs every volume at once.
 
 To set up another machine, clone each volume from its remote into a local folder, register it, and check the Logbook:
 
 ```bash
 git clone <remote> local/volumes/<name>
-npm run logbook -- init <name> local/volumes/<name>
-npm run logbook -- check
+logbook init <name> local/volumes/<name>
+logbook check
 ```
 
 Repeat the first two commands for each volume. Do not copy `local/volumes.toml` between machines. It is local to each Logbook checkout.
@@ -128,7 +135,7 @@ done
 
 ## More
 
-- [docs/structure.md](docs/structure.md): layout, document fields, statuses, the flow, and the `logbook` script in detail.
+- [docs/structure.md](docs/structure.md): layout, document fields, statuses, the flow, and the `logbook` command in detail.
 - [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.
 - [GLOSSARY.md](GLOSSARY.md): the terms the Logbook uses.
 - [CONTRIBUTING.md](CONTRIBUTING.md): how to change the Logbook.

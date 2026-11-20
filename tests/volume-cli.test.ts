@@ -3,12 +3,10 @@ import { spawnSync } from "node:child_process";
 import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, test } from "node:test";
 import { bareRemote, git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 let outside: string;
 
 afterEach(async () => {
@@ -27,7 +25,7 @@ async function fixture(): Promise<string> {
 }
 
 function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
-  return spawnSync(process.execPath, [TSX_CLI, join(root, "scripts", "logbook.ts"), ...args], {
+  return spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), ...args], {
     cwd: outside,
     env: { ...process.env, ...env },
     encoding: "utf8",
@@ -42,7 +40,7 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
   const invalid = await run(root, ["init", "Bad_Name"]);
   assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
   const duplicate = await run(root, ["init", "work"]);
-  assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+  assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
 
   const volume = join(root, "local", "volumes", "work");
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
@@ -126,7 +124,7 @@ test("new requires a volume for two unknown repositories and keeps known reposit
   assert.equal(JSON.parse(first.stdout).volume, "private");
 
   const wrongVolume = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--volume", "work"]);
-  assert.equal(wrongVolume.status, 1, wrongVolume.stdout + wrongVolume.stderr);
+  assert.equal(wrongVolume.status, 3, wrongVolume.stdout + wrongVolume.stderr);
   assert.match(wrongVolume.stderr, /belongs to volume 'private'/);
 
   const second = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--json"]);

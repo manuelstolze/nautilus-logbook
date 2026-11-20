@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // The composition root: it wires the adapters to the use cases.
 
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -10,6 +10,7 @@ import {
   readInvocation,
   readText,
   renderCheck,
+  renderDescribe,
   renderError,
   renderHelp,
   renderInitVolume,
@@ -19,9 +20,11 @@ import {
   renderShowDocument,
   renderSync,
   renderSyncWarnings,
+  renderVersion,
   renderVolumes,
   renderWrite,
   today,
+  type ModuleInfo,
   type Output,
 } from "../src/adapters/cli.ts";
 import { FileStore } from "../src/adapters/file-store.ts";
@@ -45,25 +48,31 @@ import { show, showDocument } from "../src/commands/show.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { writeDocument } from "../src/commands/write.ts";
 import type { Volume } from "../src/commands/ports.ts";
-import { CommandError } from "../src/domain/change.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registry = new VolumeRegistryFile(ROOT);
+
+/** The module's name and version from `package.json`, the one place that holds the version. */
+export function moduleInfo(): ModuleInfo {
+  const { version } = JSON.parse(readFileSync(resolve(ROOT, "package.json"), "utf8")) as { version: string };
+  return { module: "logbook", version };
+}
 
 function openVolume(name: string, path: string): Volume {
   return { name, store: new FileStore(ROOT, path, name), git: new GitCli(path) };
 }
 
-async function main(argv = process.argv.slice(2)): Promise<number> {
+export async function main(argv = process.argv.slice(2)): Promise<number> {
   const output: Output = {
     stdout: (text) => void process.stdout.write(text),
     stderr: (text) => void process.stderr.write(text),
   };
-  const { json, help, args } = readInvocation(argv);
-  if (help) return renderHelp(output);
-
+  const { json, help, version, args } = readInvocation(argv);
   try {
+    if (help) return renderHelp(output);
+    if (version) return renderVersion(output, json, moduleInfo());
     const command = parseCommand(args);
+    if (command.name === "describe") return renderDescribe(output, json, moduleInfo());
     if (command.name === "init") {
       return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, command.path));
     }
@@ -121,8 +130,7 @@ async function main(argv = process.argv.slice(2)): Promise<number> {
         return renderSync(output, json, await sync(ports, setting));
     }
   } catch (error) {
-    renderError(output, json, error);
-    return error instanceof CommandError ? 1 : 2;
+    return renderError(output, json, error);
   }
 }
 

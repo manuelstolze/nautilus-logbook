@@ -9,7 +9,7 @@ import { record } from "../src/commands/record.ts";
 import { release } from "../src/commands/release.ts";
 import { show } from "../src/commands/show.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
-import { CommandError } from "../src/domain/change.ts";
+import { failure } from "./helpers/errors.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
 import { oneVolume } from "./fakes/volume-ports.ts";
@@ -153,18 +153,18 @@ describe("show", () => {
   });
 
   test("rejects an invalid change ID", async () => {
-    await assert.rejects(show(oneVolume(sampleStore(), new FakeGit()), "NBR-1"), new CommandError("expected <KEY>-<NNNN>"));
+    await assert.rejects(show(oneVolume(sampleStore(), new FakeGit()), "NBR-1"), failure("expected <KEY>-<NNNN>"));
   });
 
   test("rejects an unknown change", async () => {
-    await assert.rejects(show(oneVolume(sampleStore(), new FakeGit()), "NBR-0002"), new CommandError("change not found: NBR-0002"));
+    await assert.rejects(show(oneVolume(sampleStore(), new FakeGit()), "NBR-0002"), failure("change not found: NBR-0002"));
   });
 
   test("rejects a change ID used twice", async () => {
     const store = sampleStore().addChange("nautilus-charts", "NBR-0001-copy");
     await assert.rejects(
       show(oneVolume(store), "NBR-0001"),
-      new CommandError(
+      failure(
         "change ID 'NBR-0001' is used by more than one change folder: " +
           "private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBR-0001-copy",
       ),
@@ -196,15 +196,15 @@ describe("next", () => {
     const store = sampleStore();
     await assert.rejects(
       next(oneVolume(store), { key: "nlo", repository: "Bad_Repo", slug: "x" }),
-      new CommandError("invalid repository ID: Bad_Repo (expected lowercase kebab-case)"),
+      failure("invalid repository ID: Bad_Repo (expected lowercase kebab-case)"),
     );
     await assert.rejects(
       next(oneVolume(store), { key: "nlo", repository: "nautilus-logbook", slug: "Bad Slug" }),
-      new CommandError("invalid slug: Bad Slug (expected lowercase kebab-case)"),
+      failure("invalid slug: Bad Slug (expected lowercase kebab-case)"),
     );
     await assert.rejects(
       next(oneVolume(store), { key: "nlo" }),
-      new CommandError("invalid repository key: nlo (expected <KEY>)"),
+      failure("invalid repository key: nlo (expected <KEY>)"),
     );
   });
 });
@@ -234,7 +234,7 @@ describe("check", () => {
   test("reports a document that cannot be read", async () => {
     const store = sampleStore().setReadError("nautilus-bridge", "NBR-0003-after-gap", "plan", "TypeError: bad bytes");
     const result = await check(oneVolume(store));
-    assert.equal(result.exitCode, 1);
+    assert.equal(result.exitCode, 3);
     assert.equal(result.ok, false);
     assert.deepEqual(result.errors, ["volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap/plan.md: TypeError: bad bytes"]);
   });
@@ -266,7 +266,7 @@ describe("check", () => {
     const store = sampleStore();
     store.rootExists = false;
     assert.deepEqual(await check(oneVolume(store)), {
-      exitCode: 1,
+      exitCode: 3,
       ok: false,
       errors: ["Logbook root not found: /logbook"],
       warnings: [],
@@ -312,7 +312,7 @@ describe("prerequisites, queue, unqueue, and release", () => {
     const done = setup("status: done\napproved: 2026-11-01");
     await assert.rejects(
       prerequisites(done.ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] }),
-      new CommandError("cannot set the prerequisites of NLO-0002: it is done"),
+      failure("cannot set the prerequisites of NLO-0002: it is done"),
     );
     assert.deepEqual(done.store.written, []);
     assert.deepEqual(done.git.commits, []);
@@ -346,9 +346,9 @@ describe("prerequisites, queue, unqueue, and release", () => {
   test("queue refuses a draft task list and unqueue a claimed change, and both write nothing", async () => {
     const draft = setup(approvedSpec());
     draft.store.setDocument(REPO, FOLDER, "tasks", documentText("status: draft"));
-    await assert.rejects(queue(draft.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot queue NLO-0002: tasks must be approved"));
+    await assert.rejects(queue(draft.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot queue NLO-0002: tasks must be approved"));
     const claimed = setup(approvedSpec("\nqueued: yes\nclaimed-by: laptop-1"));
-    await assert.rejects(unqueue(claimed.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot unqueue NLO-0002: it is claimed by laptop-1"));
+    await assert.rejects(unqueue(claimed.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot unqueue NLO-0002: it is claimed by laptop-1"));
     for (const { store, git } of [draft, claimed]) {
       assert.deepEqual(store.written, []);
       assert.deepEqual(git.commits, []);
@@ -361,7 +361,7 @@ describe("prerequisites, queue, unqueue, and release", () => {
     await release(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
     assert.equal(store.text(SPEC), documentText(approvedSpec(fields)));
     assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): release NLO-0002 claim"]);
-    await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), new CommandError("cannot release NLO-0002: it is not claimed"));
+    await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot release NLO-0002: it is not claimed"));
     assert.equal(git.commits.length, 1);
   });
 });
@@ -402,7 +402,7 @@ describe("record", () => {
     const { store, git, ports } = setup();
     await assert.rejects(
       record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "Pi" } }),
-      new CommandError("harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi"),
+      failure("harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: Pi"),
     );
     assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
     assert.deepEqual(store.written, []);

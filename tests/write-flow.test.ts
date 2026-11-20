@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
-import { CommandError } from "../src/domain/change.ts";
+import { LogbookError } from "../src/domain/errors.ts";
+import { failure } from "./helpers/errors.ts";
 import type { Snapshot } from "../src/domain/snapshot.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
@@ -68,7 +69,7 @@ describe("write flow", () => {
     git.dirty.add(SPEC);
     await assert.rejects(
       runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError(`uncommitted edits in private:${SPEC}; commit or discard them first`),
+      failure(`uncommitted edits in private:${SPEC}; commit or discard them first`),
     );
     assert.equal(store.text(SPEC), ORIGINAL);
     assert.deepEqual(git.commits, []);
@@ -79,7 +80,9 @@ describe("write flow", () => {
     const { store, git } = setup();
     const invalid = "---\nstatus: finished\n---\n\n# New\n";
     await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(invalid)), (error: Error) => {
-      assert.ok(error instanceof CommandError);
+      assert.ok(error instanceof LogbookError);
+      assert.equal(error.code, "invalid-document");
+      assert.match(String((error.details.errors as string[])[0]), /spec\.md: invalid or missing status/);
       assert.match(error.message, /^logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: invalid or missing status/);
       return true;
     });
@@ -111,7 +114,7 @@ describe("write flow", () => {
     git.lockHeld = true;
     await assert.rejects(
       runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError("another logbook command holds the lock for volume 'private'; waited 10 seconds"),
+      failure("another logbook command holds the lock for volume 'private'; waited 10 seconds"),
     );
     assert.equal(store.text(SPEC), ORIGINAL);
   });
@@ -121,7 +124,7 @@ describe("write flow", () => {
     git.repository = false;
     await assert.rejects(
       runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec(NEW_TEXT)),
-      new CommandError("volume 'private' is not a Git repository"),
+      failure("volume 'private' is not a Git repository"),
     );
     assert.deepEqual(git.calls, ["isRepository"]);
   });
@@ -129,9 +132,9 @@ describe("write flow", () => {
   test("releases the lock when the edit fails", async () => {
     const { store, git } = setup();
     const failing = () => {
-      throw new CommandError("invalid request");
+      throw failure("invalid request");
     };
-    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, failing), new CommandError("invalid request"));
+    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, failing), failure("invalid request"));
     assert.equal(git.held, false);
     assert.equal(git.calls.at(-1), "release");
   });

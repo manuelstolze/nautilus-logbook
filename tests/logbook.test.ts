@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +9,6 @@ import { git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const VOLUME_DIR = join("local", "volumes", "private");
 
 type Fixture = {
@@ -32,6 +31,7 @@ async function createFixture(): Promise<Fixture> {
     }
   };
   await copySources(join(PROJECT_ROOT, "src"), join(root, "src"));
+  await copySources(join(PROJECT_ROOT, "bin"), join(root, "bin"));
   await copyFile(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
   await copySources(join(PROJECT_ROOT, "templates"), join(root, "templates"));
   const volume = join(root, VOLUME_DIR);
@@ -76,7 +76,7 @@ function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = 
   const env = { ...process.env, ...extraEnv };
   if (!("NAUTILUS_CHARTS" in extraEnv)) delete env.NAUTILUS_CHARTS;
   if (!("NAUTILUS_HOME" in extraEnv)) delete env.NAUTILUS_HOME;
-  return spawnSync(process.execPath, [TSX_CLI, fixture.script, ...args], {
+  return spawnSync(process.execPath, [fixture.script, ...args], {
     cwd: fixture.outside,
     env,
     encoding: "utf8",
@@ -86,7 +86,7 @@ function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = 
 async function checkErrors(fixture: Fixture): Promise<string[]> {
   const result = runCli(fixture, ["check", "--json"]);
   const output = JSON.parse(result.stdout) as { ok: boolean; errors: string[] };
-  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.equal(result.status, 3, result.stdout + result.stderr);
   assert.equal(output.ok, false);
   return output.errors;
 }
@@ -114,7 +114,7 @@ async function withFixture(run: (fixture: Fixture) => Promise<void>): Promise<vo
 }
 
 test("importing logbook does not run the CLI", () => {
-  const result = spawnSync(process.execPath, [TSX_CLI, "--eval", `import ${JSON.stringify(SOURCE_SCRIPT)};`], {
+  const result = spawnSync(process.execPath, ["--eval", `import ${JSON.stringify(SOURCE_SCRIPT)};`], {
     cwd: PROJECT_ROOT,
     encoding: "utf8",
   });
@@ -128,7 +128,7 @@ test("view is an unknown command", async () => {
     await addChange(fixture);
     const before = await snapshotDirectory(fixture.root);
     const result = runCli(fixture, ["view"]);
-    assert.equal(result.status, 2, result.stdout + result.stderr);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
     assert.equal(result.stderr.trim(), "ERROR: unknown command: view");
     assert.equal(result.stdout, "");
     assert.deepEqual(await snapshotDirectory(fixture.root), before);
@@ -157,7 +157,7 @@ test("a Logbook without registered volumes behaves as empty", async () => {
     assert.equal(next.stdout.trim(), "NLO-0001");
 
     const show = runCli(fixture, ["show", "NLO-0001"]);
-    assert.equal(show.status, 1, show.stdout + show.stderr);
+    assert.equal(show.status, 2, show.stdout + show.stderr);
     assert.ok(show.stderr.includes("change not found"), show.stderr);
 
     const check = runCli(fixture, ["check", "--json"]);
@@ -585,7 +585,7 @@ test("show finds a change by ID and returns each document status and path", asyn
 
     await addChange(fixture, { repository: "third-repo", folder: "NCH-0007-duplicate" });
     const duplicate = runCli(fixture, ["show", "NCH-0007"]);
-    assert.equal(duplicate.status, 1, duplicate.stdout + duplicate.stderr);
+    assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
     assert.ok(duplicate.stderr.includes("more than one change folder"), duplicate.stderr);
   });
 });
@@ -861,5 +861,96 @@ test("JSON works before or after a command", async () => {
     const before = runCli(fixture, ["--json", "list"]);
     const after = runCli(fixture, ["list", "--json"]);
     assert.deepEqual(JSON.parse(before.stdout), JSON.parse(after.stdout));
+  });
+});
+
+test("--version prints the module and the version from package.json", async () => {
+  await withFixture(async (fixture) => {
+    const text = runCli(fixture, ["--version"]);
+    assert.equal(text.status, 0, text.stdout + text.stderr);
+    assert.equal(text.stdout, "logbook 1.0.0\n");
+    const json = runCli(fixture, ["--version", "--json"]);
+    assert.equal(json.status, 0, json.stdout + json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.0.0" });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.0.0");
+
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.0.0"', '"version": "1.2.3"'));
+    assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
+  });
+});
+
+test("package.json starts the Logbook at version 1.0.0", async () => {
+  const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
+  assert.equal(manifest.version, "1.0.0");
+});
+
+/** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */
+async function runLinked(fixture: Fixture, args: string[]) {
+  const binFolder = join(fixture.outside, "local-bin");
+  const link = join(binFolder, "logbook");
+  await mkdir(binFolder, { recursive: true });
+  await rm(link, { force: true });
+  await chmod(join(fixture.root, "bin", "logbook.js"), 0o755);
+  await symlink(join(fixture.root, "bin", "logbook.js"), link);
+  const cwd = join(fixture.outside, "elsewhere");
+  await mkdir(cwd, { recursive: true });
+  return spawnSync(link, args, { cwd, encoding: "utf8" });
+}
+
+test("the logbook command runs through a symbolic link from another folder like the script", async () => {
+  await withFixture(async (fixture) => {
+    await addChange(fixture, { tasks: "status: draft" });
+    const linked = await runLinked(fixture, ["list", "--json"]);
+    const script = runCli(fixture, ["list", "--json"]);
+    assert.equal(linked.status, 0, linked.stdout + linked.stderr);
+    assert.equal(linked.stderr, "");
+    assert.equal(linked.stdout, script.stdout);
+    // main runs exactly once: one JSON document, one line.
+    assert.equal(linked.stdout.split("\n").filter(Boolean).length, 1);
+    assert.equal(JSON.parse(linked.stdout).length, 1);
+
+    const failed = await runLinked(fixture, ["show", "NBR-0009", "--json"]);
+    assert.equal(failed.status, 2, failed.stdout + failed.stderr);
+    assert.equal(JSON.parse(failed.stdout).error.code, "change-not-found");
+  });
+});
+
+test("the logbook command fails with unsupported-runtime below engines before it loads the Logbook", async () => {
+  await withFixture(async (fixture) => {
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"node": ">=26"', '"node": ">=999.1"'));
+    // If the command loaded the Logbook, this would fail differently.
+    await writeFile(fixture.script, 'throw new Error("the Logbook was loaded");\n');
+    const running = process.versions.node;
+
+    const json = await runLinked(fixture, ["list", "--json"]);
+    assert.equal(json.status, 4, json.stdout + json.stderr);
+    assert.equal(json.stderr, "");
+    assert.deepEqual(JSON.parse(json.stdout), {
+      error: {
+        code: "unsupported-runtime",
+        message: `logbook needs Node 999.1.0 or later, but this is Node ${running}`,
+        details: { required: "999.1.0", running },
+      },
+    });
+
+    const text = await runLinked(fixture, ["list"]);
+    assert.equal(text.status, 4, text.stdout + text.stderr);
+    assert.equal(text.stdout, "");
+    assert.equal(text.stderr, `ERROR: logbook needs Node 999.1.0 or later, but this is Node ${running}\n`);
+  });
+});
+
+test("the logbook command reports a failure outside the Logbook as external", async () => {
+  await withFixture(async (fixture) => {
+    const manifest = join(fixture.root, "package.json");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"node": ">=26"', '"node": "^26"'));
+    const json = await runLinked(fixture, ["list", "--json"]);
+    assert.equal(json.status, 4, json.stdout + json.stderr);
+    assert.deepEqual(JSON.parse(json.stdout), {
+      error: { code: "external", message: "engines.node must have the form >=X.Y.Z, not '^26'", details: {} },
+    });
   });
 });

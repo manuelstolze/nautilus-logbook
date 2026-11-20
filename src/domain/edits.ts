@@ -1,4 +1,5 @@
 import { CommandError, DOCUMENTS, IMPLEMENTATION_FIELDS, PREREQUISITE_SEPARATOR, TICKET, type DocumentKind } from "./change.ts";
+import { LogbookError } from "./errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument, type DocumentParts } from "./document.ts";
 import { harnessTypeError } from "./validation.ts";
 
@@ -15,7 +16,7 @@ const APPROVED = new Set(["approved", "done"]);
 
 function parts(changeId: string, texts: ChangeTexts, kind: DocumentKind): DocumentParts {
   const text = texts[kind];
-  if (text === null) throw new CommandError(`${changeId} has no ${kind}`);
+  if (text === null) throw new CommandError(`${changeId} has no ${kind}`, "not-found");
   return splitDocument(`${changeId} ${kind}`, text);
 }
 
@@ -30,21 +31,23 @@ function withStatus(document: DocumentParts, status: string, approved?: string):
 
 function requireOneLine(name: string, value: string | undefined): string {
   const trimmed = value?.trim() ?? "";
-  if (!trimmed || /[\r\n]/.test(trimmed)) throw new CommandError(`${name} must be one non-empty line`);
+  if (!trimmed || /[\r\n]/.test(trimmed)) throw new CommandError(`${name} must be one non-empty line`, "usage");
   return trimmed;
 }
 
 /** Throws a CommandError when the change is done or abandoned. */
 function requireOpen(changeId: string, texts: ChangeTexts, what: string): void {
   const status = statusOf(changeId, texts, "spec");
-  if (status === "done" || status === "abandoned") throw new CommandError(`cannot ${what} ${changeId}: it is ${status}`);
+  if (status === "done" || status === "abandoned") throw new CommandError(`cannot ${what} ${changeId}: it is ${status}`, "refused");
 }
 
 /** Throws a CommandError unless the change is open and its specification, plan, and task list are approved. */
 function requireApprovedChange(changeId: string, texts: ChangeTexts, what: string): void {
   requireOpen(changeId, texts, what);
   const missing = DOCUMENTS.filter((kind) => statusOf(changeId, texts, kind) !== "approved");
-  if (missing.length > 0) throw new CommandError(`cannot ${what} ${changeId}: ${missing.join(", ")} must be approved`);
+  if (missing.length > 0) {
+    throw new LogbookError("approval-order", `cannot ${what} ${changeId}: ${missing.join(", ")} must be approved`, { change_id: changeId, documents: missing });
+  }
 }
 
 /**
@@ -67,7 +70,7 @@ function resetApprovals(changeId: string, texts: ChangeTexts, result: NewTexts):
 
 function requireApprovedSpecAndPlan(changeId: string, texts: ChangeTexts, what: string): void {
   if (statusOf(changeId, texts, "spec") !== "approved" || statusOf(changeId, texts, "plan") !== "approved") {
-    throw new CommandError(`${what} needs an approved spec and plan in ${changeId}`);
+    throw new LogbookError("approval-order", `${what} needs an approved spec and plan in ${changeId}`, { change_id: changeId, documents: ["spec", "plan"] });
   }
 }
 
@@ -78,7 +81,7 @@ export function newChange(
   ticket?: string,
 ): { spec: string; plan: string } {
   const filled = requireOneLine("title", title);
-  if (ticket !== undefined && !TICKET.test(ticket)) throw new CommandError("ticket must look like ABC-123");
+  if (ticket !== undefined && !TICKET.test(ticket)) throw new CommandError("ticket must look like ABC-123", "usage");
   const fill = (kind: "spec" | "plan") => {
     const document = splitDocument(`template ${kind}`, templates[kind]);
     const heading = /^(# [^\n]*)<title>/m;
@@ -102,13 +105,13 @@ export function writeBody(
   body: string,
   fix?: string,
 ): NewTexts {
-  if (!body.trim()) throw new CommandError("the document body is empty");
-  if (body.startsWith("---")) throw new CommandError("the document body must not start with '---'; send it without frontmatter");
+  if (!body.trim()) throw new CommandError("the document body is empty", "usage");
+  if (body.startsWith("---")) throw new CommandError("the document body must not start with '---'; send it without frontmatter", "usage");
   if (fix !== undefined) requireOneLine("--fix", fix);
 
   if (texts[kind] === null) {
-    if (kind !== "tasks") throw new CommandError(`${changeId} has no ${kind}`);
-    if (fix !== undefined) throw new CommandError(`--fix needs an existing task list in ${changeId}`);
+    if (kind !== "tasks") throw new CommandError(`${changeId} has no ${kind}`, "not-found");
+    if (fix !== undefined) throw new CommandError(`--fix needs an existing task list in ${changeId}`, "refused");
     requireApprovedSpecAndPlan(changeId, texts, "a task list");
     return { tasks: `---\nstatus: draft\n---\n\n${body}` };
   }
@@ -126,7 +129,7 @@ export function approve(changeId: string, texts: ChangeTexts, kinds: string[], d
   if (request === "plan spec") {
     for (const kind of ["spec", "plan"] as const) {
       const status = statusOf(changeId, texts, kind);
-      if (status !== "draft") throw new CommandError(`cannot approve ${changeId} ${kind}: its status is ${status}, not draft`);
+      if (status !== "draft") throw new CommandError(`cannot approve ${changeId} ${kind}: its status is ${status}, not draft`, "refused");
     }
     return {
       spec: joinDocument(withStatus(parts(changeId, texts, "spec"), "approved", date)),
@@ -135,19 +138,19 @@ export function approve(changeId: string, texts: ChangeTexts, kinds: string[], d
   }
   if (request === "tasks") {
     requireApprovedSpecAndPlan(changeId, texts, "approving the task list");
-    if (texts.tasks === null) throw new CommandError(`${changeId} has no tasks`);
+    if (texts.tasks === null) throw new CommandError(`${changeId} has no tasks`, "not-found");
     const status = statusOf(changeId, texts, "tasks");
-    if (status !== "draft") throw new CommandError(`cannot approve ${changeId} tasks: its status is ${status}, not draft`);
+    if (status !== "draft") throw new CommandError(`cannot approve ${changeId} tasks: its status is ${status}, not draft`, "refused");
     return { tasks: joinDocument(withStatus(parts(changeId, texts, "tasks"), "approved", date)) };
   }
-  throw new CommandError("approve takes 'spec plan' together or 'tasks' alone");
+  throw new CommandError("approve takes 'spec plan' together or 'tasks' alone", "usage");
 }
 
 /** Sets an approved specification to done when the plan and task list are approved. It keeps the approval date. */
 export function markDone(changeId: string, texts: ChangeTexts): NewTexts {
   const missing = (["spec", "plan", "tasks"] as const).filter((kind) => statusOf(changeId, texts, kind) !== "approved");
   if (missing.length > 0) {
-    throw new CommandError(`cannot mark ${changeId} done: ${missing.join(", ")} must be approved`);
+    throw new LogbookError("approval-order", `cannot mark ${changeId} done: ${missing.join(", ")} must be approved`, { change_id: changeId, documents: missing });
   }
   return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "status", "done")) };
 }
@@ -174,7 +177,7 @@ export function recordFields(
 ): { texts: NewTexts; what: "branch" | "merge request" } {
   const given = IMPLEMENTATION_FIELDS.filter((field) => values[field] !== undefined);
   if (given.length === 0) {
-    throw new CommandError("record needs at least one of --remote, --branch, --merge-request, --merge-request-status, --harness-type");
+    throw new CommandError("record needs at least one of --remote, --branch, --merge-request, --merge-request-status, --harness-type", "usage");
   }
   let spec = parts(changeId, texts, "spec");
   const before = documentFields(spec);
@@ -182,7 +185,7 @@ export function recordFields(
   for (const field of given) {
     const value = requireOneLine(`--${field}`, values[field]);
     const problem = field === "harness-type" ? harnessTypeError(value) : null;
-    if (problem !== null) throw new CommandError(problem);
+    if (problem !== null) throw new CommandError(problem, "usage");
     if (before[field] !== value) changed.push(field);
     spec = setField(spec, field, value);
   }
@@ -215,7 +218,7 @@ export function queueChange(changeId: string, texts: ChangeTexts): NewTexts {
 export function unqueueChange(changeId: string, texts: ChangeTexts): NewTexts {
   const spec = parts(changeId, texts, "spec");
   const machine = documentFields(spec)["claimed-by"];
-  if (machine !== undefined) throw new CommandError(`cannot unqueue ${changeId}: it is claimed by ${machine}`);
+  if (machine !== undefined) throw new CommandError(`cannot unqueue ${changeId}: it is claimed by ${machine}`, "refused");
   return { spec: joinDocument(removeField(spec, "queued")) };
 }
 
@@ -233,7 +236,7 @@ export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimV
   const before = documentFields(spec);
   const claimedBy = before["claimed-by"];
   if (claimedBy !== undefined && claimedBy !== machine) {
-    throw new CommandError(`cannot claim ${changeId}: it is claimed by ${claimedBy}`);
+    throw new LogbookError("claim-held", `cannot claim ${changeId}: it is claimed by ${claimedBy}`, { change_id: changeId, claimed_by: claimedBy, machine });
   }
   const remote = values.remote === undefined ? undefined : requireOneLine("--remote", values.remote);
   const branch = values.branch === undefined ? undefined : requireOneLine("--branch", values.branch);
@@ -242,7 +245,13 @@ export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimV
     ((remote !== undefined && remote !== before.remote) || (branch !== undefined && branch !== before.branch))
   ) {
     const recorded = `remote ${before.remote ?? "(none)"} and branch ${before.branch ?? "(none)"}`;
-    throw new CommandError(`cannot claim ${changeId}: ${machine} claimed it with ${recorded}`);
+    throw new LogbookError("claim-held", `cannot claim ${changeId}: ${machine} claimed it with ${recorded}`, {
+      change_id: changeId,
+      claimed_by: claimedBy,
+      machine,
+      remote: before.remote ?? null,
+      branch: before.branch ?? null,
+    });
   }
   spec = setField(spec, "claimed-by", machine);
   if (remote !== undefined) spec = setField(spec, "remote", remote);
@@ -253,6 +262,6 @@ export function claimChange(changeId: string, texts: ChangeTexts, values: ClaimV
 /** Removes the claim and keeps the implementation fields and every approval. */
 export function releaseChange(changeId: string, texts: ChangeTexts): NewTexts {
   const spec = parts(changeId, texts, "spec");
-  if (documentFields(spec)["claimed-by"] === undefined) throw new CommandError(`cannot release ${changeId}: it is not claimed`);
+  if (documentFields(spec)["claimed-by"] === undefined) throw new CommandError(`cannot release ${changeId}: it is not claimed`, "refused");
   return { spec: joinDocument(removeField(spec, "claimed-by")) };
 }

@@ -12,6 +12,7 @@ import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING, type SyncSetting } from "../src/commands/sync.ts";
 import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
 import { CommandError } from "../src/domain/change.ts";
+import { failure } from "./helpers/errors.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
 import { oneVolume } from "./fakes/volume-ports.ts";
@@ -103,7 +104,7 @@ describe("sync on write", () => {
     git.rejectPushes = 2;
     await assert.rejects(
       runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec),
-      new CommandError("committed commit-1 in volume 'private' but did not push it: the remote of volume 'private' rejected the push again; run logbook sync"),
+      failure("committed commit-1 in volume 'private' but did not push it: the remote of volume 'private' rejected the push again; run logbook sync"),
     );
     assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
     assert.equal(git.local.at(-1), "commit-1");
@@ -410,7 +411,7 @@ describe("claim", () => {
     assert.equal((await claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP)).commit, null);
     await assert.rejects(
       claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "desktop" }),
-      new CommandError("cannot claim NLO-0001: it is claimed by laptop-1"),
+      failure("cannot claim NLO-0001: it is claimed by laptop-1"),
     );
     assert.equal(git.commits.length, 1);
   });
@@ -418,7 +419,7 @@ describe("claim", () => {
   test("refuses a draft task list", async () => {
     const { store, git } = approved();
     store.setDocument("nautilus-logbook", "NLO-0001-example", "tasks", documentText("status: draft"));
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot claim NLO-0001: tasks must be approved"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("cannot claim NLO-0001: tasks must be approved"));
     assert.deepEqual(git.commits, []);
   });
 
@@ -444,7 +445,7 @@ describe("claim", () => {
 
     await assert.rejects(
       claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
-      new CommandError(
+      failure(
         "the push failed (the remote of volume 'private' rejected the push again; run logbook sync), and commit commit-1 in volume 'private' could not be removed: restore broke",
       ),
     );
@@ -476,9 +477,25 @@ describe("claim", () => {
     git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
     git.rejectPushes = 1;
     git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", documentText("status: abandoned\nreason: x\nclaimed-by: laptop-1"));
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("no claim was made: cannot claim NLO-0001: it is abandoned"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("no claim was made: cannot claim NLO-0001: it is abandoned"));
     assert.deepEqual(git.commits, []);
     assert.ok(!git.remote.includes("commit-1"));
+    assert.equal(store.text(SPEC), before);
+  });
+
+  test("fails with claim-raced and removes its commit when the remote changed the claim during the rebase", async () => {
+    const { store, git } = approved();
+    const before = store.text(SPEC);
+    git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    git.rejectPushes = 1;
+    // The rebased spec has lost the claim, so the claim's rules give another text.
+    git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "laptop-1" }), {
+      code: "claim-raced",
+      message: "no claim was made: cannot claim NLO-0001: the remote changed its claim",
+      details: { change_id: "NLO-0001", machine: "laptop-1" },
+    });
+    assert.deepEqual(git.commits, []);
     assert.equal(store.text(SPEC), before);
   });
 
@@ -497,7 +514,7 @@ describe("claim", () => {
   test("fails without a commit when the remote cannot be reached", async () => {
     const { store, git } = approved();
     git.unreachable = true;
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), new CommandError("cannot reach the remote of volume 'private' (remote not found)"));
+    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("cannot reach the remote of volume 'private' (remote not found)"));
     assert.deepEqual(git.commits, []);
     assert.deepEqual(store.written, []);
   });
@@ -589,7 +606,7 @@ describe("claim with a real remote", () => {
       const first = await claimOn(a, "laptop-1");
       assert.equal(first.sync?.pushed, true);
       assert.equal(subjects(remote, "main")[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
-      await assert.rejects(claimOn(b, "desktop"), new CommandError("cannot claim NLO-0001: it is claimed by laptop-1"));
+      await assert.rejects(claimOn(b, "desktop"), failure("cannot claim NLO-0001: it is claimed by laptop-1"));
       assert.ok(!subjects(b.changes).some((subject) => subject.includes("desktop")));
       assert.match(await spec(b), /\nclaimed-by: laptop-1\n/);
       assert.equal(git(b.changes, "status", "--porcelain"), "");
@@ -642,7 +659,7 @@ describe("claim with a real remote", () => {
       );
       await chmod(hook, 0o755);
 
-      await assert.rejects(claimOn(b, "desktop"), new CommandError("no claim was made: cannot claim NLO-0001: spec, plan, tasks must be approved"));
+      await assert.rejects(claimOn(b, "desktop"), failure("no claim was made: cannot claim NLO-0001: spec, plan, tasks must be approved"));
       assert.equal(subjects(remote, "main")[0], "📝 docs(logbook): draft NLO-0001 plan");
       assert.ok(!subjects(b.changes).some((subject) => subject.includes("desktop")));
       assert.doesNotMatch(await spec(b), /claimed-by/);

@@ -14,6 +14,7 @@ import {
   type DocumentKind,
   type DocumentStatus,
 } from "./change.ts";
+import { LogbookError } from "./errors.ts";
 import { documentFrontmatter, type FrontmatterResult } from "./frontmatter.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, Snapshot } from "./snapshot.ts";
 
@@ -94,7 +95,7 @@ export function listChanges(snapshot: Snapshot, filters: ListFilters = {}): Chan
 
 /** Throws a CommandError unless `changeId` has the form `<KEY>-<NNNN>`. */
 export function requireChangeId(changeId: string): void {
-  if (!CHANGE_ID.test(changeId)) throw new CommandError("expected <KEY>-<NNNN>");
+  if (!CHANGE_ID.test(changeId)) throw new CommandError("expected <KEY>-<NNNN>", "usage");
 }
 
 /** The record of the one change with this change ID. */
@@ -106,10 +107,10 @@ export function findChange(snapshot: Snapshot, changeId: string): ChangeRecord {
       if (change.name.startsWith(`${changeId}-`) && CHANGE_NAME.test(change.name)) matches.push({ repository, change });
     }
   }
-  if (matches.length === 0) throw new CommandError(`change not found: ${changeId}`);
+  if (matches.length === 0) throw new LogbookError("change-not-found", `change not found: ${changeId}`, { change_id: changeId });
   if (matches.length > 1) {
     const paths = matches.map(({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`);
-    throw new CommandError(`change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`);
+    throw new CommandError(`change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`, "refused");
   }
   return changeRecord(snapshot, matches[0].repository, matches[0].change);
 }
@@ -129,7 +130,7 @@ export function changeTexts(
   for (const kind of DOCUMENTS) {
     const document = change.documents[kind];
     if (document.type === "unreadable") {
-      throw new CommandError(`cannot read ${record.volume}:${documentLabel(record.repository, folder, kind)}: ${document.error}`);
+      throw new CommandError(`cannot read ${record.volume}:${documentLabel(record.repository, folder, kind)}: ${document.error}`, "external");
     }
     texts[kind] = document.type === "text" ? document.text : null;
   }
@@ -138,7 +139,7 @@ export function changeTexts(
 
 /** Throws a CommandError unless `key` is a valid repository key. */
 export function requireKey(key: string): void {
-  if (!KEY.test(key)) throw new CommandError(`invalid repository key: ${key} (expected <KEY>)`);
+  if (!KEY.test(key)) throw new CommandError(`invalid repository key: ${key} (expected <KEY>)`, "usage");
 }
 
 /** The lowest free change ID for a repository key across every registered volume. */
@@ -163,24 +164,24 @@ export function requireRepositoryKey(snapshot: Snapshot, key: string, repository
     .flatMap((repository) => repository.changes.map((change) => NUMBER_PREFIX.exec(change.name)?.[1])
       .filter((usedKey): usedKey is string => usedKey !== undefined)));
   if (ownKeys.size > 0 && !ownKeys.has(key)) {
-    throw new CommandError(`repository '${repositoryId}' already uses key '${[...ownKeys].sort()[0]}'`);
+    throw new CommandError(`repository '${repositoryId}' already uses key '${[...ownKeys].sort()[0]}'`, "refused");
   }
   for (const repository of snapshot.repositories) {
     if (repository.name === repositoryId) continue;
     if (repository.changes.some((change) => NUMBER_PREFIX.exec(change.name)?.[1] === key)) {
-      throw new CommandError(`repository key '${key}' is already used by ${repository.volume}:${repository.name}`);
+      throw new CommandError(`repository key '${key}' is already used by ${repository.volume}:${repository.name}`, "refused");
     }
   }
 }
 
 export function requireRepositoryId(repository: string): void {
   if (!REPOSITORY_ID.test(repository)) {
-    throw new CommandError(`invalid repository ID: ${repository} (expected lowercase kebab-case)`);
+    throw new CommandError(`invalid repository ID: ${repository} (expected lowercase kebab-case)`, "usage");
   }
 }
 
 export function requireSlug(slug: string): void {
-  if (!SLUG.test(slug)) throw new CommandError(`invalid slug: ${slug} (expected lowercase kebab-case)`);
+  if (!SLUG.test(slug)) throw new CommandError(`invalid slug: ${slug} (expected lowercase kebab-case)`, "usage");
 }
 
 /** The path of a change folder, relative to its volume. */

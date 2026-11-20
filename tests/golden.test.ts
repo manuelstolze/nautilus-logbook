@@ -15,7 +15,6 @@ import { git } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const GOLDEN_DIR = join(PROJECT_ROOT, "tests", "golden");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 const UPDATE = process.env.UPDATE_GOLDEN === "1";
 const VOLUME_DIR = join("local", "volumes", "private");
 
@@ -406,7 +405,7 @@ function normalize(text: string, paths: string[]): string {
 
 function runCli(fixture: Fixture, argv: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(process.execPath, [TSX_CLI, join(fixture.root, "scripts", "logbook.ts"), ...argv], {
+    const child = spawn(process.execPath, [join(fixture.root, "scripts", "logbook.ts"), ...argv], {
       cwd: fixture.outside,
       env: process.env,
     });

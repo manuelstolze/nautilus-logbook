@@ -35,7 +35,7 @@ function lineKey(line: string): string | null {
 /** Splits a document into frontmatter and body. Throws a CommandError when its frontmatter is missing or invalid. */
 export function splitDocument(label: string, text: string): DocumentParts {
   const { errors } = parseFrontmatter(label, text);
-  if (errors.length > 0) throw new CommandError(errors.join("; "));
+  if (errors.length > 0) throw new CommandError(errors.join("; "), "refused");
   const lines = linesOf(text);
   const end = lines.findIndex((line, index) => index > 0 && content(line) === "---");
   let bodyStart = end + 1;
@@ -58,7 +58,7 @@ export function documentFields(parts: DocumentParts): Frontmatter {
 }
 
 function requireOneLine(name: string, value: string): void {
-  if (!value.trim() || /[\r\n]/.test(value)) throw new CommandError(`${name} must be one non-empty line`);
+  if (!value.trim() || /[\r\n]/.test(value)) throw new CommandError(`${name} must be one non-empty line`, "usage");
 }
 
 /** Sets a field. An existing field keeps its place; a new one goes after the existing fields. */

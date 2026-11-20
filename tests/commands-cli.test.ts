@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, cp, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -12,7 +12,6 @@ import { bareRemote, git, subjects } from "./helpers/git.ts";
 // Logbook whose changes/ is a real Git repository.
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const TSX_CLI = fileURLToPath(import.meta.resolve("tsx/cli"));
 
 type Logbook = { root: string; changes: string };
 type Run = { status: number | null; stdout: string; stderr: string };
@@ -49,7 +48,7 @@ async function withLogbook(run: (logbook: Logbook, outside: string) => Promise<v
 function logbook(book: Logbook, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Run {
   const env = { ...process.env, ...options.env };
   if (!options.env || !("NAUTILUS_LOGBOOK_SYNC_INTERVAL" in options.env)) delete env.NAUTILUS_LOGBOOK_SYNC_INTERVAL;
-  const result = spawnSync(process.execPath, [TSX_CLI, join(book.root, "scripts", "logbook.ts"), ...args], {
+  const result = spawnSync(process.execPath, [join(book.root, "scripts", "logbook.ts"), ...args], {
     cwd: dirname(book.root),
     env,
     input: options.input ?? "",
@@ -147,11 +146,11 @@ describe("show --document", () => {
     });
   });
 
-  test("reports a missing document with exit code 1", async () => {
+  test("reports a missing document with exit code 2", async () => {
     await withLogbook(async (book) => {
       ok(logbook(book, NEW));
       const result = logbook(book, ["show", "NLO-0001", "--document", "tasks"]);
-      assert.equal(result.status, 1);
+      assert.equal(result.status, 2);
       assert.equal(result.stderr, "ERROR: NLO-0001 has no tasks\n");
     });
   });
@@ -213,8 +212,9 @@ function approvedChange(book: Logbook, withTasks = true): void {
   }
 }
 
-function fails(result: Run, message: string | RegExp): void {
-  assert.equal(result.status, 1, result.stdout + result.stderr);
+/** Checks a failure's exit code and its prose error on standard error. */
+function fails(result: Run, exitCode: number, message: string | RegExp): void {
+  assert.equal(result.status, exitCode, result.stdout + result.stderr);
   if (typeof message === "string") assert.equal(result.stderr, `ERROR: ${message}\n`);
   else assert.match(result.stderr, message);
 }
@@ -243,7 +243,7 @@ describe("write", () => {
   test("creates the task list only after approval and resets approvals on a change", async () => {
     await withLogbook(async (book) => {
       ok(logbook(book, NEW));
-      fails(logbook(book, ["write", "NLO-0001", "tasks"], { input: TASKS_BODY }), "a task list needs an approved spec and plan in NLO-0001");
+      fails(logbook(book, ["write", "NLO-0001", "tasks"], { input: TASKS_BODY }), 3, "a task list needs an approved spec and plan in NLO-0001");
       approvedChange(book);
       const result = ok(logbook(book, ["write", "NLO-0001", "plan", "--json"], { input: "# Plan: Example\n\nChanged.\n" }));
       const json = JSON.parse(result.stdout);
@@ -271,8 +271,9 @@ describe("approve, done, abandon, and record", () => {
   test("approve sets today's date and commits with its message", async () => {
     await withLogbook(async (book) => {
       ok(logbook(book, NEW));
-      for (const kinds of [["spec"], ["tasks"], ["spec", "plan", "tasks"], ["plan", "nothing"]]) {
-        assert.equal(logbook(book, ["approve", "NLO-0001", ...kinds]).status, 1, kinds.join(" "));
+      const refusals: Array<[string[], number]> = [[["spec"], 1], [["tasks"], 3], [["spec", "plan", "tasks"], 1], [["plan", "nothing"], 1]];
+      for (const [kinds, exitCode] of refusals) {
+        assert.equal(logbook(book, ["approve", "NLO-0001", ...kinds]).status, exitCode, kinds.join(" "));
       }
       const result = JSON.parse(ok(logbook(book, ["approve", "NLO-0001", "plan", "spec", "--json"])).stdout);
       assert.deepEqual(result.statuses, { spec: "approved", plan: "approved" });
@@ -282,15 +283,15 @@ describe("approve, done, abandon, and record", () => {
       ok(logbook(book, ["approve", "NLO-0001", "tasks"]));
       assert.equal(await read(book, "tasks"), `---\nstatus: approved\napproved: ${today()}\n---\n\n${TASKS_BODY}`);
       assert.equal(subjects(book.changes)[0], "📝 docs(logbook): approve NLO-0001 tasks");
-      fails(logbook(book, ["approve", "NLO-0001", "tasks"]), "cannot approve NLO-0001 tasks: its status is approved, not draft");
+      fails(logbook(book, ["approve", "NLO-0001", "tasks"]), 3, "cannot approve NLO-0001 tasks: its status is approved, not draft");
     });
   });
 
   test("done and abandon set the status and commit with their messages", async () => {
     await withLogbook(async (book) => {
       ok(logbook(book, NEW));
-      fails(logbook(book, ["done", "NLO-0001"]), "cannot mark NLO-0001 done: spec, plan, tasks must be approved");
-      fails(logbook(book, ["abandon", "NLO-0001"]), "--reason must be one non-empty line");
+      fails(logbook(book, ["done", "NLO-0001"]), 3, "cannot mark NLO-0001 done: spec, plan, tasks must be approved");
+      fails(logbook(book, ["abandon", "NLO-0001"]), 1, "--reason must be one non-empty line");
       approvedChange(book);
       assert.match(ok(logbook(book, ["done", "NLO-0001"])).stdout, /^NLO-0001 volume=private spec=done plan=approved tasks=approved commit /);
       assert.match(await read(book, "spec"), new RegExp(`^---\\nstatus: done\\napproved: ${today()}\\n---`));
@@ -322,7 +323,7 @@ describe("approve, done, abandon, and record", () => {
       approvedChange(book, false);
       const before = await readFile(join(book.changes, FOLDER, "spec.md"));
       const head = git(book.changes, "rev-parse", "HEAD");
-      fails(logbook(book, ["record", "NLO-0001", "--harness-type", "Pi"]), /harness-type must be a lowercase name/);
+      fails(logbook(book, ["record", "NLO-0001", "--harness-type", "Pi"]), 1, /harness-type must be a lowercase name/);
       assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
       assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
       ok(logbook(book, ["record", "NLO-0001", "--harness-type", "pi"]));
@@ -337,7 +338,7 @@ describe("approve, done, abandon, and record", () => {
       const before = await readFile(join(book.changes, FOLDER, "spec.md"));
       const head = git(book.changes, "rev-parse", "HEAD");
       const result = logbook(book, ["record", "NLO-0001", "--remote", "https://user:token@github.com/example/x.git", "--branch", "feat/x"]);
-      fails(result, /^ERROR: logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: remote must be/);
+      fails(result, 3, /^ERROR: logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: remote must be/);
       assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
       assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
       assert.equal(git(book.changes, "status", "--porcelain"), "");
@@ -365,8 +366,8 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
       assert.match(await read(book, "spec"), /\nqueued: yes\nclaimed-by: laptop-1\nremote: https:\/\/github\.com\/example\/x\.git\nbranch: feat\/x\n---/);
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
       assert.match(ok(logbook(book, claim)).stdout, / no change\n$/);
-      fails(logbook(book, ["claim", "NLO-0001", "--machine", "desktop"]), "cannot claim NLO-0001: it is claimed by laptop-1");
-      fails(logbook(book, ["unqueue", "NLO-0001"]), "cannot unqueue NLO-0001: it is claimed by laptop-1");
+      fails(logbook(book, ["claim", "NLO-0001", "--machine", "desktop"]), 3, "cannot claim NLO-0001: it is claimed by laptop-1");
+      fails(logbook(book, ["unqueue", "NLO-0001"]), 3, "cannot unqueue NLO-0001: it is claimed by laptop-1");
 
       assert.match(ok(logbook(book, ["release", "NLO-0001"])).stdout, /^NLO-0001 volume=private spec=approved .* commit [0-9a-f]{7}\n$/);
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): release NLO-0001 claim");
@@ -398,11 +399,11 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
     await withLogbook(async (book) => {
       approvedChange(book);
       const count = subjects(book.changes).length;
-      fails(logbook(book, ["claim", "NLO-0001"]), "claim needs --machine");
-      fails(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git"]), "claim needs --branch with --remote");
-      for (const command of ["queue", "unqueue", "release", "prerequisites"]) fails(logbook(book, [command, "nlo-1"]), "expected <KEY>-<NNNN>");
-      fails(logbook(book, ["claim", "nlo-1", "--machine", "laptop-1"]), "expected <KEY>-<NNNN>");
-      fails(logbook(book, ["prerequisites", "NLO-0001", "nlo-1"]), /^ERROR: logbook check fails after the write in volume 'private'; nothing was changed:\n.*prerequisite 'nlo-1' is not a change ID/);
+      fails(logbook(book, ["claim", "NLO-0001"]), 1, "claim needs --machine");
+      fails(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git"]), 1, "claim needs --branch with --remote");
+      for (const command of ["queue", "unqueue", "release", "prerequisites"]) fails(logbook(book, [command, "nlo-1"]), 1, "expected <KEY>-<NNNN>");
+      fails(logbook(book, ["claim", "nlo-1", "--machine", "laptop-1"]), 1, "expected <KEY>-<NNNN>");
+      fails(logbook(book, ["prerequisites", "NLO-0001", "nlo-1"]), 3, /^ERROR: logbook check fails after the write in volume 'private'; nothing was changed:\n.*prerequisite 'nlo-1' is not a change ID/);
       assert.equal(subjects(book.changes).length, count);
       assert.equal(git(book.changes, "status", "--porcelain"), "");
     });
@@ -425,7 +426,7 @@ describe("write commands", () => {
       const edited = (await readFile(path, "utf8")) + "\nLocal edit.\n";
       await writeFile(path, edited);
       for (const { args, input } of COMMANDS.filter((command) => command.args[0] !== "done")) {
-        fails(logbook(book, args, { input }), `uncommitted edits in private:${FOLDER}/spec.md; commit or discard them first`);
+        fails(logbook(book, args, { input }), 3, `uncommitted edits in private:${FOLDER}/spec.md; commit or discard them first`);
         assert.equal(await readFile(path, "utf8"), edited);
       }
       assert.equal(subjects(book.changes).length, 2);
@@ -437,7 +438,7 @@ describe("write commands", () => {
       approvedChange(book);
       const path = join(book.changes, FOLDER, "spec.md");
       await writeFile(path, (await readFile(path, "utf8")) + "\nLocal edit.\n");
-      fails(logbook(book, ["done", "NLO-0001"]), `uncommitted edits in private:${FOLDER}/spec.md; commit or discard them first`);
+      fails(logbook(book, ["done", "NLO-0001"]), 3, `uncommitted edits in private:${FOLDER}/spec.md; commit or discard them first`);
     });
   });
 
@@ -450,9 +451,9 @@ describe("write commands", () => {
       await mkdir(join(book.root, "local"), { recursive: true });
       await writeFile(join(book.root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(book.changes)}\n`);
       const hint = "volume 'private' is not a Git repository";
-      for (const { args, input } of [{ args: NEW }, ...COMMANDS]) fails(logbook(book, args, { input }), hint);
+      for (const { args, input } of [{ args: NEW }, ...COMMANDS]) fails(logbook(book, args, { input }), 4, hint);
       await rm(book.changes, { recursive: true });
-      fails(logbook(book, NEW), hint);
+      fails(logbook(book, NEW), 4, hint);
     }, "none");
   });
 });
@@ -522,7 +523,7 @@ describe("sync on write", () => {
       const before = git(b.changes, "rev-parse", "HEAD");
       const remoteBefore = git(remote, "rev-parse", "main");
       const result = logbook(b, ["write", "NLO-0001", "plan"], { input: "# Plan: Example\n\nFrom B.\n" });
-      fails(result, /^ERROR: the local commits in volume 'private' conflict with its remote; the rebase was aborted/);
+      fails(result, 3, /^ERROR: the local commits in volume 'private' conflict with its remote; the rebase was aborted/);
       assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
       assert.equal(git(b.changes, "status", "--porcelain"), "");
       assert.equal(git(remote, "rev-parse", "main"), remoteBefore);
@@ -535,7 +536,7 @@ describe("sync on write", () => {
       ok(logbook(a, newChange("NLO", "nautilus-logbook", "from-a")));
       const remoteBefore = git(remote, "rev-parse", "main");
       const result = logbook(b, newChange("NLO", "nautilus-logbook", "third"));
-      fails(result, /change ID 'NLO-0001' is used by more than one change folder/);
+      fails(result, 3, /change ID 'NLO-0001' is used by more than one change folder/);
       assert.equal(git(remote, "rev-parse", "main"), remoteBefore);
     });
   });
@@ -774,6 +775,129 @@ describe("sync on read", () => {
           assert.doesNotMatch(result.stdout, /sync|pull|push/i, args.join(" "));
         }
       }
+    });
+  });
+});
+
+describe("typed errors", () => {
+  /** Runs a failing command in text and JSON and checks both forms and the exit code. */
+  function failsInBothForms(book: Logbook, args: string[], expected: { code: string; exitCode: number; message: string }): void {
+    const text = logbook(book, args);
+    assert.equal(text.status, expected.exitCode, text.stdout + text.stderr);
+    assert.equal(text.stdout, "");
+    assert.equal(text.stderr, `ERROR: ${expected.message}\n`);
+
+    const json = logbook(book, [...args, "--json"]);
+    assert.equal(json.status, expected.exitCode, json.stdout + json.stderr);
+    assert.equal(json.stderr, "");
+    assert.deepEqual(JSON.parse(json.stdout), { error: { code: expected.code, message: expected.message, details: {} } });
+  }
+
+  test("prints one case of each category as an object with --json and as prose without, with its exit code", async () => {
+    await withLogbook(async (book) => {
+      ok(logbook(book, NEW));
+      failsInBothForms(book, ["frobnicate"], { code: "usage", exitCode: 1, message: "unknown command: frobnicate" });
+      failsInBothForms(book, ["show", "NLO-0001", "--document", "tasks"], { code: "not-found", exitCode: 2, message: "NLO-0001 has no tasks" });
+      failsInBothForms(book, ["release", "NLO-0001"], { code: "refused", exitCode: 3, message: "cannot release NLO-0001: it is not claimed" });
+      await writeFile(join(book.root, "local", "volumes.toml"), "not toml\n");
+      failsInBothForms(book, ["list"], { code: "external", exitCode: 4, message: "local/volumes.toml has invalid TOML" });
+    });
+  });
+
+  test("check with errors prints its report and exits with 3", async () => {
+    await withLogbook(async (book) => {
+      ok(logbook(book, NEW));
+      await writeFile(join(book.changes, FOLDER, "spec.md"), "---\nstatus: finished\n---\n\n# Specification\n");
+      const text = logbook(book, ["check"]);
+      assert.equal(text.status, 3, text.stdout + text.stderr);
+      assert.match(text.stdout, /^ERROR: volume 'private': .*spec\.md: invalid or missing status/m);
+
+      const json = logbook(book, ["check", "--json"]);
+      assert.equal(json.status, 3, json.stdout + json.stderr);
+      const report = JSON.parse(json.stdout) as { ok: boolean; errors: string[] };
+      assert.equal(report.ok, false);
+      assert.match(report.errors[0], /spec\.md: invalid or missing status/);
+    });
+  });
+});
+
+describe("specific error codes", () => {
+  /** Runs a failing command with --json and returns its error object after checking the exit code. */
+  function jsonError(result: Run, exitCode: number): { code: string; message: string; details: Record<string, unknown> } {
+    assert.equal(result.status, exitCode, result.stdout + result.stderr);
+    return (JSON.parse(result.stdout) as { error: { code: string; message: string; details: Record<string, unknown> } }).error;
+  }
+
+  test("change-not-found and volume-not-found exit with 2 and name the change or volume", async () => {
+    await withLogbook(async (book) => {
+      const change = jsonError(logbook(book, ["show", "NLO-0009", "--json"]), 2);
+      assert.deepEqual(change, { code: "change-not-found", message: "change not found: NLO-0009", details: { change_id: "NLO-0009" } });
+      const volume = jsonError(logbook(book, ["list", "--volume", "work", "--json"]), 2);
+      assert.deepEqual(volume, { code: "volume-not-found", message: "unknown volume 'work'", details: { volume: "work" } });
+    });
+  });
+
+  test("claim-held exits with 3 and names the machine that holds the claim", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      ok(logbook(book, ["claim", "NLO-0001", "--machine", "laptop-1"]));
+      const error = jsonError(logbook(book, ["claim", "NLO-0001", "--machine", "desktop", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "claim-held",
+        message: "cannot claim NLO-0001: it is claimed by laptop-1",
+        details: { change_id: "NLO-0001", claimed_by: "laptop-1", machine: "desktop" },
+      });
+    });
+  });
+
+  test("invalid-document exits with 3 and lists the check errors", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const args = ["record", "NLO-0001", "--remote", "https://user:token@github.com/example/x.git", "--branch", "feat/x", "--json"];
+      const error = jsonError(logbook(book, args), 3);
+      assert.equal(error.code, "invalid-document");
+      assert.deepEqual(Object.keys(error.details), ["change_id", "volume", "errors"]);
+      assert.equal(error.details.change_id, "NLO-0001");
+      assert.equal(error.details.volume, "private");
+      assert.match((error.details.errors as string[])[0], /spec\.md: remote must be/);
+    });
+  });
+
+  test("approval-order exits with 3 and names the documents to approve first", async () => {
+    await withLogbook(async (book) => {
+      ok(logbook(book, NEW));
+      const error = jsonError(logbook(book, ["approve", "NLO-0001", "tasks", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "approval-order",
+        message: "approving the task list needs an approved spec and plan in NLO-0001",
+        details: { change_id: "NLO-0001", documents: ["spec", "plan"] },
+      });
+    });
+  });
+
+  test("remote-unreachable exits with 4 and names the volume", async () => {
+    await withTwoClones(async ({ outside, a }) => {
+      approvedChange(a);
+      git(a.changes, "remote", "set-url", "origin", join(outside, "moved.git"));
+      const error = jsonError(logbook(a, ["claim", "NLO-0001", "--machine", "laptop-1", "--json"]), 4);
+      assert.equal(error.code, "remote-unreachable");
+      assert.match(error.message, /^cannot reach the remote of volume 'private'/);
+      assert.deepEqual(error.details, { volume: "private" });
+    });
+  });
+
+  test("push-rejected exits with 3 and names the volume", async () => {
+    await withTwoClones(async ({ remote, a }) => {
+      approvedChange(a);
+      const hook = join(remote, "hooks", "pre-receive");
+      await writeFile(hook, "#!/bin/sh\nexit 1\n");
+      await chmod(hook, 0o755);
+      const error = jsonError(logbook(a, ["claim", "NLO-0001", "--machine", "laptop-1", "--json"]), 3);
+      assert.deepEqual(error, {
+        code: "push-rejected",
+        message: "no claim was made: the remote of volume 'private' rejected the push again; run logbook sync",
+        details: { volume: "private" },
+      });
     });
   });
 });

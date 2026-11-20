@@ -2,9 +2,9 @@ import { checkLogbook } from "../domain/validation.ts";
 import type { VolumePorts } from "./ports.ts";
 import { loadSnapshot } from "./volume-set.ts";
 
-export type CheckResult = { exitCode: 0 | 1; ok: boolean; errors: string[]; warnings: string[] };
+export type CheckResult = { exitCode: 0 | 3; ok: boolean; errors: string[]; warnings: string[] };
 
-/** Validates all registered volumes. It fails with errors and passes with warnings only. */
+/** Validates all registered volumes. Errors are a refusal, exit code 3; warnings alone pass. */
 export async function check(ports: VolumePorts): Promise<CheckResult> {
   const snapshot = await loadSnapshot(ports);
   const gitStatus = await Promise.all(ports.volumes.map((volume) => volume.git.isRepository()));
@@ -14,5 +14,5 @@ export async function check(ports: VolumePorts): Promise<CheckResult> {
   }));
   const findings = checkLogbook({ ...snapshot, volumes: repositories });
   const ok = findings.errors.length === 0;
-  return { exitCode: ok ? 0 : 1, ok, errors: findings.errors, warnings: findings.warnings };
+  return { exitCode: ok ? 0 : 3, ok, errors: findings.errors, warnings: findings.warnings };
 }
