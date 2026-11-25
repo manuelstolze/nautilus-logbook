@@ -68,6 +68,7 @@ export function changeRecord(snapshot: Snapshot, repository: RepositoryFolder, c
     prerequisites: prerequisiteEntries(spec.values?.prerequisites).map((id) => ({ id, status: specificationStatus(snapshot, id) })),
     queued: spec.values?.queued === "yes",
     claimed_by: spec.values?.["claimed-by"] ?? null,
+    target_machine: spec.values?.["target-machine"] ?? null,
     repository: repositoryName,
     number,
     slug: match.groups.slug,

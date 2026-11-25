@@ -62,7 +62,10 @@ function resetApprovals(changeId: string, texts: ChangeTexts, result: NewTexts):
     const fields = documentFields(current);
     let reset = current;
     if (kind === "tasks" || APPROVED.has(fields.status ?? "")) reset = withStatus(reset, "draft");
-    if (kind === "spec" && fields.queued !== undefined) reset = removeField(reset, "queued");
+    if (kind === "spec") {
+      if (fields.queued !== undefined) reset = removeField(reset, "queued");
+      if (fields["target-machine"] !== undefined) reset = removeField(reset, "target-machine");
+    }
     if (reset !== current) result[kind] = joinDocument(reset);
   }
   return result;
@@ -209,17 +212,27 @@ export function setPrerequisites(changeId: string, texts: ChangeTexts, ids: stri
 }
 
 /** Queues an open, approved change for the watcher. It keeps every approval. */
-export function queueChange(changeId: string, texts: ChangeTexts): NewTexts {
+export function queueChange(changeId: string, texts: ChangeTexts, targetMachine?: string): NewTexts {
   requireApprovedChange(changeId, texts, "queue");
-  return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "queued", "yes")) };
+  const spec = parts(changeId, texts, "spec");
+  const before = documentFields(spec);
+  const claimedBy = before["claimed-by"];
+  if (claimedBy !== undefined && before["target-machine"] !== targetMachine) {
+    throw new CommandError(`cannot change the target machine of ${changeId}: it is claimed by ${claimedBy}`, "refused");
+  }
+  let updated = setField(spec, "queued", "yes");
+  updated = targetMachine === undefined
+    ? removeField(updated, "target-machine")
+    : setField(updated, "target-machine", targetMachine);
+  return { spec: joinDocument(updated) };
 }
 
-/** Removes the queue flag unless the change is claimed. It keeps every approval. */
+/** Removes the queue flag and target machine unless the change is claimed. It keeps every approval. */
 export function unqueueChange(changeId: string, texts: ChangeTexts): NewTexts {
   const spec = parts(changeId, texts, "spec");
   const machine = documentFields(spec)["claimed-by"];
   if (machine !== undefined) throw new CommandError(`cannot unqueue ${changeId}: it is claimed by ${machine}`, "refused");
-  return { spec: joinDocument(removeField(spec, "queued")) };
+  return { spec: joinDocument(removeField(removeField(spec, "queued"), "target-machine")) };
 }
 
 export type ClaimValues = { machine: string; remote?: string; branch?: string };
