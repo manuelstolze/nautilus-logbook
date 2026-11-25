@@ -250,21 +250,30 @@ describe("prerequisites and workflow fields", () => {
     assert.deepEqual(result.errors, []);
   });
 
-  test("checks the queue flag and the machine name", () => {
-    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home"), []);
+  test("checks queue and machine workflow fields", () => {
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home\ntarget-machine: laptop-2"), []);
     assert.deepEqual(validate("spec", "status: draft\nqueued: no"), [`${LABEL}: queued must be yes`]);
     const machine = `${LABEL}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
     for (const name of ["Laptop_1", "a".repeat(64), "-laptop", ".laptop"]) {
       assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${name}`), [machine], name);
     }
     assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${"a".repeat(63)}`), []);
+
+    const targetMachine = `${LABEL}: target-machine must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\ntarget-machine: Laptop_1"), [targetMachine]);
+    assert.deepEqual(validate("spec", "status: draft\ntarget-machine: laptop-1"), [`${LABEL}: target-machine requires queued: yes`]);
+    assert.deepEqual(validate("spec", `status: draft\nqueued: yes\ntarget-machine: ${"a".repeat(63)}`), []);
   });
 
-  test("allows the new fields only in the specification", () => {
-    assert.deepEqual(validate("plan", "status: draft\nqueued: yes"), [`${LABEL}: unknown frontmatter field 'queued'`]);
-    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1"), [
+  test("allows workflow fields only in the specification", () => {
+    assert.deepEqual(validate("plan", "status: draft\nqueued: yes\ntarget-machine: laptop-1"), [
+      `${LABEL}: unknown frontmatter field 'queued'`,
+      `${LABEL}: unknown frontmatter field 'target-machine'`,
+    ]);
+    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1\ntarget-machine: laptop-1"), [
       `${LABEL}: unknown frontmatter field 'prerequisites'`,
       `${LABEL}: unknown frontmatter field 'claimed-by'`,
+      `${LABEL}: unknown frontmatter field 'target-machine'`,
     ]);
   });
 
