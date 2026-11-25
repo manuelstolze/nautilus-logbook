@@ -57,7 +57,7 @@ async function makeFixture(): Promise<Fixture> {
   await mkdir(join(root, "local"), { recursive: true });
   await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
-    spec: "status: approved\napproved: 2026-11-01",
+    spec: "status: approved\napproved: 2026-11-01\nqueued: yes\ntarget-machine: laptop-1",
     plan: "status: approved\napproved: 2026-11-01",
     tasks: "status: approved\napproved: 2026-11-02",
   });
@@ -137,7 +137,7 @@ const CASES: Record<string, Case[]> = {
       argv: ["show", "NBR-0001"],
       setup: ({ root }) =>
         change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
-          spec: "status: approved\napproved: 2026-11-01\nprerequisites: NLO-0001, NLO-9999\nqueued: yes\nclaimed-by: laptop-1",
+          spec: "status: approved\napproved: 2026-11-01\nprerequisites: NLO-0001, NLO-9999\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-1",
         }),
     },
     { name: "invalid change ID", argv: ["show", "nbr-1"] },

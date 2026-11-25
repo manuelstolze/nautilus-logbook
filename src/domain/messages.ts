@@ -34,8 +34,10 @@ export function prerequisitesMessage(changeId: string): string {
   return `📝 docs(logbook): set ${changeId} prerequisites`;
 }
 
-export function queueMessage(changeId: string): string {
-  return `🔧 chore(logbook): queue ${changeId}`;
+export function queueMessage(changeId: string, targetMachine?: string): string {
+  return targetMachine === undefined
+    ? `🔧 chore(logbook): queue ${changeId}`
+    : `🔧 chore(logbook): queue ${changeId} for ${targetMachine}`;
 }
 
 export function unqueueMessage(changeId: string): string {

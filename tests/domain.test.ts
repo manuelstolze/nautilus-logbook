@@ -752,6 +752,7 @@ describe("edits", () => {
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
     assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
     assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
+    assert.equal(queueMessage(ID, "laptop-1"), "🔧 chore(logbook): queue ABC-0001 for laptop-1");
     assert.equal(unqueueMessage(ID), "🔧 chore(logbook): unqueue ABC-0001");
     assert.equal(claimMessage(ID, "laptop-1"), "🔧 chore(logbook): claim ABC-0001 on laptop-1");
     assert.equal(releaseMessage(ID), "🔧 chore(logbook): release ABC-0001 claim");
