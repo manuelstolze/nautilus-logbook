@@ -8,8 +8,13 @@ status: draft
 
 - **Current behavior:** <observed behavior and source paths>
 - **Approved outcome:** <relevant specification requirements>
-- **Applicable instructions and decisions:** <paths and constraints, or None>
+- **Applicable instructions:** <paths and constraints, or None>
 - **Assumptions:** <unverified points and how to check them, or None>
+
+## Decisions
+
+- **D1** — <decision>. Why: <reason>. Rejected: <alternative, or None>.
+- <or None when the change made no decisions>
 
 ## Approach
 

@@ -86,10 +86,10 @@ The repository and the links between the documents come from the folder path, so
 | Document | Sections |
 | --- | --- |
 | `spec.md` | Problem and outcome; Scope (in scope, out of scope); Requirements; Acceptance criteria; Context and constraints; Open questions |
-| `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions and decisions, assumptions); Approach (affected files or areas, diagram, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
+| `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions, assumptions); Decisions; Approach (affected files or areas, diagram, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
 | `tasks.md` | Task list; Verification |
 
-Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has a `Covers:` line for the requirement and acceptance criterion IDs it covers and a `Plan:` line for the plan section or affected area it follows; both lines come before `Check:`. After a document is approved, do not renumber its IDs. Leave a gap when an item is removed. The Logbook does not validate these IDs or links.
+Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has `Covers:`, `Plan:`, `Files:`, and `Check:` lines in that order. The `Covers:` line names the requirement and acceptance criterion IDs; the `Plan:` line names the plan section or affected area and may name `D<n>` IDs; the `Files:` line names paths or globs the task reads or changes, or `None`. After approval, do not renumber `R<n>`, `AC<n>`, or `D<n>` IDs. Leave a gap when an item is removed. The Logbook does not validate these IDs, links, or `Files:` lines.
 
 `tasks.md` holds the approved task list only. It does not track implementation progress.
 
