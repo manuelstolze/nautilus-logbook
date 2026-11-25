@@ -87,11 +87,15 @@ A recorded change that must be done before another recorded change may be delega
 _Avoid_: Dependency, blocker, linked change
 
 **Workflow fields**:
-The fields in a specification that record workflow state for the Bridge's watcher, not the change's meaning: the queue flag `queued` and the claim `claimed-by`. Setting or removing them needs no new approval.
+The fields in a specification that record workflow state for the Bridge's watcher, not the change's meaning: the queue flag `queued`, the claim `claimed-by`, and `target-machine`. Setting or removing them needs no new approval.
 
 **Queued change**:
-A recorded change with an approved specification, plan, and task list that the change owner has flagged for the Bridge's watcher, recorded as `queued: yes`. The change owner can remove the flag until the change is claimed for delegation.
+A recorded change with an approved specification, plan, and task list that the change owner has flagged for the Bridge's watcher, recorded as `queued: yes`. It may name a target machine. The change owner can remove the flag until the change is claimed for delegation.
 _Avoid_: Auto change, scheduled change
+
+**Target machine**:
+The machine, named by the change owner when they queue a change, whose watcher alone may delegate it, recorded in `target-machine`. The Logbook checks only its form.
+_Avoid_: pinned machine, assigned machine
 
 **Claim**:
 The record that one machine has taken a change for delegation, recorded in `claimed-by` with the machine name. A change has at most one claim. When the change's volume has an upstream, the claim counts only once it is pushed there; without one, the local commit is the claim. Claims never expire; only the change owner releases one.

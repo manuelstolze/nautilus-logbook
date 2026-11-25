@@ -76,13 +76,16 @@ logbook done <change-id>
 logbook abandon <change-id> --reason "<one line>"
 logbook record <change-id> --remote <url> --branch <name>
 logbook prerequisites <change-id> [<change-id>...]   # none: remove them
-logbook queue <change-id>                 # or: unqueue
+logbook queue <change-id> [--machine <name>]
+logbook unqueue <change-id>
 logbook claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
 logbook release <change-id>
 logbook sync
 logbook describe --json   # every command, its options and output, and every error code
 logbook --version         # add --json for {"module": "logbook", "version": "…"}
 ```
+
+Use `logbook queue <change-id> --machine <name>` to record a target machine in `target-machine`. That machine's watcher alone may delegate the change. Without `--machine`, `queue` clears any earlier target.
 
 `logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 

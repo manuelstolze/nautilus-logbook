@@ -19,7 +19,7 @@ Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters
 
 A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. The Bridge records them as facts about the implementation. This skill never changes them.
 
-A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, and name the machine that claimed it in `claimed-by`. The Bridge sets them with the Logbook's commands. This skill only removes a claim with `release`.
+A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, and name a target machine in `target-machine`. Use `logbook queue <change-id> [--machine <name>]` to set the queue fields; without `--machine`, it clears `target-machine`. The target machine's watcher alone may delegate the change. A claim is recorded in `claimed-by`; this skill only removes it with `release`.
 
 ## Other ways to done
 
@@ -51,7 +51,7 @@ The command checks the conditions, changes only the specification's frontmatter,
 
 - `done` needs an approved specification, plan, and task list. It keeps the `approved` date and commits with `✅ chore(logbook): mark <change-id> done`.
 - `abandon` works from any status. It removes the `approved` date, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
-- `release` needs a claimed change. It removes `claimed-by`, keeps `remote`, `branch`, the merge request fields, and every status and date, and commits with `🔧 chore(logbook): release <change-id> claim`.
+- `release` needs a claimed change. It removes `claimed-by`, keeps `target-machine`, `remote`, `branch`, the merge request fields, and every status and date, and commits with `🔧 chore(logbook): release <change-id> claim`.
 
 Do not edit the documents or run Git in a volume yourself.
 
