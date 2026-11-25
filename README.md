@@ -120,14 +120,13 @@ logbook check
 
 Repeat the first two commands for each volume. Do not copy `local/volumes.toml` between machines. It is local to each Logbook checkout.
 
-Skills live in `.agents/skills/`. For Claude Code, link them into the ignored `.claude/skills/`:
+Claude Code skill links are tracked in `.claude/skills/` and point to the skills in `.agents/skills/`. To add a link for a new skill, run:
 
 ```bash
-mkdir -p .claude/skills
-for skill in .agents/skills/logbook-status .agents/skills/engineering/*; do
-  ln -sfn "../../$skill" ".claude/skills/$(basename "$skill")"
-done
+ln -s ../../.agents/skills/<path> .claude/skills/<name>
 ```
+
+On Windows, before cloning, turn on Developer Mode and run `git config --global core.symlinks true`. Otherwise, Git checks out symlinks as text files.
 
 ## Rules
 
