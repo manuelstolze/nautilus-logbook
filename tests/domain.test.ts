@@ -32,7 +32,7 @@ import {
   releaseMessage,
   unqueueMessage,
 } from "../src/domain/messages.ts";
-import { changePath, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
+import { changePath, changeRecord, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
 import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
@@ -250,21 +250,30 @@ describe("prerequisites and workflow fields", () => {
     assert.deepEqual(result.errors, []);
   });
 
-  test("checks the queue flag and the machine name", () => {
-    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home"), []);
+  test("checks queue and machine workflow fields", () => {
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home\ntarget-machine: laptop-2"), []);
     assert.deepEqual(validate("spec", "status: draft\nqueued: no"), [`${LABEL}: queued must be yes`]);
     const machine = `${LABEL}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
     for (const name of ["Laptop_1", "a".repeat(64), "-laptop", ".laptop"]) {
       assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${name}`), [machine], name);
     }
     assert.deepEqual(validate("spec", `status: draft\nclaimed-by: ${"a".repeat(63)}`), []);
+
+    const targetMachine = `${LABEL}: target-machine must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
+    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\ntarget-machine: Laptop_1"), [targetMachine]);
+    assert.deepEqual(validate("spec", "status: draft\ntarget-machine: laptop-1"), [`${LABEL}: target-machine requires queued: yes`]);
+    assert.deepEqual(validate("spec", `status: draft\nqueued: yes\ntarget-machine: ${"a".repeat(63)}`), []);
   });
 
-  test("allows the new fields only in the specification", () => {
-    assert.deepEqual(validate("plan", "status: draft\nqueued: yes"), [`${LABEL}: unknown frontmatter field 'queued'`]);
-    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1"), [
+  test("allows workflow fields only in the specification", () => {
+    assert.deepEqual(validate("plan", "status: draft\nqueued: yes\ntarget-machine: laptop-1"), [
+      `${LABEL}: unknown frontmatter field 'queued'`,
+      `${LABEL}: unknown frontmatter field 'target-machine'`,
+    ]);
+    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1\ntarget-machine: laptop-1"), [
       `${LABEL}: unknown frontmatter field 'prerequisites'`,
       `${LABEL}: unknown frontmatter field 'claimed-by'`,
+      `${LABEL}: unknown frontmatter field 'target-machine'`,
     ]);
   });
 
@@ -608,14 +617,14 @@ describe("edits", () => {
   const all = (spec = approved()) => texts(spec, approved(), approved("2026-11-02"));
   const REMOTE = "remote: https://example.com/a.git\nbranch: feat/x";
 
-  test("writeBody without --fix removes the queue flag, and with --fix keeps it", () => {
-    const queued = all(`${approved()}\nqueued: yes`);
+  test("writeBody without --fix removes queue fields, and with --fix keeps them", () => {
+    const queued = all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`);
     assert.equal(writeBody(ID, queued, "plan", "# New\n").spec, doc("status: draft"));
     assert.deepEqual(writeBody(ID, queued, "plan", "# New\n", "typo"), { plan: doc(approved(), "# New\n") });
   });
 
   test("setPrerequisites on an approved, queued change sets every document back to draft", () => {
-    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes`), ["ABC-0002", "XYZ-0001"]);
+    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`), ["ABC-0002", "XYZ-0001"]);
     assert.deepEqual(result, {
       spec: doc("status: draft\nprerequisites: ABC-0002, XYZ-0001"),
       plan: doc("status: draft"),
@@ -636,10 +645,41 @@ describe("edits", () => {
     assert.throws(() => setPrerequisites(ID, all("status: abandoned\nreason: x"), ["ABC-0002"]), CommandError);
   });
 
-  test("queue and unqueue keep every status and date", () => {
-    const queued = queueChange(ID, all());
-    assert.deepEqual(queued, { spec: doc(`${approved()}\nqueued: yes`) });
-    assert.deepEqual(unqueueChange(ID, { ...all(), spec: queued.spec! }), { spec: doc(approved()) });
+  test("queue sets or removes the target machine and unqueue removes both fields", () => {
+    const target = queueChange(ID, all(), "laptop-1");
+    assert.deepEqual(target, { spec: doc(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`) });
+    assert.deepEqual(queueChange(ID, { ...all(), spec: target.spec! }, "laptop-1"), target);
+    const untargeted = queueChange(ID, { ...all(), spec: target.spec! });
+    assert.deepEqual(untargeted, { spec: doc(`${approved()}\nqueued: yes`) });
+    assert.deepEqual(queueChange(ID, { ...all(), spec: untargeted.spec! }), untargeted);
+    assert.deepEqual(unqueueChange(ID, { ...all(), spec: target.spec! }), { spec: doc(approved()) });
+  });
+
+  test("changeRecord maps an absent or present target machine", () => {
+    const absentSnapshot = snapshot({ repo: [folder("ABC-0001-x")] });
+    const absentRepository = absentSnapshot.repositories[0];
+    assert.equal(changeRecord(absentSnapshot, absentRepository, absentRepository.changes[0]).target_machine, null);
+
+    const targetSnapshot = snapshot({
+      repo: [folder("ABC-0001-x", { spec: "status: draft\nqueued: yes\ntarget-machine: laptop-1", plan: "status: draft" })],
+    });
+    const targetRepository = targetSnapshot.repositories[0];
+    assert.equal(changeRecord(targetSnapshot, targetRepository, targetRepository.changes[0]).target_machine, "laptop-1");
+  });
+
+  test("a claimed change keeps its target and refuses target changes", () => {
+    const claimedTarget = all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`);
+    assert.deepEqual(queueChange(ID, claimedTarget, "laptop-1"), { spec: claimedTarget.spec });
+    assert.throws(
+      () => queueChange(ID, claimedTarget, "laptop-3"),
+      failure(`cannot change the target machine of ${ID}: it is claimed by laptop-2`),
+    );
+    assert.throws(
+      () => queueChange(ID, claimedTarget),
+      failure(`cannot change the target machine of ${ID}: it is claimed by laptop-2`),
+    );
+    const claimedUntargeted = all(`${approved()}\nqueued: yes\nclaimed-by: laptop-2`);
+    assert.deepEqual(queueChange(ID, claimedUntargeted), { spec: claimedUntargeted.spec });
   });
 
   test("queue refuses an unapproved task list and a done or abandoned change", () => {
@@ -665,6 +705,13 @@ describe("edits", () => {
     });
   });
 
+  test("claim leaves a target machine unchanged", () => {
+    const queuedTarget = all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`);
+    assert.deepEqual(claimChange(ID, queuedTarget, { machine: "laptop-2" }), {
+      spec: doc(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`),
+    });
+  });
+
   test("claim by the same machine with the same remote and branch changes nothing", () => {
     const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
     const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
@@ -685,8 +732,11 @@ describe("edits", () => {
   });
 
   test("release removes only the claim and refuses an unclaimed change", () => {
-    const claimed = all(`${approved()}\nqueued: yes\nclaimed-by: laptop-1\n${REMOTE}`);
-    assert.deepEqual(releaseChange(ID, claimed), { spec: doc(`${approved()}\nqueued: yes\n${REMOTE}`) });
+    const claimed = all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2\n${REMOTE}`);
+    assert.deepEqual(
+      releaseChange(ID, claimed),
+      { spec: doc(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\n${REMOTE}`) },
+    );
     assert.throws(() => releaseChange(ID, all()), failure(`cannot release ${ID}: it is not claimed`));
   });
 
@@ -702,6 +752,7 @@ describe("edits", () => {
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
     assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
     assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
+    assert.equal(queueMessage(ID, "laptop-1"), "🔧 chore(logbook): queue ABC-0001 for laptop-1");
     assert.equal(unqueueMessage(ID), "🔧 chore(logbook): unqueue ABC-0001");
     assert.equal(claimMessage(ID, "laptop-1"), "🔧 chore(logbook): claim ABC-0001 on laptop-1");
     assert.equal(releaseMessage(ID), "🔧 chore(logbook): release ABC-0001 claim");

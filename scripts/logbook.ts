@@ -119,7 +119,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       case "prerequisites":
         return renderWrite(output, json, await prerequisites(ports, setting, command));
       case "queue":
-        return renderWrite(output, json, await queue(ports, setting, command.changeId));
+        return renderWrite(output, json, await queue(ports, setting, command.changeId, command.machine));
       case "unqueue":
         return renderWrite(output, json, await unqueue(ports, setting, command.changeId));
       case "claim":

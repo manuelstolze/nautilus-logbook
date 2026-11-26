@@ -143,7 +143,7 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   if (harnessTypeProblem !== null) errors.push(`${label}: ${harnessTypeProblem}`);
 }
 
-/** Validates the form of the queue flag and the claim. */
+/** Validates the form of the queue flag, claim, and target machine. */
 export function validateWorkflowFields(label: string, values: Frontmatter, errors: string[]): void {
   if (values.queued !== undefined && values.queued !== "yes") errors.push(`${label}: queued must be yes`);
   const machine = values["claimed-by"];
@@ -151,6 +151,15 @@ export function validateWorkflowFields(label: string, values: Frontmatter, error
     errors.push(
       `${label}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`,
     );
+  }
+  const targetMachine = values["target-machine"];
+  if (targetMachine !== undefined && !MACHINE.test(targetMachine)) {
+    errors.push(
+      `${label}: target-machine must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`,
+    );
+  }
+  if (targetMachine !== undefined && values.queued !== "yes") {
+    errors.push(`${label}: target-machine requires queued: yes`);
   }
 }
 

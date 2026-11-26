@@ -22,7 +22,7 @@ export const STATUSES = {
 } as const;
 export const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status", "harness-type"] as const;
 /** Fields that record workflow state, not the change's meaning. Setting them keeps every approval. */
-export const WORKFLOW_FIELDS = ["queued", "claimed-by"] as const;
+export const WORKFLOW_FIELDS = ["queued", "claimed-by", "target-machine"] as const;
 export const FIELDS = {
   spec: new Set<string>(["status", "approved", "reason", "ticket", "prerequisites", ...IMPLEMENTATION_FIELDS, ...WORKFLOW_FIELDS]),
   plan: new Set<string>(["status", "approved"]),
@@ -59,6 +59,7 @@ export type ChangeRecord = {
   prerequisites: Array<{ id: string; status: string | null }>;
   queued: boolean;
   claimed_by: string | null;
+  target_machine: string | null;
   repository: string;
   number: string;
   slug: string;

@@ -351,7 +351,12 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
     await withLogbook(async (book) => {
       approvedChange(book);
       ok(logbook(book, ["new", "NLO", "--repo", "nautilus-logbook", "--slug", "second", "--title", "Second"]));
-      const queued = JSON.parse(ok(logbook(book, ["queue", "NLO-0001", "--json"])).stdout);
+      const beforeInvalidQueue = subjects(book.changes).length;
+      fails(logbook(book, ["queue", "NLO-0001", "--machine", "Laptop_1"]), 1, "queue --machine must use lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters");
+      assert.equal(subjects(book.changes).length, beforeInvalidQueue);
+      assert.doesNotMatch(await read(book, "spec"), /queued: yes/);
+
+      const queued = JSON.parse(ok(logbook(book, ["queue", "NLO-0001", "--machine", "laptop-1", "--json"])).stdout);
       assert.deepEqual({ ...queued, commit: typeof queued.commit }, {
         id: "NLO-0001",
         documents: ["spec"],
@@ -359,11 +364,13 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
         commit: "string",
         volume: "private",
       });
-      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): queue NLO-0001");
+      assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): queue NLO-0001 for laptop-1");
+      assert.match(await read(book, "spec"), /\nqueued: yes\ntarget-machine: laptop-1\n---/);
+      assert.equal(JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout).target_machine, "laptop-1");
 
       const claim = ["claim", "NLO-0001", "--machine", "laptop-1", "--remote", "https://github.com/example/x.git", "--branch", "feat/x"];
       assert.match(ok(logbook(book, claim)).stdout, /^NLO-0001 volume=private spec=approved plan=approved tasks=approved commit [0-9a-f]{7}\n$/);
-      assert.match(await read(book, "spec"), /\nqueued: yes\nclaimed-by: laptop-1\nremote: https:\/\/github\.com\/example\/x\.git\nbranch: feat\/x\n---/);
+      assert.match(await read(book, "spec"), /\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-1\nremote: https:\/\/github\.com\/example\/x\.git\nbranch: feat\/x\n---/);
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
       assert.match(ok(logbook(book, claim)).stdout, / no change\n$/);
       fails(logbook(book, ["claim", "NLO-0001", "--machine", "desktop"]), 3, "cannot claim NLO-0001: it is claimed by laptop-1");
@@ -373,6 +380,7 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): release NLO-0001 claim");
       assert.match(ok(logbook(book, ["unqueue", "NLO-0001"])).stdout, / commit [0-9a-f]{7}\n$/);
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): unqueue NLO-0001");
+      assert.doesNotMatch(await read(book, "spec"), /target-machine/);
 
       const set = JSON.parse(ok(logbook(book, ["prerequisites", "NLO-0001", "NLO-0002", "--json"])).stdout);
       assert.deepEqual(set.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
@@ -381,6 +389,7 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
       assert.deepEqual(record.prerequisites, [{ id: "NLO-0002", status: "draft" }]);
       assert.equal(record.queued, false);
       assert.equal(record.claimed_by, null);
+      assert.equal(record.target_machine, null);
       ok(logbook(book, ["prerequisites", "NLO-0001"]));
       assert.doesNotMatch(await read(book, "spec"), /prerequisites/);
     });

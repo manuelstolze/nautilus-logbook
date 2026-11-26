@@ -84,11 +84,16 @@ describe("command table", () => {
     assert.deepEqual(helpCommands(helpText()), names);
   });
 
-  test("describe prints the table without the parsers", () => {
+  test("describe prints the queue option and target field without the parsers", () => {
     const description = describeModule({ module: "logbook", version: "9.9.9" });
     assert.equal(description.version, "9.9.9");
     assert.deepEqual(description.commands.map(({ name }) => name), COMMANDS.map(({ name }) => name));
     assert.ok(description.commands.every((command) => !("parse" in command)));
+    const queue = description.commands.find(({ name }) => name === "queue")!;
+    assert.equal(queue.usage, "<change-id> [--machine <name>]");
+    assert.ok((queue.options.properties as Record<string, unknown>).machine);
+    const list = description.commands.find(({ name }) => name === "list")!;
+    assert.ok("target_machine" in list.output.fields);
     JSON.stringify(description);
   });
 

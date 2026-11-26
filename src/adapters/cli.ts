@@ -44,7 +44,8 @@ export type Command =
   | { name: "abandon"; changeId: string; reason?: string }
   | { name: "record"; changeId: string; values: ImplementationValues }
   | { name: "prerequisites"; changeId: string; prerequisites: string[] }
-  | { name: "queue" | "unqueue" | "release"; changeId: string }
+  | { name: "queue"; changeId: string; machine?: string }
+  | { name: "unqueue" | "release"; changeId: string }
   | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" }
   | { name: "init"; volumeName: string; path?: string }
@@ -214,6 +215,7 @@ const RECORD_FIELDS: Record<string, string> = {
   prerequisites: "the prerequisite change IDs, each with its specification status or null",
   queued: "whether the change is queued",
   claimed_by: "the machine that claimed the change, or null",
+  target_machine: "the target machine for a queued change, or null",
   repository: "the target repository ID",
   number: "the change number",
   slug: "the change slug",
@@ -440,13 +442,22 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "queue",
-    usage: "<change-id>",
-    summary: "Queues an approved change for the watcher.",
+    usage: "<change-id> [--machine <name>]",
+    summary: "Queues an approved change for the watcher, optionally for a target machine.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
-    options: optionsSchema(),
+    options: optionsSchema({
+      machine: { type: "string", description: "the target machine for this queued change", pattern: MACHINE.source },
+    }),
     output: { type: "object", fields: WRITE_FIELDS },
     errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
-    parse: changeOnly("queue"),
+    parse: (args) => {
+      const parsed = parseChangeCommand("queue", args, "<change-id>", ["machine"], (count) => count === 0);
+      const machine = parsed.options.machine;
+      if (machine !== undefined && !MACHINE.test(machine)) {
+        throw new CommandError("queue --machine must use lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters", "usage");
+      }
+      return { name: "queue", changeId: parsed.changeId, ...(machine === undefined ? {} : { machine }) };
+    },
   },
   {
     name: "unqueue",

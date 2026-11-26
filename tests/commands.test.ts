@@ -82,6 +82,7 @@ describe("show", () => {
       prerequisites: [],
       queued: false,
       claimed_by: null,
+      target_machine: null,
       repository: "nautilus-logbook",
       number: "0001",
       slug: "with-fields",
@@ -129,7 +130,7 @@ describe("show", () => {
 
   test("resolves the prerequisites and returns the queue flag and the claim", async () => {
     const store = sampleStore().addChange("nautilus-logbook", "NLO-0002-later", {
-      spec: "status: draft\nprerequisites: NBR-0001, NLO-9999, NBR-0003\nqueued: yes\nclaimed-by: laptop-1",
+      spec: "status: draft\nprerequisites: NBR-0001, NLO-9999, NBR-0003\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-1",
       plan: "status: draft",
     });
     const { record } = await show(oneVolume(store), "NLO-0002");
@@ -140,6 +141,7 @@ describe("show", () => {
     ]);
     assert.equal(record.queued, true);
     assert.equal(record.claimed_by, "laptop-1");
+    assert.equal(record.target_machine, "laptop-1");
   });
 
   test("reports unreadable and invalid documents as invalid", async () => {
@@ -333,14 +335,21 @@ describe("prerequisites, queue, unqueue, and release", () => {
 
   test("queue and unqueue keep every status and date and commit once each", async () => {
     const { store, git, ports } = setup(approvedSpec());
-    const queued = await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
+    const queued = await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002", "laptop-1");
     assert.deepEqual(queued.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(approvedSpec("\nqueued: yes\ntarget-machine: laptop-1")));
+    assert.equal((await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002", "laptop-1")).commit, null);
+    await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
     assert.equal(store.text(SPEC), documentText(approvedSpec("\nqueued: yes")));
     assert.equal((await queue(ports, DEFAULT_SYNC_SETTING, "NLO-0002")).commit, null);
     await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
     assert.equal(store.text(SPEC), documentText(approvedSpec()));
     assert.equal((await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002")).commit, null);
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): queue NLO-0002", "🔧 chore(logbook): unqueue NLO-0002"]);
+    assert.deepEqual(git.commits.map((commit) => commit.message), [
+      "🔧 chore(logbook): queue NLO-0002 for laptop-1",
+      "🔧 chore(logbook): queue NLO-0002",
+      "🔧 chore(logbook): unqueue NLO-0002",
+    ]);
   });
 
   test("queue refuses a draft task list and unqueue a claimed change, and both write nothing", async () => {
