@@ -57,6 +57,8 @@ export type ChangeRecord = {
   merge_request: string | null;
   merge_request_status: string | null;
   harness_type: string | null;
+  harness_model: string | null;
+  review_request: boolean;
   /** The prerequisites in their recorded order, with the status of each one's specification, or null for an ID that no change has. */
   prerequisites: Array<{ id: string; status: string | null }>;
   queued: boolean;

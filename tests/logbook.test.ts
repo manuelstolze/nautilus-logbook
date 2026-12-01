@@ -504,6 +504,8 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].merge_request, null);
     assert.equal(records[0].merge_request_status, null);
     assert.equal(records[0].harness_type, null);
+    assert.equal(records[0].harness_model, null);
+    assert.equal(records[0].review_request, false);
     assert.deepEqual(records[0].prerequisites, []);
     assert.equal(records[0].queued, false);
     assert.equal(records[0].claimed_by, null);
@@ -512,6 +514,7 @@ test("list filters by repository and status", async () => {
       "branch",
       "claimed_by",
       "documents",
+      "harness_model",
       "harness_type",
       "id",
       "key",
@@ -523,6 +526,7 @@ test("list filters by repository and status", async () => {
       "queued",
       "remote",
       "repository",
+      "review_request",
       "slug",
       "target_machine",
       "ticket",
@@ -549,6 +553,8 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.branch, null);
     assert.equal(record.merge_request, null);
     assert.equal(record.merge_request_status, null);
+    assert.equal(record.harness_model, null);
+    assert.equal(record.review_request, false);
     assert.deepEqual(record.prerequisites, []);
     assert.equal(record.queued, false);
     assert.equal(record.claimed_by, null);
@@ -563,6 +569,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "branch",
       "claimed_by",
       "documents",
+      "harness_model",
       "harness_type",
       "id",
       "key",
@@ -575,6 +582,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "remote",
       "remote_location",
       "repository",
+      "review_request",
       "slug",
       "target_machine",
       "ticket",
@@ -750,6 +758,8 @@ test("show and list return the implementation fields as JSON", async () => {
       merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
       merge_request_status: "open",
       harness_type: "pi",
+      harness_model: "anthropic/claude-sonnet-4.5",
+      review_request: true,
     };
 
     const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
@@ -767,7 +777,8 @@ test("show and list return the implementation fields as JSON", async () => {
       text.stdout,
       "private:demo-repo/NBR-0001-first-change spec=draft:demo-repo/NBR-0001-first-change/spec.md " +
         "plan=draft:demo-repo/NBR-0001-first-change/plan.md " +
-        "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md\n",
+        "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md " +
+        "harness-type=pi harness-model=anthropic/claude-sonnet-4.5 review-request=yes\n",
     );
     assert.equal(runCli(fixture, ["list"]).stdout, "private:demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
   });

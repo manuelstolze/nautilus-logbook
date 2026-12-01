@@ -212,6 +212,8 @@ const RECORD_FIELDS: Record<string, string> = {
   merge_request: "the merge request URL, or null",
   merge_request_status: "the merge request status, or null",
   harness_type: "the implementation agent's harness type, or null",
+  harness_model: "the harness model, or null",
+  review_request: "whether the change requests an advisory review",
   prerequisites: "the prerequisite change IDs, each with its specification status or null",
   queued: "whether the change is queued",
   claimed_by: "the machine that claimed the change, or null",
@@ -559,7 +561,16 @@ export function formatRecord(record: ChangeRecord, includePaths = false): string
       ? `${name}=${document.status}:${document.path}`
       : `${name}=${document.status}`;
   });
-  return `${record.volume}:${label} ${documents.join(" ")}`;
+  const implementation = includePaths
+    ? [
+        record.harness_type !== null && (record.harness_model !== null || record.review_request)
+          ? `harness-type=${record.harness_type}`
+          : null,
+        record.harness_model === null ? null : `harness-model=${record.harness_model}`,
+        record.review_request ? "review-request=yes" : null,
+      ].filter((field): field is string => field !== null)
+    : [];
+  return `${record.volume}:${label} ${documents.join(" ")}${implementation.length === 0 ? "" : ` ${implementation.join(" ")}`}`;
 }
 
 function writeJson(output: Output, value: unknown): void {
