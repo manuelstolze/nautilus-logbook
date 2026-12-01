@@ -7,6 +7,7 @@ import {
   documentLabel,
   entryLabel,
   FIELDS,
+  HARNESS_MODEL,
   HARNESS_TYPE,
   HTTPS_URL,
   MACHINE,
@@ -103,12 +104,26 @@ export function harnessTypeError(harnessType: string): string | null {
     : `harness-type must be a lowercase name (a-z, 0-9, -), at most 32 characters: ${harnessType}`;
 }
 
-/** Validates the form and pairing of `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. */
+/** The form error of a harness model, or null when it is valid. */
+export function harnessModelError(harnessModel: string): string | null {
+  return HARNESS_MODEL.test(harnessModel) && harnessModel !== "none"
+    ? null
+    : `harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': ${harnessModel}`;
+}
+
+/** The form error of a review request, or null when it is valid. */
+export function reviewRequestError(reviewRequest: string): string | null {
+  return reviewRequest === "yes" ? null : `review-request must be yes: ${reviewRequest}`;
+}
+
+/** Validates the form and pairing of implementation fields. */
 export function validateImplementationFields(label: string, values: Frontmatter, errors: string[]): void {
   const { remote, branch } = values;
   const mergeRequest = values["merge-request"];
   const mergeRequestStatus = values["merge-request-status"];
   const harnessType = values["harness-type"];
+  const harnessModel = values["harness-model"];
+  const reviewRequest = values["review-request"];
   if (remote !== undefined && branch === undefined) errors.push(`${label}: remote requires branch`);
   // A branch alone is valid, but a merge request needs the remote it was opened on.
   if (mergeRequest !== undefined && remote === undefined) {
@@ -141,6 +156,10 @@ export function validateImplementationFields(label: string, values: Frontmatter,
   }
   const harnessTypeProblem = harnessType === undefined ? null : harnessTypeError(harnessType);
   if (harnessTypeProblem !== null) errors.push(`${label}: ${harnessTypeProblem}`);
+  const harnessModelProblem = harnessModel === undefined ? null : harnessModelError(harnessModel);
+  if (harnessModelProblem !== null) errors.push(`${label}: ${harnessModelProblem}`);
+  const reviewRequestProblem = reviewRequest === undefined ? null : reviewRequestError(reviewRequest);
+  if (reviewRequestProblem !== null) errors.push(`${label}: ${reviewRequestProblem}`);
 }
 
 /** Validates the form of the queue flag, claim, and target machine. */

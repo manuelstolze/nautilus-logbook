@@ -689,6 +689,8 @@ const IMPLEMENTATION_FIELDS = [
   "merge-request: https://gitlab.example/billing/billing-api/-/merge_requests/12",
   "merge-request-status: open",
   "harness-type: pi",
+  "harness-model: anthropic/claude-sonnet-4.5",
+  "review-request: yes",
 ];
 
 function specWith(fields: Record<string, string>): string {
@@ -842,6 +844,8 @@ test("check reports each invalid implementation field", async () => {
       },
       "merge-request must be an https:// URL without user information",
     ],
+    [{ "harness-model": "a b" }, "harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': a b"],
+    [{ "review-request": "no" }, "review-request must be yes: no"],
     ...["a b", "a..b", "-a", "/a", "a/", "a.lock"].map((name): [Record<string, string>, string] => [
       { remote, branch: name },
       "branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'",
