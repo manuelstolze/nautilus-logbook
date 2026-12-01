@@ -11,6 +11,7 @@ import {
   CHANGE_ID,
   CommandError,
   DOCUMENTS,
+  HARNESS_MODEL,
   HARNESS_TYPE,
   IMPLEMENTATION_FIELDS,
   KEY,
@@ -409,7 +410,7 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "record",
-    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>]",
+    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]",
     summary: "Records implementation fields and keeps every approval.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: {
@@ -419,6 +420,8 @@ export const COMMANDS: CommandSpec[] = [
         "merge-request": text("the merge request URL"),
         "merge-request-status": { type: "string", description: "the merge request status", enum: [...MERGE_REQUEST_STATUSES] },
         "harness-type": { type: "string", description: "the implementation agent's harness type", pattern: HARNESS_TYPE.source },
+        "harness-model": { type: "string", description: "the harness model; none restores the harness default", pattern: HARNESS_MODEL.source },
+        "review-request": { type: "string", description: "whether to request an advisory review", enum: ["yes", "no"] },
       }),
       minProperties: 1,
     },

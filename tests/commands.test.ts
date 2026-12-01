@@ -79,6 +79,8 @@ describe("show", () => {
       merge_request: null,
       merge_request_status: null,
       harness_type: null,
+      harness_model: null,
+      review_request: false,
       prerequisites: [],
       queued: false,
       claimed_by: null,
@@ -405,6 +407,46 @@ describe("record", () => {
     await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x", "harness-type": "pi" } });
     assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nbranch: feat/x\nharness-type: pi`));
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
+  });
+
+  test("sets and clears each new field on its own and keeps approvals", async () => {
+    const { store, git, ports } = setup();
+    const model = await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { "harness-model": "opus" },
+    });
+    assert.deepEqual(model.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nharness-model: opus`));
+    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-model": "none" } });
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+
+    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "review-request": "yes" } });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nreview-request: yes`));
+    const review = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "review-request": "no" } });
+    assert.deepEqual(review.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+    assert.equal(git.commits.length, 4);
+  });
+
+  test("refuses invalid model and review request values without writes", async () => {
+    for (const model of ["a b", "", `a${"b".repeat(100)}`]) {
+      const { store, git, ports } = setup();
+      await assert.rejects(
+        record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-model": model } }),
+        /harness-model/,
+      );
+      assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+    const { store, git, ports } = setup();
+    await assert.rejects(
+      record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "review-request": "maybe" } }),
+      /review-request/,
+    );
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+    assert.deepEqual(store.written, []);
+    assert.deepEqual(git.commits, []);
   });
 
   test("refuses an invalid harness type and changes nothing", async () => {
