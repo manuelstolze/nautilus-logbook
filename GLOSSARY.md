@@ -76,11 +76,17 @@ _Avoid_: Cancelled, rejected
 ## Implementation and workflow state
 
 **Implementation fields**:
-The fields in a specification that record facts about a change's implementation: `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. The Bridge writes them, the Logbook checks only their form, and setting them needs no new approval.
+The fields in a specification that record facts about a change's implementation: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. The Bridge writes them, the Logbook checks only their form, and setting them needs no new approval.
 
 **Harness type**:
 The program that runs a change's implementation agent, as the change owner chose it, recorded in the implementation field `harness-type`. The Logbook checks only its form and does not know which harness types exist.
 _Avoid_: Agent (for this choice), agent kind
+
+**Harness model**:
+The model the harness runs for a delegated change, chosen per harness type. The Logbook records it as given.
+
+**Review request**:
+The change owner's recorded choice that the change's delegation asks for an advisory review of its merge request.
 
 **Prerequisite**:
 A recorded change that must be done before another recorded change may be delegated or resumed. It is recorded only on the change it blocks, and it may belong to another target repository. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
