@@ -74,7 +74,7 @@ logbook write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
 logbook approve <change-id> spec plan        # or: tasks
 logbook done <change-id>
 logbook abandon <change-id> --reason "<one line>"
-logbook record <change-id> --remote <url> --branch <name>
+logbook record <change-id> --remote <url> --branch <name> [--harness-model <id>] [--review-request <yes|no>]
 logbook prerequisites <change-id> [<change-id>...]   # none: remove them
 logbook queue <change-id> [--machine <name>]
 logbook unqueue <change-id>
@@ -84,6 +84,8 @@ logbook sync
 logbook describe --json   # every command, its options and output, and every error code
 logbook --version         # add --json for {"module": "logbook", "version": "…"}
 ```
+
+Use `logbook record <change-id> --harness-model <id>` to record the harness model; `none` removes it. Use `--review-request yes` to request an advisory review of the merge request, or `no` to remove that request. The model is one token of 1–100 non-whitespace, non-control characters. The Logbook checks only its form and knows no model list.
 
 Use `logbook queue <change-id> --machine <name>` to record a target machine in `target-machine`. That machine's watcher alone may delegate the change. Without `--machine`, `queue` clears any earlier target.
 
