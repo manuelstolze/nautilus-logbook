@@ -344,9 +344,12 @@ describe("approve, done, abandon, and record", () => {
       assert.match(await read(book, "spec"), /branch: feat\/x\nharness-type: pi\nharness-model: opus\nreview-request: yes\n---/);
       assert.equal(subjects(book.changes).length, commitsBefore + 1);
       assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): record NLO-0001 merge request");
+      const approvedDate = (await read(book, "spec")).match(/^approved: (.+)$/m)?.[1];
+      ok(logbook(book, ["record", "NLO-0001", "--harness-model", "anthropic/claude-sonnet-4.5"]));
       const record = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
-      assert.equal(record.harness_model, "opus");
+      assert.equal(record.harness_model, "anthropic/claude-sonnet-4.5");
       assert.equal(record.review_request, true);
+      assert.equal((await read(book, "spec")).match(/^approved: (.+)$/m)?.[1], approvedDate);
 
       ok(logbook(book, ["record", "NLO-0001", "--harness-model", "none"]));
       ok(logbook(book, ["record", "NLO-0001", "--review-request", "no"]));
