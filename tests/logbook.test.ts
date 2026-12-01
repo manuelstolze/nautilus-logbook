@@ -504,6 +504,8 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].merge_request, null);
     assert.equal(records[0].merge_request_status, null);
     assert.equal(records[0].harness_type, null);
+    assert.equal(records[0].harness_model, null);
+    assert.equal(records[0].review_request, false);
     assert.deepEqual(records[0].prerequisites, []);
     assert.equal(records[0].queued, false);
     assert.equal(records[0].claimed_by, null);
@@ -512,6 +514,7 @@ test("list filters by repository and status", async () => {
       "branch",
       "claimed_by",
       "documents",
+      "harness_model",
       "harness_type",
       "id",
       "key",
@@ -523,6 +526,7 @@ test("list filters by repository and status", async () => {
       "queued",
       "remote",
       "repository",
+      "review_request",
       "slug",
       "target_machine",
       "ticket",
@@ -549,6 +553,8 @@ test("show finds a change by ID and returns each document status and path", asyn
     assert.equal(record.branch, null);
     assert.equal(record.merge_request, null);
     assert.equal(record.merge_request_status, null);
+    assert.equal(record.harness_model, null);
+    assert.equal(record.review_request, false);
     assert.deepEqual(record.prerequisites, []);
     assert.equal(record.queued, false);
     assert.equal(record.claimed_by, null);
@@ -563,6 +569,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "branch",
       "claimed_by",
       "documents",
+      "harness_model",
       "harness_type",
       "id",
       "key",
@@ -575,6 +582,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "remote",
       "remote_location",
       "repository",
+      "review_request",
       "slug",
       "target_machine",
       "ticket",
@@ -689,6 +697,8 @@ const IMPLEMENTATION_FIELDS = [
   "merge-request: https://gitlab.example/billing/billing-api/-/merge_requests/12",
   "merge-request-status: open",
   "harness-type: pi",
+  "harness-model: anthropic/claude-sonnet-4.5",
+  "review-request: yes",
 ];
 
 function specWith(fields: Record<string, string>): string {
@@ -748,6 +758,8 @@ test("show and list return the implementation fields as JSON", async () => {
       merge_request: "https://gitlab.example/billing/billing-api/-/merge_requests/12",
       merge_request_status: "open",
       harness_type: "pi",
+      harness_model: "anthropic/claude-sonnet-4.5",
+      review_request: true,
     };
 
     const show = runCli(fixture, ["show", "NBR-0001", "--json"]);
@@ -765,7 +777,8 @@ test("show and list return the implementation fields as JSON", async () => {
       text.stdout,
       "private:demo-repo/NBR-0001-first-change spec=draft:demo-repo/NBR-0001-first-change/spec.md " +
         "plan=draft:demo-repo/NBR-0001-first-change/plan.md " +
-        "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md\n",
+        "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md " +
+        "harness-type=pi harness-model=anthropic/claude-sonnet-4.5 review-request=yes\n",
     );
     assert.equal(runCli(fixture, ["list"]).stdout, "private:demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
   });
@@ -842,6 +855,8 @@ test("check reports each invalid implementation field", async () => {
       },
       "merge-request must be an https:// URL without user information",
     ],
+    [{ "harness-model": "a b" }, "harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': a b"],
+    [{ "review-request": "no" }, "review-request must be yes: no"],
     ...["a b", "a..b", "-a", "/a", "a/", "a.lock"].map((name): [Record<string, string>, string] => [
       { remote, branch: name },
       "branch must not contain spaces or '..', start with '-' or '/', or end with '/' or '.lock'",
@@ -872,22 +887,22 @@ test("--version prints the module and the version from package.json", async () =
   await withFixture(async (fixture) => {
     const text = runCli(fixture, ["--version"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.equal(text.stdout, "logbook 1.1.0\n");
+    assert.equal(text.stdout, "logbook 1.2.0\n");
     const json = runCli(fixture, ["--version", "--json"]);
     assert.equal(json.status, 0, json.stdout + json.stderr);
-    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.1.0" });
-    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.1.0");
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.2.0" });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.0");
 
     const manifest = join(fixture.root, "package.json");
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.1.0"', '"version": "1.2.3"'));
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.2.0"', '"version": "1.2.3"'));
     assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
     assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
   });
 });
 
-test("package.json starts the Logbook at version 1.1.0", async () => {
+test("package.json starts the Logbook at version 1.2.0", async () => {
   const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
-  assert.equal(manifest.version, "1.1.0");
+  assert.equal(manifest.version, "1.2.0");
 });
 
 /** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */

@@ -160,6 +160,31 @@ describe("implementation fields", () => {
     }
   });
 
+  test("accepts one-token harness model forms", () => {
+    for (const harnessModel of ["anthropic/claude-sonnet-4.5", "opus"]) {
+      assert.deepEqual(implementationErrors({ "harness-model": harnessModel }), [], harnessModel);
+    }
+  });
+
+  test("rejects harness models with another form", () => {
+    for (const harnessModel of ["a b", "", `a${"b".repeat(100)}`, "a\u0001b", "none"]) {
+      assert.deepEqual(
+        implementationErrors({ "harness-model": harnessModel }),
+        [
+          `${LABEL}: harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': ${harnessModel}`,
+        ],
+        harnessModel,
+      );
+    }
+  });
+
+  test("accepts only yes for review requests", () => {
+    assert.deepEqual(implementationErrors({ "review-request": "yes" }), []);
+    assert.deepEqual(implementationErrors({ "review-request": "no" }), [
+      `${LABEL}: review-request must be yes: no`,
+    ]);
+  });
+
   test("allows the harness type only in spec.md", () => {
     assert.deepEqual(validate("spec", "status: draft\nharness-type: pi"), []);
     for (const kind of ["plan", "tasks"] as const) {
@@ -228,6 +253,11 @@ describe("implementation fields", () => {
     assert.deepEqual(validate("plan", "status: draft\nremote: https://example.com/a.git"), [
       `${LABEL}: unknown frontmatter field 'remote'`,
     ]);
+    for (const field of ["harness-model: opus", "review-request: yes"]) {
+      assert.deepEqual(validate("plan", `status: draft\n${field}`), [
+        `${LABEL}: unknown frontmatter field '${field.split(":")[0]}'`,
+      ]);
+    }
   });
 });
 

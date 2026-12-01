@@ -11,6 +11,7 @@ import {
   CHANGE_ID,
   CommandError,
   DOCUMENTS,
+  HARNESS_MODEL,
   HARNESS_TYPE,
   IMPLEMENTATION_FIELDS,
   KEY,
@@ -212,6 +213,8 @@ const RECORD_FIELDS: Record<string, string> = {
   merge_request: "the merge request URL, or null",
   merge_request_status: "the merge request status, or null",
   harness_type: "the implementation agent's harness type, or null",
+  harness_model: "the harness model, or null",
+  review_request: "whether the change requests an advisory review",
   prerequisites: "the prerequisite change IDs, each with its specification status or null",
   queued: "whether the change is queued",
   claimed_by: "the machine that claimed the change, or null",
@@ -407,7 +410,7 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "record",
-    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>]",
+    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]",
     summary: "Records implementation fields and keeps every approval.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: {
@@ -417,6 +420,8 @@ export const COMMANDS: CommandSpec[] = [
         "merge-request": text("the merge request URL"),
         "merge-request-status": { type: "string", description: "the merge request status", enum: [...MERGE_REQUEST_STATUSES] },
         "harness-type": { type: "string", description: "the implementation agent's harness type", pattern: HARNESS_TYPE.source },
+        "harness-model": { type: "string", description: "the harness model; none restores the harness default", pattern: HARNESS_MODEL.source },
+        "review-request": { type: "string", description: "whether to request an advisory review", enum: ["yes", "no"] },
       }),
       minProperties: 1,
     },
@@ -559,7 +564,16 @@ export function formatRecord(record: ChangeRecord, includePaths = false): string
       ? `${name}=${document.status}:${document.path}`
       : `${name}=${document.status}`;
   });
-  return `${record.volume}:${label} ${documents.join(" ")}`;
+  const implementation = includePaths
+    ? [
+        record.harness_type !== null && (record.harness_model !== null || record.review_request)
+          ? `harness-type=${record.harness_type}`
+          : null,
+        record.harness_model === null ? null : `harness-model=${record.harness_model}`,
+        record.review_request ? "review-request=yes" : null,
+      ].filter((field): field is string => field !== null)
+    : [];
+  return `${record.volume}:${label} ${documents.join(" ")}${implementation.length === 0 ? "" : ` ${implementation.join(" ")}`}`;
 }
 
 function writeJson(output: Output, value: unknown): void {

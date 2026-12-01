@@ -75,6 +75,8 @@ async function makeFixture(): Promise<Fixture> {
       "merge-request: https://github.com/example/nautilus-bridge/pull/4",
       "merge-request-status: merged",
       "harness-type: claude",
+      "harness-model: anthropic/claude-sonnet-4.5",
+      "review-request: yes",
     ].join("\n"),
     plan: "status: approved\napproved: 2026-11-03",
     tasks: "status: approved\napproved: 2026-11-04",

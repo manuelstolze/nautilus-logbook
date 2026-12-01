@@ -332,6 +332,50 @@ describe("approve, done, abandon, and record", () => {
     });
   });
 
+  test("record sets and clears both new fields in one commit without changing approvals", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      const commitsBefore = subjects(book.changes).length;
+      const result = JSON.parse(ok(logbook(book, [
+        "record", "NLO-0001", "--branch", "feat/x", "--harness-type", "pi",
+        "--harness-model", "opus", "--review-request", "yes", "--json",
+      ])).stdout);
+      assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+      assert.match(await read(book, "spec"), /branch: feat\/x\nharness-type: pi\nharness-model: opus\nreview-request: yes\n---/);
+      assert.equal(subjects(book.changes).length, commitsBefore + 1);
+      assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): record NLO-0001 merge request");
+      const approvedDate = (await read(book, "spec")).match(/^approved: (.+)$/m)?.[1];
+      ok(logbook(book, ["record", "NLO-0001", "--harness-model", "anthropic/claude-sonnet-4.5"]));
+      const record = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
+      assert.equal(record.harness_model, "anthropic/claude-sonnet-4.5");
+      assert.equal(record.review_request, true);
+      assert.equal((await read(book, "spec")).match(/^approved: (.+)$/m)?.[1], approvedDate);
+
+      ok(logbook(book, ["record", "NLO-0001", "--harness-model", "none"]));
+      ok(logbook(book, ["record", "NLO-0001", "--review-request", "no"]));
+      const cleared = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
+      assert.equal(cleared.harness_model, null);
+      assert.equal(cleared.review_request, false);
+      assert.match(await read(book, "spec"), /^---\nstatus: approved\napproved: /);
+    });
+  });
+
+  test("record rejects invalid new field values without writing", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const before = await readFile(join(book.changes, FOLDER, "spec.md"));
+      const head = git(book.changes, "rev-parse", "HEAD");
+      for (const model of ["a b", "", "a".repeat(101)]) {
+        fails(logbook(book, ["record", "NLO-0001", "--harness-model", model]), 1, /harness-model|missing value/);
+        assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+        assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+      }
+      fails(logbook(book, ["record", "NLO-0001", "--review-request", "maybe"]), 1, /review-request/);
+      assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+      assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+    });
+  });
+
   test("record with credentials in the remote leaves spec.md unchanged and makes no commit", async () => {
     await withLogbook(async (book) => {
       approvedChange(book, false);
