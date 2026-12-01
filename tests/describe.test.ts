@@ -97,6 +97,19 @@ describe("command table", () => {
     JSON.stringify(description);
   });
 
+  test("lists the record options and output fields for the new implementation values", () => {
+    const description = describeModule({ module: "logbook", version: "1.2.0" });
+    const command = (name: string) => description.commands.find((entry) => entry.name === name)!;
+    const record = command("record");
+    const options = record.options.properties as Record<string, { enum?: string[] }>;
+    assert.ok(options["harness-model"]);
+    assert.deepEqual(options["review-request"].enum, ["yes", "no"]);
+    for (const name of ["list", "show"]) {
+      assert.ok("harness_model" in command(name).output.fields);
+      assert.ok("review_request" in command(name).output.fields);
+    }
+  });
+
   test("covers each specific code of a caller-relevant case in at least one command", () => {
     const used = new Set(COMMANDS.flatMap(({ errors }) => errors));
     for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime")) assert.ok(used.has(code as never), code);
