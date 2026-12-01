@@ -5,6 +5,14 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.2.0 (2026-11-25)
+- Version: 4.1.0 → 4.2.0
+- Changed rules: I lists `target-machine` with `queued` and `claimed-by` as
+  workflow fields. Setting or removing these fields keeps approvals (NLO-0025).
+- Affected guidance: GLOSSARY.md, docs/structure.md, README.md, and the
+  logbook-status skill.
+- Open follow-up: none.
+
 4.1.0 (2026-11-19)
 - Version: 4.0.2 → 4.1.0
 - Changed rules: V permits `show --json` to return a remote location on a

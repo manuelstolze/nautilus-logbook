@@ -1,18 +1,18 @@
 <!--
 Sync Impact Report
 
-4.2.0 (2026-11-25)
-- Version: 4.1.0 → 4.2.0
-- Changed rules: I lists `target-machine` with `queued` and `claimed-by` as
-  workflow fields. Setting or removing these fields keeps approvals (NLO-0025).
-- Affected guidance: GLOSSARY.md, docs/structure.md, README.md, and the
-  logbook-status skill.
+4.3.0 (2026-12-01)
+- Version: 4.2.0 → 4.3.0
+- Changed rules: I lists `harness-model` and `review-request` as implementation
+  fields that keep approval. III validates the form of harness models and says
+  the Logbook does not know which harness models exist (NLO-0027).
+- Affected guidance: GLOSSARY.md, README.md, and docs/structure.md.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.2.0
+Version 4.3.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -22,7 +22,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
 ### II. Change documents live only in volumes
 
@@ -30,7 +30,7 @@ Change documents live in a volume at `<repository-id>/<KEY>-<NNNN>-<slug>/`. A v
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, and machine names. It does not know which harness types exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, harness models, and machine names. It does not know which harness types or harness models exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
 
 ### IV. The Logbook stays within its responsibilities
 
