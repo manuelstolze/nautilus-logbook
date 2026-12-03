@@ -49,7 +49,15 @@ OK: Logbook is valid
 
    Logbook prints `Registered volume work`. Without a remote, run only `logbook init work`. Logbook then creates the Git repository `local/volumes/work` itself.
 
-2. Create a first change. The repository ID, `shop-storefront` here, is the name of the repository the change targets:
+2. Record the key of the repository the change targets. The repository ID, `shop-storefront` here, is the name of that repository, and `ABC` is its key:
+
+   ```bash
+   logbook key add ABC --repo shop-storefront
+   ```
+
+   Logbook creates the repository folder with its key record, `repository.toml`, commits it, and prints `shop-storefront volume=work key=ABC ranges=ABC:1- commit 2b5c0d1`. With a remote, the line ends with `pushed`. Every repository needs its key recorded once, before its first change.
+
+3. Create a first change:
 
    ```bash
    logbook new ABC --repo shop-storefront --slug add-search --title "Add search to the storefront"
@@ -57,7 +65,7 @@ OK: Logbook is valid
 
    Logbook fills the templates, commits them in the volume, and prints `ABC-0001 volume=work spec=draft plan=draft commit f80ee92`. With a remote, the line ends with `pushed`.
 
-3. Write the specification. `logbook write` reads the document text from standard input:
+4. Write the specification. `logbook write` reads the document text from standard input:
 
    ```bash
    printf '# Specification: Add search to the storefront\n\n## Problem and outcome\n\nShoppers find products by name.\n' | logbook write ABC-0001 spec
@@ -65,7 +73,7 @@ OK: Logbook is valid
 
    Logbook prints `ABC-0001 volume=work spec=draft plan=draft commit 7c7377e`. A real specification follows the template in `templates/spec.md`.
 
-4. Check the Logbook and find the change again:
+5. Check the Logbook and find the change again:
 
    ```bash
    logbook check
@@ -75,15 +83,15 @@ OK: Logbook is valid
 
    `check` prints `OK: Logbook is valid`. `list` prints `work:shop-storefront/ABC-0001-add-search spec=draft plan=draft tasks=missing`. `show` prints the document.
 
-5. Confirm the registration:
+6. Confirm the registration:
 
    ```bash
    logbook volumes
    ```
 
-   It prints one line per volume. After the first change, it prints `work repositories=1 changes=1 git=yes upstream=yes`. Without a remote it prints `upstream=no`. Run it only after the first change: a volume cloned from an empty remote has no commit yet, and `volumes` fails until `logbook new` creates one.
+   It prints one line per volume. After the first change, it prints `work repositories=1 changes=1 git=yes upstream=yes`. Without a remote it prints `upstream=no`. Run it only after the first change: a volume cloned from an empty remote has no commit yet, and `volumes` fails until `logbook key add` creates one.
 
-6. When you approve a change, record it. Only the change owner approves; see [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves):
+7. When you approve a change, record it. Only the change owner approves; see [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves):
 
    ```bash
    logbook approve ABC-0001 spec plan
