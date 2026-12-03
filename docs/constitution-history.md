@@ -5,6 +5,15 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.4.0 (2026-12-03)
+- Version: 4.3.0 → 4.4.0
+- Changed rules: I adds that a done or abandoned change is final: only a small
+  fix may still change its documents. Governance names the module owner, not
+  the repository owner, as the person who approves rule changes (NLO-0028).
+- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and the
+  logbook-status skill.
+- Open follow-up: none.
+
 4.3.0 (2026-12-01)
 - Version: 4.2.0 → 4.3.0
 - Changed rules: I lists `harness-model` and `review-request` as implementation
