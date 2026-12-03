@@ -89,6 +89,79 @@ $ logbook "check" "--json"
 
 --- exit: 3
 
+## former change IDs after a key change
+$ logbook "check"
+--- stdout
+OK: Logbook is valid
+
+--- stderr
+
+--- exit: 0
+
+## former change IDs after a key change (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":true,"errors":[],"warnings":[]}
+
+--- stderr
+
+--- exit: 0
+
+## folder outside every range after a key change
+$ logbook "check"
+--- stdout
+ERROR: volume 'private': change folder nautilus-bridge/NBR-0009-late is outside the key ranges of repository 'nautilus-bridge'
+
+--- stderr
+
+--- exit: 3
+
+## folder outside every range after a key change (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume 'private': change folder nautilus-bridge/NBR-0009-late is outside the key ranges of repository 'nautilus-bridge'"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
+## change ID resolving to two changes
+$ logbook "check"
+--- stdout
+ERROR: volume private: key 'NBX' has overlapping key ranges in more than one repository: private:nautilus-bridge, private:nautilus-charts
+ERROR: volume private: change ID 'NBX-0001' resolves to more than one change through key ranges: private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBX-0001-charts
+
+--- stderr
+
+--- exit: 3
+
+## change ID resolving to two changes (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume private: key 'NBX' has overlapping key ranges in more than one repository: private:nautilus-bridge, private:nautilus-charts","volume private: change ID 'NBX-0001' resolves to more than one change through key ranges: private:nautilus-bridge/NBR-0001-first-change, private:nautilus-charts/NBX-0001-charts"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
+## prerequisite cycle through former IDs
+$ logbook "check"
+--- stdout
+ERROR: volume private: prerequisites form a cycle: NBX-0001 -> NBX-0002 -> NBX-0001
+
+--- stderr
+
+--- exit: 3
+
+## prerequisite cycle through former IDs (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume private: prerequisites form a cycle: NBX-0001 -> NBX-0002 -> NBX-0001"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
 ## without volume
 $ logbook "check"
 --- stdout

@@ -48,7 +48,10 @@ export type DocumentKind = (typeof DOCUMENTS)[number];
 export type Frontmatter = Record<string, string>;
 export type DocumentStatus = { status: string; path: string };
 export type ChangeRecord = {
+  /** The change ID under the repository's current key. */
   id: string;
+  /** The change's earlier IDs under former keys of its repository, oldest first; empty without a key change. */
+  former_ids: string[];
   volume: string;
   key: string;
   ticket: string | null;

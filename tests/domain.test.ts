@@ -12,13 +12,14 @@ import {
   queueChange,
   recordFields,
   releaseChange,
+  rewritePrerequisites,
   setPrerequisites,
   unqueueChange,
   writeBody,
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
-import { parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
+import { changeKey, keyHolders, parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
@@ -34,13 +35,17 @@ import {
   unqueueMessage,
 } from "../src/domain/messages.ts";
 import {
+  changeIdsOf,
   changePath,
   changeRecord,
-  keyConflicts,
+  currentIdOf,
+  findChange,
+  formerIdsOf,
   nextChangeId,
   requireRecordedKey,
   requireRepositoryId,
   requireSlug,
+  resolveChangeId,
 } from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
@@ -574,6 +579,172 @@ describe("next change IDs", () => {
   });
 });
 
+describe("current and former change IDs", () => {
+  const changed = (): Snapshot =>
+    recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+
+  test("derive the current ID from the current key and the former IDs from the other ranges, oldest first", () => {
+    const demo = changed().repositories[0];
+    assert.equal(currentIdOf(demo, "ABC", 1), "XYZ-0001");
+    assert.deepEqual(formerIdsOf(demo, "ABC", 1), ["ABC-0001"]);
+    assert.deepEqual(changeIdsOf(demo, demo.changes[2]), { current: "XYZ-0003", former: [] });
+    const twice = { ...demo, keyRecord: { key: "DEF", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1, last: 3 }, { key: "DEF", first: 1 }] } };
+    assert.deepEqual(changeIdsOf(twice, demo.changes[0]), { current: "DEF-0001", former: ["ABC-0001", "XYZ-0001"] });
+  });
+
+  test("keep the folder ID with no former IDs without a key change or a key record", () => {
+    const plain = recorded({ demo: [folder("ABC-0001-one")] }, { demo: openRecord("ABC") }).repositories[0];
+    assert.deepEqual(changeIdsOf(plain, plain.changes[0]), { current: "ABC-0001", former: [] });
+    const legacy = recorded({ demo: [folder("ABC-0001-one")] }, {}).repositories[0];
+    assert.deepEqual(changeIdsOf(legacy, legacy.changes[0]), { current: "ABC-0001", former: [] });
+  });
+
+  test("resolve a current and a former ID to the same change", () => {
+    const logbook = changed();
+    assert.equal(resolveChangeId(logbook, "ABC-0001").change.name, "ABC-0001-one");
+    assert.equal(resolveChangeId(logbook, "XYZ-0001").change.name, "ABC-0001-one");
+    const record = findChange(logbook, "ABC-0002");
+    assert.equal(record.id, "XYZ-0002");
+    assert.equal(record.key, "XYZ");
+    assert.deepEqual(record.former_ids, ["ABC-0002"]);
+    assert.equal(record.number, "0002");
+    assert.equal(record.path, "demo/ABC-0002-two");
+  });
+
+  test("throw change-not-found for an ID outside every range", () => {
+    assert.throws(() => resolveChangeId(changed(), "ABC-0003"), failure("change not found: ABC-0003"));
+    assert.throws(() => resolveChangeId(changed(), "ABC-0009"), failure("change not found: ABC-0009"));
+  });
+
+  test("count the numbers of frozen folders for the current key", () => {
+    assert.equal(nextChangeId(changed(), "XYZ", "demo"), "XYZ-0004");
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+    assert.equal(nextChangeId(logbook, "XYZ", "demo"), "XYZ-0003");
+  });
+});
+
+describe("key changes", () => {
+  const demo = (): Snapshot => recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] }, { demo: openRecord("ABC") });
+
+  test("close the old range at the highest number used and open the new key at the same first number", () => {
+    assert.deepEqual(changeKey(demo(), "demo", "XYZ"), { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] });
+  });
+
+  test("drop an open range with no change in it, which releases its key", () => {
+    assert.deepEqual(changeKey(recorded({ demo: [] }, { demo: openRecord("ABC") }), "demo", "ABD"), { key: "ABD", ranges: [{ key: "ABD", first: 1 }] });
+    const reused = recorded({ other: [] }, { other: { key: "DEF", ranges: [{ key: "ABC", first: 3, last: 3 }, { key: "DEF", first: 3 }] } });
+    assert.deepEqual(changeKey(reused, "other", "GHI").ranges, [{ key: "ABC", first: 3, last: 3 }, { key: "GHI", first: 3 }]);
+  });
+
+  test("take the repository's own former key back without reuse, merging its range", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+    assert.deepEqual(changeKey(logbook, "demo", "ABC"), { key: "ABC", ranges: [{ key: "XYZ", first: 1, last: 3 }, { key: "ABC", first: 1 }] });
+  });
+
+  test("refuse an invalid key, the current key, and a repository without a key record", () => {
+    assert.throws(() => changeKey(demo(), "demo", "ab"), failure("invalid repository key: ab (expected <KEY>)", "refused"));
+    assert.throws(() => changeKey(demo(), "demo", "ABC"), failure("repository 'demo' already uses key 'ABC'", "refused"));
+    assert.throws(() => changeKey(demo(), "missing", "XYZ"), failure("repository 'missing' has no key record; record its key first with: logbook key add XYZ --repo missing", "refused"));
+  });
+
+  test("refuse another repository's current key and its former key without reuse, naming the holder", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], other: [], old: [] },
+      { demo: openRecord("ABC"), other: openRecord("OTH"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+    );
+    assert.throws(() => changeKey(logbook, "demo", "OTH"), failure("repository key 'OTH' is already held by private:other", "refused"));
+    assert.throws(() => changeKey(logbook, "demo", "FRM"), failure("repository key 'FRM' is a former key of private:old; take it again with --reuse", "refused"));
+  });
+
+  test("refuse numbers that would overlap another repository's range of the new key, also with reuse", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], old: [] },
+      { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+    );
+    assert.throws(
+      () => changeKey(logbook, "demo", "FRM", { reuse: true }),
+      failure("the change numbers of repository 'demo' from 1 would overlap key ranges of 'FRM' held by private:old", "refused"),
+    );
+    const later = recorded({ demo: [], old: [] }, { demo: openRecord("ABC", 5), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } });
+    assert.deepEqual(changeKey(later, "demo", "FRM", { reuse: true }), { key: "FRM", ranges: [{ key: "FRM", first: 5 }] });
+  });
+});
+
+describe("check after a key change", () => {
+  const renamed: KeyRecord = { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] };
+
+  test("accepts frozen folders and prerequisites that name current or former IDs", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" }), folder("XYZ-0003-three", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
+  });
+
+  test("reports a folder outside every range", () => {
+    const logbook = recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0009-late")] }, { demo: renamed });
+    assert.deepEqual(checkLogbook(logbook).errors, ["volume 'private': change folder demo/ABC-0009-late is outside the key ranges of repository 'demo'"]);
+  });
+
+  test("reports an ID that two ranges resolve to two changes", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], other: [folder("XYZ-0001-other")] },
+      { demo: renamed, other: { key: "OTH", ranges: [{ key: "XYZ", first: 1, last: 1 }, { key: "OTH", first: 2 }] } },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume private: key 'XYZ' has overlapping key ranges in more than one repository: private:demo, private:other",
+      "volume private: change ID 'XYZ-0001' resolves to more than one change through key ranges: private:demo/ABC-0001-one, private:other/XYZ-0001-other",
+    ]);
+  });
+
+  test("reports a cycle that exists only through former IDs", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, ["volume private: prerequisites form a cycle: XYZ-0001 -> XYZ-0002 -> XYZ-0001"]);
+  });
+
+  test("reports a prerequisite that is the change itself, or the same change twice, through a former ID", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0002, ABC-0001, XYZ-0001", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume 'private': demo/ABC-0002-two/spec.md: prerequisite 'XYZ-0002' is the change itself",
+      "volume 'private': demo/ABC-0002-two/spec.md: prerequisites 'ABC-0001' and 'XYZ-0001' name the same change",
+    ]);
+  });
+});
+
+describe("prerequisite rewrite", () => {
+  const mapping = new Map([["ABC-0001", "XYZ-0001"], ["ABC-0002", "XYZ-0002"]]);
+  const texts = (spec: string): ChangeTexts => ({ spec: `---\n${spec}\n---\n\n# Spec\n`, plan: null, tasks: null });
+
+  test("changes only the prerequisites field, on any status, and keeps approvals and workflow fields", () => {
+    const done = "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, OTH-0004, ABC-0002\nqueued: yes\ntarget-machine: laptop-1";
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts(done), mapping), {
+      spec: "---\nstatus: done\napproved: 2026-11-01\nprerequisites: XYZ-0001, OTH-0004, XYZ-0002\nqueued: yes\ntarget-machine: laptop-1\n---\n\n# Spec\n",
+    });
+    const abandoned = "status: abandoned\nreason: Gone.\nprerequisites: ABC-0002";
+    assert.match(rewritePrerequisites("DEP-0002", texts(abandoned), mapping).spec!, /^---\nstatus: abandoned\nreason: Gone\.\nprerequisites: XYZ-0002\n---/);
+  });
+
+  test("returns no text without prerequisites or without a renamed entry", () => {
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts("status: draft"), mapping), {});
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts("status: draft\nprerequisites: OTH-0001"), mapping), {});
+  });
+});
+
 describe("recorded keys", () => {
   test("requireRecordedKey returns the record of a repository with this current key", () => {
     const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") });
@@ -595,13 +766,14 @@ describe("recorded keys", () => {
     assert.throws(() => requireRecordedKey(logbook, "ABD", "demo"), failure("repository 'demo' uses key 'ABC', not 'ABD'"));
   });
 
-  test("keyConflicts finds a key held by a record or used by folders in any volume", () => {
-    const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") }, "work");
+  test("keyHolders finds a key held by a record or used by folders in any volume, and a former key", () => {
+    const logbook = recorded({ demo: [], old: [] }, { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 2 }, { key: "NEW", first: 1 }] } }, "work");
     logbook.repositories.push({ volume: "private", name: "legacy", changes: [folder("OLD-0002-x")] });
-    assert.deepEqual(keyConflicts(logbook, "ABC", "other"), ["work:demo"]);
-    assert.deepEqual(keyConflicts(logbook, "OLD", "other"), ["private:legacy"]);
-    assert.deepEqual(keyConflicts(logbook, "ABC", "demo"), []);
-    assert.deepEqual(keyConflicts(logbook, "NEW", "other"), []);
+    assert.deepEqual(keyHolders(logbook, "ABC", "other"), { current: ["work:demo"], former: [] });
+    assert.deepEqual(keyHolders(logbook, "OLD", "other"), { current: ["private:legacy"], former: [] });
+    assert.deepEqual(keyHolders(logbook, "FRM", "other"), { current: [], former: ["work:old"] });
+    assert.deepEqual(keyHolders(logbook, "ABC", "demo"), { current: [], former: [] });
+    assert.deepEqual(keyHolders(logbook, "ZZZ", "other"), { current: [], former: [] });
   });
 });
 

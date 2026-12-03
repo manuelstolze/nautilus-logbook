@@ -79,8 +79,8 @@ describe("describe", () => {
     }).commands;
     const add = commands.find(({ name }) => name === "key add")!;
     const list = commands.find(({ name }) => name === "key list")!;
-    assert.equal(add.usage, "<key> --repo <id> [--volume <name>]");
-    assert.deepEqual(Object.keys(add.options.properties), ["repo", "volume"]);
+    assert.equal(add.usage, "<key> --repo <id> [--volume <name>] [--reuse]");
+    assert.deepEqual(Object.keys(add.options.properties), ["repo", "volume", "reuse"]);
     assert.deepEqual(add.options.required, ["repo"]);
     assert.deepEqual(Object.keys(add.output.fields), ["repository", "volume", "key", "ranges", "commit", "sync"]);
     assert.equal(list.usage, "[--repo <id>] [--volume <name>]");
@@ -89,8 +89,29 @@ describe("describe", () => {
     assert.deepEqual(Object.keys(list.output.fields), ["repository", "volume", "key", "ranges"]);
     assert.match(list.output.fields.ranges, /key, first change number, and last change number or null/);
     const help = run(["--help"]).stdout;
-    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
+    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\] \[--reuse\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
     assert.equal(run(["key", "list", "--help"]).stdout, help);
+  });
+
+  test("lists key change, --reuse on key add and key change, and the former_ids field", () => {
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const commands = (JSON.parse(described.stdout) as {
+      commands: Array<{ name: string; usage: string; options: { properties: Record<string, { type?: string }>; required: string[] }; output: { fields: Record<string, string> } }>;
+    }).commands;
+    const change = commands.find(({ name }) => name === "key change")!;
+    assert.equal(change.usage, "<key> --repo <id> [--reuse]");
+    assert.deepEqual(Object.keys(change.options.properties), ["repo", "reuse"]);
+    assert.deepEqual(change.options.required, ["repo"]);
+    assert.deepEqual(Object.keys(change.output.fields), ["repository", "volume", "key", "ranges", "commit", "rewritten", "warnings", "sync"]);
+    for (const name of ["key add", "key change"]) {
+      assert.equal(commands.find((command) => command.name === name)!.options.properties.reuse.type, "boolean", name);
+    }
+    for (const name of ["list", "show"]) {
+      const fields = commands.find((command) => command.name === name)!.output.fields;
+      assert.match(fields.former_ids, /former IDs/, name);
+      assert.match(fields.path, /keeps the key the change was created with/, name);
+    }
   });
 
   test("refuses arguments", () => {

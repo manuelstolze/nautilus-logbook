@@ -509,6 +509,7 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].path, "demo-repo/NBR-0002-approved");
     assert.equal(records[0].volume, "private");
     assert.equal(records[0].id, "NBR-0002");
+    assert.deepEqual(records[0].former_ids, []);
     assert.equal(records[0].key, "NBR");
     assert.equal(records[0].ticket, null);
     assert.equal(records[0].remote, null);
@@ -526,6 +527,7 @@ test("list filters by repository and status", async () => {
       "branch",
       "claimed_by",
       "documents",
+      "former_ids",
       "harness_model",
       "harness_type",
       "id",
@@ -559,6 +561,7 @@ test("show finds a change by ID and returns each document status and path", asyn
     };
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(record.id, "NCH-0007");
+    assert.deepEqual(record.former_ids, []);
     assert.equal(record.key, "NCH");
     assert.equal(record.ticket, null);
     assert.equal(record.remote, null);
@@ -581,6 +584,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "branch",
       "claimed_by",
       "documents",
+      "former_ids",
       "harness_model",
       "harness_type",
       "id",
@@ -899,22 +903,22 @@ test("--version prints the module and the version from package.json", async () =
   await withFixture(async (fixture) => {
     const text = runCli(fixture, ["--version"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.equal(text.stdout, "logbook 2.0.0\n");
+    assert.equal(text.stdout, "logbook 2.1.0\n");
     const json = runCli(fixture, ["--version", "--json"]);
     assert.equal(json.status, 0, json.stdout + json.stderr);
-    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "2.0.0" });
-    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "2.0.0");
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "2.1.0" });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "2.1.0");
 
     const manifest = join(fixture.root, "package.json");
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "2.0.0"', '"version": "1.2.3"'));
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "2.1.0"', '"version": "1.2.3"'));
     assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
     assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
   });
 });
 
-test("package.json starts the Logbook at version 2.0.0", async () => {
+test("package.json starts the Logbook at version 2.1.0", async () => {
   const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
-  assert.equal(manifest.version, "2.0.0");
+  assert.equal(manifest.version, "2.1.0");
 });
 
 /** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */

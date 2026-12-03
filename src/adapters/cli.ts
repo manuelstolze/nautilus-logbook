@@ -1,5 +1,6 @@
 import type { CheckResult } from "../commands/check.ts";
 import type { KeyAddOptions, KeyAddResult } from "../commands/key-add.ts";
+import type { KeyChangeOptions, KeyChangeResult } from "../commands/key-change.ts";
 import type { KeyListFilters, KeyListResult } from "../commands/key-list.ts";
 import type { ListResult } from "../commands/list.ts";
 import type { NewOptions } from "../commands/new.ts";
@@ -55,6 +56,7 @@ export type Command =
   | { name: "init"; volumeName: string; path?: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
+  | ({ name: "key change" } & KeyChangeOptions)
   | ({ name: "key list" } & KeyListFilters)
   | { name: "describe" };
 
@@ -150,12 +152,35 @@ export function parseNewOptions(args: string[]): NewOptions {
   return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
 }
 
+
+/** Removes a flag without a value, such as `--reuse`, from the arguments and tells whether it was there. */
+function takeFlag(args: string[], flag: string): { found: boolean; rest: string[] } {
+  const rest = args.filter((argument) => argument !== flag);
+  if (args.length - rest.length > 1) throw new CommandError(`${flag} given twice`, "usage");
+  return { found: rest.length !== args.length, rest };
+}
+
 export function parseKeyAddOptions(args: string[]): KeyAddOptions {
-  const { values, rest } = positionals(args);
+  const reuse = takeFlag(args, "--reuse");
+  const { values, rest } = positionals(reuse.rest);
   if (values.length !== 1) throw new CommandError("key add requires a key", "usage");
   const options = parseOptions("key add", rest, ["repo", "volume"]);
   if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
-  return { key: values[0], repository: options.repo, ...(options.volume === undefined ? {} : { volume: options.volume }) };
+  return {
+    key: values[0],
+    repository: options.repo,
+    ...(options.volume === undefined ? {} : { volume: options.volume }),
+    ...(reuse.found ? { reuse: true } : {}),
+  };
+}
+
+export function parseKeyChangeOptions(args: string[]): KeyChangeOptions {
+  const reuse = takeFlag(args, "--reuse");
+  const { values, rest } = positionals(reuse.rest);
+  if (values.length !== 1) throw new CommandError("key change requires a key", "usage");
+  const options = parseOptions("key change", rest, ["repo"]);
+  if (options.repo === undefined) throw new CommandError("key change needs --repo", "usage");
+  return { key: values[0], repository: options.repo, ...(reuse.found ? { reuse: true } : {}) };
 }
 
 export function parseKeyListOptions(args: string[]): KeyListFilters {
@@ -225,9 +250,10 @@ function optionsSchema(properties: Record<string, JsonSchema> = {}, required: st
 const text = (description: string): JsonSchema => ({ type: "string", description });
 
 const RECORD_FIELDS: Record<string, string> = {
-  id: "the change ID",
+  id: "the change ID under the repository's current key",
+  former_ids: "the change's former IDs under the repository's former keys, oldest first; empty without a key change",
   volume: "the volume that holds the change",
-  key: "the repository key",
+  key: "the repository's current key",
   ticket: "the ticket, or null",
   remote: "the target repository's remote, or null",
   branch: "the implementation branch, or null",
@@ -243,7 +269,7 @@ const RECORD_FIELDS: Record<string, string> = {
   repository: "the target repository ID",
   number: "the change number",
   slug: "the change slug",
-  path: "the change folder, relative to its volume",
+  path: "the change folder, relative to its volume; it keeps the key the change was created with",
   documents: "each document's status and path relative to the volume",
 };
 const WRITE_FIELDS: Record<string, string> = {
@@ -542,12 +568,13 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "key add",
-    usage: "<key> --repo <id> [--volume <name>]",
-    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1.",
+    usage: "<key> --repo <id> [--volume <name>] [--reuse]",
+    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1; a former key, taken with --reuse, starts after its highest number.",
     arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
     options: optionsSchema({
       repo: text("the target repository ID"),
       volume: text("the volume for a new target repository"),
+      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
     }, ["repo"]),
     output: {
       type: "object",
@@ -559,6 +586,28 @@ export const COMMANDS: CommandSpec[] = [
     },
     errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
     parse: (args) => ({ name: "key add", ...parseKeyAddOptions(args) }),
+  },
+  {
+    name: "key change",
+    usage: "<key> --repo <id> [--reuse]",
+    summary: "Changes a repository's current key; its changes keep their numbers and folders, and their former IDs still resolve.",
+    arguments: positionalSchema([{ type: "string", title: "key", description: "the new repository key", pattern: KEY.source }]),
+    options: optionsSchema({
+      repo: text("the target repository ID"),
+      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
+    }, ["repo"]),
+    output: {
+      type: "object",
+      fields: {
+        ...KEY_RECORD_FIELDS,
+        commit: "the new commit of the key record, or null when nothing changed",
+        rewritten: "the current IDs of the changes whose prerequisites were rewritten to current IDs",
+        warnings: "the volumes whose prerequisites could not be rewritten, and why; their old IDs still resolve",
+        sync: "what the sync pulled, pushed, or warned about, when anything",
+      },
+    },
+    errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
+    parse: (args) => ({ name: "key change", ...parseKeyChangeOptions(args) }),
   },
   {
     name: "key list",
@@ -626,7 +675,9 @@ export function parseCommand(args: string[]): Command {
 }
 
 export function formatRecord(record: ChangeRecord, includePaths = false): string {
-  const label = `${record.repository}/${record.id}-${record.slug}`;
+  const label = record.former_ids.length === 0
+    ? record.path
+    : `${record.path} id=${record.id} former-ids=${record.former_ids.join(",")}`;
   const documents = DOCUMENTS.map((name) => {
     const document = record.documents[name];
     return includePaths
@@ -714,6 +765,22 @@ export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult
   renderSyncWarnings(output, sync?.warnings ?? []);
   const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (sync?.pulled) words.push("pulled");
+  if (sync?.pushed) words.push("pushed");
+  output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+export function renderKeyChange(output: Output, json: boolean, result: KeyChangeResult): number {
+  const { repository, volume, record, commit, sync, rewritten, warnings } = result;
+  if (json) {
+    writeJson(output, { repository, volume, key: record.key, ranges: record.ranges.map(rangeJson), commit, rewritten, warnings, ...syncJson(sync) });
+    return result.exitCode;
+  }
+  renderSyncWarnings(output, [...(sync?.warnings ?? []), ...warnings]);
+  const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
+  words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (rewritten.length > 0) words.push(`rewritten=${rewritten.join(",")}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
   output.stdout(`${words.join(" ")}\n`);

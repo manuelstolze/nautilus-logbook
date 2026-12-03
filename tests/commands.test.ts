@@ -77,6 +77,7 @@ describe("show", () => {
     assert.equal(result.exitCode, 0);
     assert.deepEqual(result.record, {
       id: "NLO-0001",
+      former_ids: [],
       volume: "private",
       key: "NLO",
       ticket: "NLO-7",
@@ -604,7 +605,7 @@ describe("key add", () => {
     );
     await assert.rejects(
       addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABD", repository: "demo" }),
-      failure("repository 'demo' already has a key record with key 'ABC'; changing a key is not supported", "refused"),
+      failure("repository 'demo' already has a key record with key 'ABC'; change its key with: logbook key change <KEY> --repo demo", "refused"),
     );
     await assert.rejects(
       addKey(ports, DEFAULT_SYNC_SETTING, { key: "AB", repository: "other" }),
