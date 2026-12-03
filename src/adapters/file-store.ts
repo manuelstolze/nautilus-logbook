@@ -1,14 +1,15 @@
 import { mkdir, readdir, readFile, rm, rmdir, stat, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { basename, dirname, relative, resolve } from "node:path";
 import type { ChangeStore } from "../commands/ports.ts";
-import { DOCUMENTS, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
+import { ALLOWED_FILES, DOCUMENTS, REPOSITORY_ID, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
+import { KEY_RECORD_FILE, parseKeyRecord } from "../domain/key-record.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../domain/snapshot.ts";
 
 type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
 type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 
 // The change store reads one volume and the Logbook root, and writes only
-// documents whose paths are relative to that volume.
+// documents and key records whose paths are relative to that volume.
 
 async function isDirectory(path: string): Promise<boolean> {
   try {
@@ -81,6 +82,15 @@ async function changeFolder(repository: string, name: string, volumeRoot: string
   return { name, entries, documents };
 }
 
+/** A repository's key record, why it is malformed, or nothing when the folder has none. */
+async function keyRecord(path: string): Promise<Pick<RepositoryFolder, "keyRecord" | "keyRecordError">> {
+  const read = await readDocument(path);
+  if (read.type === "missing") return {};
+  if (read.type === "unreadable") return { keyRecordError: `cannot read ${KEY_RECORD_FILE}: ${read.error}` };
+  const parsed = parseKeyRecord(read.text);
+  return parsed.record === undefined ? { keyRecordError: parsed.error } : { keyRecord: parsed.record };
+}
+
 export class FileStore implements ChangeStore {
   readonly root: string;
   readonly volumeRoot: string | null;
@@ -130,9 +140,21 @@ export class FileStore implements ChangeStore {
     }
   }
 
+  async writeKeyRecord(repositoryId: string, text: string): Promise<string> {
+    const path = `${repositoryId}/${KEY_RECORD_FILE}`;
+    const target = this.keyRecordPath(path);
+    try {
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, text, "utf8");
+    } catch (error) {
+      throw new Error(`cannot write ${path}: ${safeError(error)}`);
+    }
+    return path;
+  }
+
   async restore(previous: PreviousFile[]): Promise<void> {
     for (const { path, text } of previous) {
-      const target = this.documentPath(path);
+      const target = this.writablePath(path);
       try {
         if (text === null) await rm(target, { force: true });
         else await writeFile(target, text, "utf8");
@@ -141,7 +163,7 @@ export class FileStore implements ChangeStore {
       }
     }
     for (const { path } of previous) {
-      for (let folder = dirname(this.documentPath(path)); folder !== this.volumeRoot; folder = dirname(folder)) {
+      for (let folder = dirname(this.writablePath(path)); folder !== this.volumeRoot; folder = dirname(folder)) {
         try {
           await rmdir(folder);
         } catch {
@@ -160,10 +182,31 @@ export class FileStore implements ChangeStore {
     if (this.volumeRoot === null) throw new Error("no volume is configured for document writes");
     const target = resolve(this.volumeRoot, path);
     const fromRoot = relative(this.volumeRoot, target);
-    if (!fromRoot || fromRoot === ".." || fromRoot.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || dirname(target) === this.volumeRoot) {
+    if (
+      !fromRoot ||
+      fromRoot === ".." ||
+      fromRoot.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) ||
+      dirname(target) === this.volumeRoot ||
+      !ALLOWED_FILES.has(basename(target))
+    ) {
       throw new Error(`not a document path in this volume: ${path}`);
     }
     return target;
+  }
+
+  /** The absolute path of a key record path, `<repository-id>/repository.toml`, relative to the volume. */
+  private keyRecordPath(path: string): string {
+    if (this.volumeRoot === null) throw new Error("no volume is configured for key record writes");
+    const [repository, file, ...rest] = path.split("/");
+    if (rest.length > 0 || file !== KEY_RECORD_FILE || !REPOSITORY_ID.test(repository)) {
+      throw new Error(`not a key record path in this volume: ${path}`);
+    }
+    return resolve(this.volumeRoot, repository, KEY_RECORD_FILE);
+  }
+
+  /** The absolute path of a document or key record path relative to the volume. */
+  private writablePath(path: string): string {
+    return path.endsWith(`/${KEY_RECORD_FILE}`) ? this.keyRecordPath(path) : this.documentPath(path);
   }
 
   /** The folders at the Logbook root that may hold change folders in the old layout. */
@@ -199,7 +242,7 @@ export class FileStore implements ChangeStore {
       const path = resolve(volumeRoot, name);
       const changes: ChangeFolder[] = [];
       for (const change of await subfolders(path)) changes.push(await changeFolder(name, change, volumeRoot));
-      repositories.push({ volume, name, changes });
+      repositories.push({ volume, name, changes, ...(await keyRecord(resolve(path, KEY_RECORD_FILE))) });
     }
     return repositories;
   }

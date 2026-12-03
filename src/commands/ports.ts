@@ -14,7 +14,7 @@ export interface VolumeRegistry {
   register(name: string, path?: string): Promise<VolumeRegistration>;
 }
 
-/** Reads the Logbook root and one volume, and writes documents relative to that volume. */
+/** Reads the Logbook root and one volume, and writes documents and key records relative to that volume. */
 export interface ChangeStore {
   /** Reads the whole Logbook. Read errors become data in the snapshot. */
   load(): Promise<Snapshot>;
@@ -22,7 +22,15 @@ export interface ChangeStore {
   readTemplate(kind: DocumentKind): Promise<string>;
   /** Writes documents relative to this volume, creating their folders when needed. */
   writeDocuments(files: DocumentFile[]): Promise<void>;
-  /** Writes back the previous bytes, removes files that did not exist, and removes the folders left empty. */
+  /**
+   * Writes a repository's key record, creating the repository folder when
+   * needed, and returns its path relative to this volume.
+   */
+  writeKeyRecord(repositoryId: string, text: string): Promise<string>;
+  /**
+   * Writes back the previous bytes of documents and key records, removes files
+   * that did not exist, and removes the folders left empty.
+   */
   restore(previous: PreviousFile[]): Promise<void>;
 }
 
