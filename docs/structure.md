@@ -75,7 +75,7 @@ status: draft
 | `harness-type` | spec | Optional harness type of the implementation agent that the change owner chose, such as `pi` or `claude`. Form: a lowercase letter, then lowercase letters, digits, or hyphens, at most 32 characters. The Logbook does not know which harness types exist. |
 | `harness-model` | spec | Optional model the harness runs for a delegated change, chosen per harness type. Form: 1–100 characters without whitespace or control characters. `none` is reserved for clearing it with `record`; the Logbook does not know which harness models exist. |
 | `review-request` | spec | Optional advisory review request for the merge request. The stored value is `yes`; `record --review-request no` removes the field. |
-| `prerequisites` | spec | Optional change IDs that must be done before this change may be delegated, separated by a comma and a space, for example `NBR-0019, NLI-0005`. Each must be a change in the Logbook, listed once, other than the change itself, and the prerequisites must not form a cycle. |
+| `prerequisites` | spec | Optional change IDs that must be done before this change may be delegated or resumed, separated by a comma and a space, for example `NBR-0019, NLI-0005`. Each must be a change in the Logbook, listed once, other than the change itself, and the prerequisites must not form a cycle. |
 | `queued` | spec | Optional queue flag. Its only value is `yes`: the change owner queued the change for the Bridge's watcher. |
 | `target-machine` | spec | Optional machine name whose watcher alone may delegate a queued change. It uses the machine-name form and is allowed only with `queued: yes`. |
 | `claimed-by` | spec | Optional name of the machine that took the change for delegation, such as `laptop-1`. Lowercase letters, digits, dots, and hyphens, starting with a letter or digit, at most 63 characters. |
@@ -107,6 +107,57 @@ Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form
 | `tasks.md` | `draft` → `approved` |
 
 The specification's status is the status of the whole change.
+
+## Lifecycle
+
+A change moves through the statuses of its specification. While it is `approved`, the workflow fields add two states: it can be queued for the Bridge's watcher and claimed by one machine. `done` and `abandoned` are final.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: new
+    draft --> approved: approve spec plan, then approve tasks
+    state approved {
+        [*] --> open
+        open --> queued: queue
+        queued --> open: unqueue
+        open --> claimed: claim
+        queued --> claimed: claim
+        claimed --> open: release
+        claimed --> queued: release (still queued)
+    }
+    approved --> draft: write without --fix, prerequisites
+    approved --> done: done
+    draft --> abandoned: abandon
+    approved --> abandoned: abandon
+    done --> [*]
+    abandoned --> [*]
+    note right of done
+        done and abandoned are final. write without
+        --fix, abandon, prerequisites, queue, and
+        claim refuse both.
+        write --fix and record still work.
+    end note
+```
+
+Each transition sets or removes these fields:
+
+| Transition | Command | Sets | Removes |
+| --- | --- | --- | --- |
+| new → `draft` | `new` | `status: draft` in the specification and plan, and `ticket` when given | — |
+| `draft` → `approved` | `approve <change-id> spec plan`, then `approve <change-id> tasks` | `status: approved` and today's `approved` date | — |
+| open → queued | `queue [--machine <name>]` | `queued: yes`, and `target-machine` with `--machine` | `target-machine` without `--machine` |
+| queued → open | `unqueue` (refused while claimed) | — | `queued` and `target-machine` |
+| open or queued → claimed | `claim --machine <name>` | `claimed-by`, and `remote` and `branch` when given | — |
+| claimed → open or queued | `release` | — | `claimed-by` |
+| `approved` → `draft` | `write` without `--fix`, or `prerequisites` | `status: draft` in every approved document and an existing task list; `prerequisites` also sets or removes its field | the `approved` dates, `queued`, and `target-machine` |
+| `approved` → `done` | `done` | `status: done` | — (the `approved` date and any claim stay) |
+| `draft` or `approved` → `abandoned` | `abandon --reason <one line>` | `status: abandoned` and `reason` | `approved`, `queued`, `target-machine`, and `claimed-by`; the implementation fields stay |
+
+`write --fix` and `record` change no status and keep every date and workflow field, also on a `done` or `abandoned` change. These are refused with the error code `refused` (exit 3) and write nothing:
+
+- `write` without `--fix` on a `done` or `abandoned` change.
+- `abandon` on a `done` or `abandoned` change.
+- `prerequisites`, `queue`, and `claim` on a `done` or `abandoned` change.
 
 ## Flow
 
@@ -142,7 +193,9 @@ A change is `done` once its implementation is merged into the target repository.
 The statuses have these conditions:
 
 - `done` requires an approved specification, plan, and task list. The `approved` date stays. `logbook done <change-id>` sets it.
-- `abandoned` is allowed from any status and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it and removes the `approved` date.
+- `abandoned` needs an open change, one that is `draft` or `approved`, and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it, removes the `approved` date, and clears the queue and claim fields `queued`, `target-machine`, and `claimed-by` in the same commit. It keeps the implementation fields. It refuses a `done` or `abandoned` change.
+
+`done` and `abandoned` are final. Only a small fix with `write --fix` may still change their documents, and `record` may still set implementation fields.
 
 A claim stays after a change is done; it records which machine delegated it. `logbook release <change-id>` removes a claim, for example when a delegation is given up. It keeps `remote`, `branch`, and the merge request fields. Like `done` and `abandon`, agents run it only after the change owner confirms; the `logbook-status` skill covers it.
 
@@ -166,10 +219,10 @@ The service prints compact text with one line per change by default. `--json` pr
 | `check` | Validate the Logbook. |
 | `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`. A missing document is an error. |
 | `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. For a new repository, choose `--volume` when more than one volume is registered. With one registered volume, the command uses it. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
-| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
+| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
-| `abandon <change-id> --reason <one line>` | Set the specification to `abandoned` with the reason. |
+| `abandon <change-id> --reason <one line>` | Set the specification of an open change to `abandoned` with the reason, and clear its queue and claim. It refuses a `done` or `abandoned` change. See [Finishing a change](#finishing-a-change). |
 | `record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]` | Set implementation fields in `spec.md` in one commit. The status and `approved` date stay, also in a `done` specification. `--harness-model none` removes the model; `--review-request no` removes the request. The model must be one token of 1–100 non-whitespace, non-control characters; `none` is reserved. The review request accepts only `yes` or `no`. |
 | `prerequisites <change-id> [<change-id>...]` | Replace the prerequisites; without IDs, remove the field. An approved change goes back to `draft` and loses `queued` and `target-machine`. It refuses a `done` or `abandoned` change and a list that fails the checks. |
 | `queue <change-id> [--machine <name>]` | Set `queued: yes`. `--machine` also sets `target-machine`; without it, remove any target. It needs an approved specification, plan, and task list and refuses a `done` or `abandoned` change. On a claimed change, it refuses a target change. |
