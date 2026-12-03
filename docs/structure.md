@@ -30,16 +30,24 @@ nautilus-logbook/
 ├── docs/
 │   ├── adr/                # architecture decision records
 │   └── structure.md
-├── scripts/logbook.ts      # entry point and composition root
+├── bin/logbook.js          # the `logbook` command: Node version check, then the entry point
+├── scripts/
+│   ├── logbook.ts          # entry point and composition root
+│   └── tag-version.mjs     # tags v<version> on main after a merge
 ├── src/
 │   ├── domain/             # Logbook rules, no I/O
 │   ├── commands/           # one use case per command, the sync rules, and the ports
-│   └── adapters/           # file store, Git, and CLI
+│   └── adapters/           # file store, Git, volume registry, and CLI
+│       └── volume-registry.ts
 ├── tests/                  # unit, use-case, golden-output, and import tests
+├── .github/                # pull request checks, version tagging, and Dependabot
+├── .agents/skills/         # skills: logbook-status, and engineering/ copied from the Bridge
+├── .claude/skills/         # tracked symlinks to the skills in .agents/skills/
+├── AGENTS.md               # entry point for coding agents
+├── CLAUDE.md               # symlink to AGENTS.md
 ├── package.json
 ├── package-lock.json
-├── tsconfig.json
-└── .agents/skills/logbook-status/SKILL.md
+└── tsconfig.json
 ```
 
 - `local/volumes.toml` registers each volume by name on this machine. A volume can use the default `local/volumes/<name>/` folder, or any absolute or Logbook-root-relative path.
@@ -80,7 +88,7 @@ status: draft
 | `target-machine` | spec | Optional machine name whose watcher alone may delegate a queued change. It uses the machine-name form and is allowed only with `queued: yes`. |
 | `claimed-by` | spec | Optional name of the machine that took the change for delegation, such as `laptop-1`. Lowercase letters, digits, dots, and hyphens, starting with a letter or digit, at most 63 characters. |
 
-`remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` are the implementation fields. `record` sets them and keeps every approval. It removes `harness-model` with `--harness-model none`, and removes `review-request` with `--review-request no`. The Logbook checks only their forms and does not contact the Git host or know which harness types or models exist. They are allowed with every specification status and never required.
+`remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` are the implementation fields. `record` sets them and keeps every approval. It removes `harness-model` with `--harness-model none`, and removes `review-request` with `--review-request no`. The Logbook checks only their forms and does not contact the Git host or know which harness types or models exist. They are allowed with every specification status and never required. A new specification field keeps approval only after [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves) lists it; until then, setting it needs a new approval.
 
 `queued`, `claimed-by`, and `target-machine` are the workflow fields. They record workflow state for the Bridge's watcher, not the change's meaning. `prerequisites` is part of the change's meaning. The Logbook records these fields; the Bridge decides when a change is ready and delegates it. Use `logbook queue <change-id> [--machine <name>]`, `unqueue`, `claim`, and `release` to update workflow fields. Use `logbook prerequisites` to update prerequisites.
 
@@ -94,7 +102,7 @@ The repository and the links between the documents come from the folder path, so
 | `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions, assumptions); Decisions; Approach (affected files or areas, diagram, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
 | `tasks.md` | Task list; Verification |
 
-Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has `Covers:`, `Plan:`, `Files:`, and `Check:` lines in that order. The `Covers:` line names the requirement and acceptance criterion IDs; the `Plan:` line names the plan section or affected area and may name `D<n>` IDs; the `Files:` line names paths or globs the task reads or changes, or `None`. After approval, do not renumber `R<n>`, `AC<n>`, or `D<n>` IDs. Leave a gap when an item is removed. The Logbook does not validate these IDs, links, or `Files:` lines.
+Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has `Covers:`, `Plan:`, `Files:`, and `Check:` lines in that order. The `Covers:` line names the requirement and acceptance criterion IDs; the `Plan:` line names the plan section or affected area and may name `D<n>` IDs; the `Files:` line names paths or globs the task reads or changes, or `None`. After approval, do not renumber `R<n>`, `AC<n>`, or `D<n>` IDs. Leave a gap when an item is removed. `check` never validates these IDs, task lines, links, `Files:` lines, or document sections.
 
 `tasks.md` holds the approved task list only. It does not track implementation progress.
 
@@ -211,13 +219,13 @@ The service prints compact text with one line per change by default. `--json` pr
 
 | Command | Purpose |
 | --- | --- |
-| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. |
-| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, each volume also has `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
+| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. With `--json`, return `name`, the registered volume. |
+| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, return a list with `name`, `repositories`, `changes`, `is_git_repository`, `has_upstream`, and `sync` for each volume: `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
 | `list` | List changes. Filters: `--repo`, `--status`, `--volume`. |
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next free change ID across all volumes. With `--repo` and `--slug`, also print the volume-relative folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
-| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`. A missing document is an error. |
+| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`: the text after the frontmatter is in `body`, and the frontmatter is a separate object. There is no `text` field. A missing document is an error. |
 | `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. For a new repository, choose `--volume` when more than one volume is registered. With one registered volume, the command uses it. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
 | `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
@@ -229,7 +237,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | `unqueue <change-id>` | Remove `queued` and `target-machine`. It refuses while the change is claimed. |
 | `claim <change-id> --machine <name> [--remote <url>] [--branch <name>]` | Set `claimed-by`, and `remote` and `branch` when given, in one commit. `--branch` may come without `--remote`; `--remote` needs `--branch`. It needs an approved specification, plan, and task list, but not the queue flag. It does not compare the claiming machine with `target-machine`. It refuses a `done` or `abandoned` change, a change another machine claimed, and a different `remote` or `branch` for the same machine. The same claim again changes nothing and succeeds. See [Claims](#claims). |
 | `release <change-id>` | Remove `claimed-by` and keep `remote`, `branch`, and the merge request fields. It refuses a change that is not claimed. Run it only after the change owner confirms. |
-| `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. |
+| `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. With `--json`, return `volumes`, a list with `volume`, `outcome`, `pulled`, and `pushed` for each volume, and `warnings`, the volumes that failed and why. |
 | `describe` | Describe the module, its error codes, and its commands. See [The `describe` format](#the-describe-format). |
 | `--version` | Print `logbook <version>`; with `--json`, print `{"module": "logbook", "version": "<version>"}`. |
 
@@ -269,7 +277,7 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
 
-- No volume is registered. The warning names `logbook init <name>`.
+- No volume is registered. The warning names `logbook init <name>`. So `npm run check` passes with only this warning on a fresh clone.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
 Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), which only the change owner runs.
@@ -353,7 +361,7 @@ The Logbook syncs each registered volume with its own remote when that volume ha
 - **`sync`.** `logbook sync` pulls and pushes each registered volume. It reports each volume. If a volume cannot be reached, it warns and continues with the other volumes.
 - **Unreachable remote on write.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit in that volume.
 - **No prompts.** Git runs with `GIT_TERMINAL_PROMPT=0` and, when `GIT_SSH_COMMAND` is not set, `ssh -o BatchMode=yes`. A fetch or push stops after 60 seconds.
-- **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command.
+- **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command. An invalid value, such as `abc`, is a `usage` error: the command fails with exit code 1.
 - **No remote.** Without a remote or upstream, every command works locally and prints nothing about syncing.
 
 Warnings go to standard error in text output. `check --json` adds them to its `warnings`.
@@ -401,7 +409,7 @@ The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-arch
 
 - **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, the commit messages, and the error codes in `src/domain/errors.ts`. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
 - **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on `local/volumes.toml`. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and reads the version from `package.json`. `bin/logbook.js` checks the Node version and then runs it.
 
 Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
