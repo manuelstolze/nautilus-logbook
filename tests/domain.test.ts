@@ -678,6 +678,53 @@ describe("key changes", () => {
   });
 });
 
+describe("check after a key change", () => {
+  const renamed: KeyRecord = { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] };
+
+  test("accepts frozen folders and prerequisites that name current or former IDs", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" }), folder("XYZ-0003-three", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
+  });
+
+  test("reports a folder outside every range", () => {
+    const logbook = recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0009-late")] }, { demo: renamed });
+    assert.deepEqual(checkLogbook(logbook).errors, ["volume 'private': change folder demo/ABC-0009-late is outside the key ranges of repository 'demo'"]);
+  });
+
+  test("reports an ID that two ranges resolve to two changes", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], other: [folder("XYZ-0001-other")] },
+      { demo: renamed, other: { key: "OTH", ranges: [{ key: "XYZ", first: 1, last: 1 }, { key: "OTH", first: 2 }] } },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume private: key 'XYZ' has overlapping key ranges in more than one repository: private:demo, private:other",
+      "volume private: change ID 'XYZ-0001' resolves to more than one change through key ranges: private:demo/ABC-0001-one, private:other/XYZ-0001-other",
+    ]);
+  });
+
+  test("reports a cycle that exists only through former IDs", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, ["volume private: prerequisites form a cycle: XYZ-0001 -> XYZ-0002 -> XYZ-0001"]);
+  });
+
+  test("reports a prerequisite that is the change itself, or the same change twice, through a former ID", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0002, ABC-0001, XYZ-0001", plan: "status: draft" })] },
+      { demo: renamed },
+    );
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume 'private': demo/ABC-0002-two/spec.md: prerequisite 'XYZ-0002' is the change itself",
+      "volume 'private': demo/ABC-0002-two/spec.md: prerequisites 'ABC-0001' and 'XYZ-0001' name the same change",
+    ]);
+  });
+});
+
 describe("recorded keys", () => {
   test("requireRecordedKey returns the record of a repository with this current key", () => {
     const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") });

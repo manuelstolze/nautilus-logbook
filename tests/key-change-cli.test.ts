@@ -138,8 +138,8 @@ describe("former change IDs", () => {
       ok(logbook(book, ["unqueue", "ABC-0002"]));
 
       ok(logbook(book, ["prerequisites", "ABC-0002", "ABC-0001"]));
-      assert.match(await read(volume, "demo/ABC-0002-two/spec.md"), /\nprerequisites: ABC-0001\n/);
-      assert.deepEqual(json(book, ["show", "XYZ-0002"]).prerequisites, [{ id: "ABC-0001", status: "draft" }]);
+      assert.match(await read(volume, "demo/ABC-0002-two/spec.md"), /\nprerequisites: XYZ-0001\n/);
+      assert.deepEqual(json(book, ["show", "XYZ-0002"]).prerequisites, [{ id: "XYZ-0001", status: "draft" }]);
       assert.equal(subjects(volume)[0], "📝 docs(logbook): set XYZ-0002 prerequisites");
       ok(logbook(book, ["check"]));
     });

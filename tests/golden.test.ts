@@ -96,6 +96,11 @@ async function recordKeys(root: string, keys: Record<string, string | { key: str
   }
 }
 
+/** Changes the key of nautilus-bridge from NBR to NBX, as `key change` writes it; its folders keep NBR. */
+function renameBridgeKey(root: string): Promise<void> {
+  return write(root, "volume/nautilus-bridge/repository.toml", 'key = "NBX"\n\n[[ranges]]\nkey = "NBR"\nfirst = 1\nlast = 4\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\n');
+}
+
 /** The fixture's own repositories with their keys. */
 const FIXTURE_KEYS = { "nautilus-bridge": "NBR", "nautilus-logbook": "NLO" };
 
@@ -244,6 +249,31 @@ const CASES: Record<string, Case[]> = {
       argv: ["check"],
       setup: ({ root }) => recordKeys(root, { "nautilus-bridge": { key: "NBR", first: 3 } }),
     },
+    { name: "former change IDs after a key change", argv: ["check"], setup: async ({ root }) => {
+      await renameBridgeKey(root);
+      await change(root, "volume/nautilus-logbook/NLO-0001-abandoned-change", {
+        spec: "status: abandoned\nreason: Replaced by another change.\nprerequisites: NBX-0002, NBR-0004",
+        plan: "status: draft",
+      });
+    } },
+    { name: "folder outside every range after a key change", argv: ["check"], setup: async ({ root }) => {
+      await renameBridgeKey(root);
+      await change(root, "volume/nautilus-bridge/NBR-0009-late", { spec: "status: draft", plan: "status: draft" });
+    } },
+    { name: "change ID resolving to two changes", argv: ["check"], setup: async ({ root }) => {
+      await renameBridgeKey(root);
+      await write(root, "volume/nautilus-charts/repository.toml", 'key = "NCH"\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\nlast = 1\n\n[[ranges]]\nkey = "NCH"\nfirst = 1\n');
+      await change(root, "volume/nautilus-charts/NBX-0001-charts", { spec: "status: draft", plan: "status: draft" });
+    } },
+    { name: "prerequisite cycle through former IDs", argv: ["check"], setup: async ({ root }) => {
+      await renameBridgeKey(root);
+      await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
+        spec: "status: approved\napproved: 2026-11-01\nprerequisites: NBR-0002",
+        plan: "status: approved\napproved: 2026-11-01",
+        tasks: "status: approved\napproved: 2026-11-02",
+      });
+      await change(root, "volume/nautilus-bridge/NBR-0002-second-change", { spec: "status: draft\nprerequisites: NBX-0001", plan: "status: draft" });
+    } },
     { name: "without volume", argv: ["check"], setup: removeVolume },
     {
       name: "volume without .git",

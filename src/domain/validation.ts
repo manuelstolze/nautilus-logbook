@@ -25,6 +25,7 @@ import {
 } from "./change.ts";
 import { documentFrontmatter } from "./frontmatter.ts";
 import { KEY_RECORD_FILE, rangeHolds, rangesOverlap, type KeyRange } from "./key-record.ts";
+import { changeIdsOf, changeIndex } from "./records.ts";
 import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type CheckFindings = { errors: string[]; warnings: string[] };
@@ -270,6 +271,7 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const warnings: string[] = [];
   const rangesByKey = new Map<string, Array<{ place: string; range: KeyRange }>>();
   const foldersByChangeId = new Map<string, string[]>();
+  /** The prerequisites of each change, by the change's current ID. */
   const prerequisitesByChangeId = new Map<string, { label: string; ids: string[] }>();
   if (!snapshot.rootExists) return { errors: [`Logbook root not found: ${snapshot.root}`], warnings };
 
@@ -358,13 +360,14 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
           : validateDocument(documentPath, kind, document, findings, changeId);
         errors.push(...findings.map((finding) => label(finding)));
       }
-      if (changeId !== undefined && metadata.spec?.prerequisites !== undefined) {
+      const currentId = changeIdsOf(repository, change)?.current;
+      if (changeId !== undefined && currentId !== undefined && metadata.spec?.prerequisites !== undefined) {
         const ids = [...new Set(prerequisiteEntries(metadata.spec.prerequisites))].filter(
           (id) => CHANGE_ID.test(id) && id !== changeId,
         );
         const specPath = documentLabel(repositoryName, change.name, "spec");
-        const known = prerequisitesByChangeId.get(changeId);
-        prerequisitesByChangeId.set(changeId, { label: known?.label ?? label(specPath), ids: [...(known?.ids ?? []), ...ids] });
+        const known = prerequisitesByChangeId.get(currentId);
+        prerequisitesByChangeId.set(currentId, { label: known?.label ?? label(specPath), ids: [...(known?.ids ?? []), ...ids] });
       }
 
       const specStatus = metadata.spec?.status;
@@ -412,21 +415,46 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     }
   }
 
+  // Current and former IDs resolve through the key ranges; each must name at most one change.
+  const index = changeIndex(snapshot);
+  const currentIds = new Map<string, string>();
+  const volumeByChange = new Map<string, string[]>();
+  for (const [id, locations] of [...index.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    const places = locations.map(({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`);
+    if (locations.length > 1) {
+      // A folder ID used twice is reported above.
+      if ((foldersByChangeId.get(id)?.length ?? 0) > 1) continue;
+      const volumes = [...new Set(locations.map(({ repository }) => repository.volume))].sort();
+      errors.push(`volume ${volumes.join(", ")}: change ID '${id}' resolves to more than one change through key ranges: ${places.join(", ")}`);
+      continue;
+    }
+    const { repository, change } = locations[0];
+    const current = changeIdsOf(repository, change)!.current;
+    currentIds.set(id, current);
+    const volumes = volumeByChange.get(current) ?? [];
+    if (!volumes.includes(repository.volume)) volumes.push(repository.volume);
+    volumeByChange.set(current, volumes);
+  }
+
   const graph = new Map<string, string[]>();
   for (const [changeId, { label, ids }] of prerequisitesByChangeId) {
-    for (const id of ids) if (!foldersByChangeId.has(id)) errors.push(`${label}: prerequisite '${id}' is not a change in the Logbook`);
-    graph.set(changeId, ids.filter((id) => foldersByChangeId.has(id)));
-  }
-  const volumeByChange = new Map<string, string[]>();
-  for (const repository of snapshot.repositories) {
-    for (const change of repository.changes) {
-      const match = CHANGE_NAME.exec(change.name);
-      if (!match?.groups?.key || !match.groups.number) continue;
-      const id = `${match.groups.key}-${match.groups.number}`;
-      const volumes = volumeByChange.get(id) ?? [];
-      if (!volumes.includes(repository.volume)) volumes.push(repository.volume);
-      volumeByChange.set(id, volumes);
+    const targets: string[] = [];
+    const named = new Map<string, string>();
+    for (const id of ids) {
+      if (!index.has(id)) {
+        errors.push(`${label}: prerequisite '${id}' is not a change in the Logbook`);
+        continue;
+      }
+      const target = currentIds.get(id);
+      if (target === undefined) continue;
+      if (target === changeId) errors.push(`${label}: prerequisite '${id}' is the change itself`);
+      else if (named.has(target)) errors.push(`${label}: prerequisites '${named.get(target)}' and '${id}' name the same change`);
+      else {
+        named.set(target, id);
+        targets.push(target);
+      }
     }
+    graph.set(changeId, targets);
   }
   for (const cycle of prerequisiteCycles(graph)) {
     const volumes = [...new Set(cycle.flatMap((id) => volumeByChange.get(id) ?? []))].sort();

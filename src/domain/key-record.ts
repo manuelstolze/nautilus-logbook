@@ -136,19 +136,17 @@ export type ChangeKeys = { current: string; former: string[] };
 
 /**
  * The keys of change number `number` in a repository whose change folder uses
- * `folderKey`. The current key is the record's current key when one of its
- * ranges holds the number, else the latest key whose range holds it, else the
- * folder's key. The former keys are the other keys whose ranges hold the
- * number, in recorded order, with the folder's key first when no range holds
- * it. Without a record, the folder's key is the only key.
+ * `folderKey`. When a range of the folder's key holds the number, the current
+ * key is the record's current key if one of its ranges holds the number, else
+ * the latest key whose range holds it; the former keys are the other keys
+ * whose ranges hold it, in recorded order. Without a record, or for a folder
+ * outside its key ranges, which `check` reports, the folder's key is the only key.
  */
 export function changeKeys(record: KeyRecord | undefined, folderKey: string, number: number): ChangeKeys {
-  if (record === undefined) return { current: folderKey, former: [] };
+  if (record === undefined || !record.ranges.some((range) => rangeHolds(range, folderKey, number))) return { current: folderKey, former: [] };
   const holding = [...new Set(record.ranges.filter((range) => rangeHolds(range, range.key, number)).map((range) => range.key))];
-  const current = holding.includes(record.key) ? record.key : (holding.at(-1) ?? folderKey);
-  const former = holding.filter((key) => key !== current);
-  if (folderKey !== current && !holding.includes(folderKey)) former.unshift(folderKey);
-  return { current, former };
+  const current = holding.includes(record.key) ? record.key : holding.at(-1)!;
+  return { current, former: holding.filter((key) => key !== current) };
 }
 
 /** A repository's place, `<volume>:<repository-id>`, as messages name it. */
