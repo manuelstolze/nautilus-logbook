@@ -16,6 +16,7 @@ import {
 } from "./change.ts";
 import { LogbookError } from "./errors.ts";
 import { documentFrontmatter, type FrontmatterResult } from "./frontmatter.ts";
+import type { KeyRecord } from "./key-record.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, Snapshot } from "./snapshot.ts";
 
 export type ListFilters = { repository?: string; status?: string; volume?: string };
@@ -145,19 +146,94 @@ export function requireKey(key: string): void {
   if (!KEY.test(key)) throw new CommandError(`invalid repository key: ${key} (expected <KEY>)`, "usage");
 }
 
-/** The lowest free change ID for a repository key across every registered volume. */
-export function nextChangeId(snapshot: Snapshot, key: string): string {
+/** A repository's place, `<volume>:<repository-id>`, as messages name it. */
+function place(repository: RepositoryFolder): string {
+  return `${repository.volume}:${repository.name}`;
+}
+
+/** The numbers of the change folders that use this key in one repository folder. */
+function folderNumbers(repository: RepositoryFolder, key: string): number[] {
+  return repository.changes.flatMap((change) => {
+    const match = NUMBER_PREFIX.exec(change.name);
+    return match?.[1] === key ? [Number(match[2])] : [];
+  });
+}
+
+/** Whether any key record holds this key in one of its key ranges. */
+function keyIsRecorded(snapshot: Snapshot, key: string): boolean {
+  return snapshot.repositories.some((repository) => repository.keyRecord?.ranges.some((range) => range.key === key));
+}
+
+/**
+ * The next change ID for a repository key: the highest number used with the key
+ * plus 1, across every repository's key ranges and change folders. Gaps stay
+ * free. With a repository, that repository's key record must hold the key as
+ * its current key; without one, some key record must hold it.
+ */
+export function nextChangeId(snapshot: Snapshot, key: string, repositoryId?: string): string {
   requireKey(key);
-  const used = new Set<number>();
-  for (const repository of snapshot.repositories) {
-    for (const change of repository.changes) {
-      const match = NUMBER_PREFIX.exec(change.name);
-      if (match?.[1] === key) used.add(Number(match[2]));
-    }
+  if (repositoryId !== undefined) requireRecordedKey(snapshot, key, repositoryId);
+  else if (!keyIsRecorded(snapshot, key)) {
+    throw new CommandError(`no key record holds key '${key}'; record it first with: logbook key add ${key} --repo <repository-id>`, "refused");
   }
   let number = 1;
-  while (used.has(number)) number += 1;
+  for (const repository of snapshot.repositories) {
+    for (const used of folderNumbers(repository, key)) number = Math.max(number, used + 1);
+    for (const range of repository.keyRecord?.ranges ?? []) {
+      if (range.key !== key) continue;
+      number = Math.max(number, range.last === undefined ? range.first : range.last + 1);
+    }
+  }
   return `${key}-${String(number).padStart(4, "0")}`;
+}
+
+/**
+ * The key record of a repository whose current key is `key`. Refuses a
+ * repository without a key record, naming `logbook key add`, a malformed one,
+ * and a key that differs from the repository's current key.
+ */
+export function requireRecordedKey(snapshot: Snapshot, key: string, repositoryId: string): KeyRecord {
+  const folders = snapshot.repositories.filter((repository) => repository.name === repositoryId);
+  const broken = folders.find((repository) => repository.keyRecordError !== undefined);
+  if (broken) {
+    throw new CommandError(`the key record of ${place(broken)} is malformed: ${broken.keyRecordError}`, "refused");
+  }
+  const recorded = folders.find((repository) => repository.keyRecord !== undefined);
+  if (!recorded?.keyRecord) {
+    throw new CommandError(
+      `repository '${repositoryId}' has no key record; record its key first with: logbook key add <KEY> --repo ${repositoryId}`,
+      "refused",
+    );
+  }
+  if (recorded.keyRecord.key !== key) {
+    throw new CommandError(`repository '${repositoryId}' uses key '${recorded.keyRecord.key}', not '${key}'`, "refused");
+  }
+  return recorded.keyRecord;
+}
+
+/**
+ * The repositories other than `repositoryId`, as `<volume>:<repository-id>`,
+ * whose key record holds `key` in a key range or whose change folders use it.
+ */
+export function keyConflicts(snapshot: Snapshot, key: string, repositoryId: string): string[] {
+  return snapshot.repositories
+    .filter((repository) => repository.name !== repositoryId)
+    .filter((repository) =>
+      repository.keyRecord?.ranges.some((range) => range.key === key) || folderNumbers(repository, key).length > 0)
+    .map(place);
+}
+
+/** The keys that the change folders of a repository use, sorted, and the lowest number of each. */
+export function folderKeys(snapshot: Snapshot, repositoryId: string, volume: string): Map<string, number> {
+  const keys = new Map<string, number>();
+  const repository = snapshot.repositories.find((candidate) => candidate.name === repositoryId && candidate.volume === volume);
+  for (const change of repository?.changes ?? []) {
+    const match = NUMBER_PREFIX.exec(change.name);
+    if (!match) continue;
+    const number = Number(match[2]);
+    keys.set(match[1], Math.min(keys.get(match[1]) ?? number, number));
+  }
+  return new Map([...keys].sort(([left], [right]) => (left < right ? -1 : 1)));
 }
 
 /** Refuses a key that already belongs to a different target repository. */

@@ -18,7 +18,7 @@ import {
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
-import { parseKeyRecord, renderKeyRecord } from "../src/domain/key-record.ts";
+import { parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
@@ -33,7 +33,15 @@ import {
   releaseMessage,
   unqueueMessage,
 } from "../src/domain/messages.ts";
-import { changePath, changeRecord, nextChangeId, requireRepositoryId, requireSlug } from "../src/domain/records.ts";
+import {
+  changePath,
+  changeRecord,
+  keyConflicts,
+  nextChangeId,
+  requireRecordedKey,
+  requireRepositoryId,
+  requireSlug,
+} from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
 import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
@@ -504,21 +512,87 @@ describe("key records", () => {
   });
 });
 
+/** A snapshot whose repositories have these key records, by repository name. */
+function recorded(repositories: Record<string, ChangeFolder[]>, records: Record<string, KeyRecord>, volume = "private"): Snapshot {
+  const logbook = snapshot(repositories);
+  for (const repository of logbook.repositories) {
+    repository.volume = volume;
+    if (records[repository.name]) repository.keyRecord = records[repository.name];
+  }
+  return logbook;
+}
+
+function openRecord(key: string, first = 1): KeyRecord {
+  return { key, ranges: [{ key, first }] };
+}
+
 describe("next change IDs", () => {
-  test("fills the lowest gap and ignores other keys", () => {
-    const logbook = snapshot({
-      "repo-a": [folder("ABC-0001-one"), folder("ABC-0003-three"), folder("XYZ-0002-other")],
-      "repo-b": [folder("ABC-0002-elsewhere"), folder("ABC-0005-bad_slug")],
+  test("gives the highest number used with a key plus 1, skipping gaps and ignoring other keys", () => {
+    const logbook = recorded(
+      {
+        "repo-a": [folder("ABC-0001-one"), folder("ABC-0005-five"), folder("XYZ-0002-other")],
+        "repo-b": [folder("XYZ-0003-three")],
+      },
+      { "repo-a": openRecord("ABC"), "repo-b": openRecord("XYZ") },
+    );
+    assert.equal(nextChangeId(logbook, "ABC"), "ABC-0006");
+    assert.equal(nextChangeId(logbook, "ABC", "repo-a"), "ABC-0006");
+    assert.equal(nextChangeId(logbook, "XYZ"), "XYZ-0004");
+  });
+
+  test("starts at 1 or at an open range's first number, and after a closed range's last number", () => {
+    assert.equal(nextChangeId(recorded({ demo: [] }, { demo: openRecord("ABC") }), "ABC", "demo"), "ABC-0001");
+    assert.equal(nextChangeId(recorded({ demo: [] }, { demo: openRecord("ABC", 3) }), "ABC", "demo"), "ABC-0003");
+    const closed = recorded({ old: [], demo: [] }, {
+      old: { key: "NEW", ranges: [{ key: "ABC", first: 1, last: 8 }, { key: "NEW", first: 1 }] },
+      demo: openRecord("ABC", 9),
     });
-    assert.equal(nextChangeId(logbook, "ABC"), "ABC-0004");
-    assert.equal(nextChangeId(logbook, "XYZ"), "XYZ-0001");
-    assert.equal(nextChangeId(logbook, "NEW"), "NEW-0001");
+    assert.equal(nextChangeId(closed, "ABC", "demo"), "ABC-0009");
+  });
+
+  test("refuses a key that no key record holds", () => {
+    const logbook = recorded({ demo: [folder("ZZZ-0001-x")] }, {});
+    assert.throws(
+      () => nextChangeId(logbook, "ZZZ"),
+      failure("no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>"),
+    );
   });
 
   test("rejects an invalid key", () => {
     for (const key of ["abc", "NB", "NBRIDG"]) {
       assert.throws(() => nextChangeId(snapshot({}), key), failure(`invalid repository key: ${key} (expected <KEY>)`));
     }
+  });
+});
+
+describe("recorded keys", () => {
+  test("requireRecordedKey returns the record of a repository with this current key", () => {
+    const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") });
+    assert.deepEqual(requireRecordedKey(logbook, "ABC", "demo"), openRecord("ABC"));
+  });
+
+  test("requireRecordedKey refuses a missing record naming key add, a malformed one, and another key", () => {
+    const logbook = recorded({ demo: [], plain: [], broken: [] }, { demo: openRecord("ABC") });
+    logbook.repositories.find((repository) => repository.name === "broken")!.keyRecordError = "unknown field 'name'";
+    assert.throws(
+      () => requireRecordedKey(logbook, "PLN", "plain"),
+      failure("repository 'plain' has no key record; record its key first with: logbook key add <KEY> --repo plain"),
+    );
+    assert.throws(() => requireRecordedKey(logbook, "ABC", "missing"), { message: /has no key record.*logbook key add/ });
+    assert.throws(
+      () => requireRecordedKey(logbook, "BRK", "broken"),
+      failure("the key record of private:broken is malformed: unknown field 'name'"),
+    );
+    assert.throws(() => requireRecordedKey(logbook, "ABD", "demo"), failure("repository 'demo' uses key 'ABC', not 'ABD'"));
+  });
+
+  test("keyConflicts finds a key held by a record or used by folders in any volume", () => {
+    const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") }, "work");
+    logbook.repositories.push({ volume: "private", name: "legacy", changes: [folder("OLD-0002-x")] });
+    assert.deepEqual(keyConflicts(logbook, "ABC", "other"), ["work:demo"]);
+    assert.deepEqual(keyConflicts(logbook, "OLD", "other"), ["private:legacy"]);
+    assert.deepEqual(keyConflicts(logbook, "ABC", "demo"), []);
+    assert.deepEqual(keyConflicts(logbook, "NEW", "other"), []);
   });
 });
 
