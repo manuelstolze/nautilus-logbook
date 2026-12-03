@@ -346,7 +346,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "next",
     usage: "<key> [--repo <id> --slug <slug>] [--volume <name>]",
-    summary: "Finds the next free change ID, and with a repository and slug its folder.",
+    summary: "Finds the next change ID of a recorded key, and with a repository and slug its folder.",
     arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
     options: optionsSchema({
       repo: text("the target repository, together with --slug"),
@@ -355,7 +355,7 @@ export const COMMANDS: CommandSpec[] = [
     }),
     output: {
       type: "object",
-      fields: { key: "the repository key", next: "the next free change ID", volume: "the chosen volume", path: "the change folder, relative to the volume" },
+      fields: { key: "the repository key", next: "the next change ID: the highest number used with the key plus 1", volume: "the chosen volume", path: "the change folder, relative to the volume" },
     },
     errors: ["usage", "volume-not-found", "not-found", "refused", "external"],
     parse: (args) => ({ name: "next", ...parseNextOptions(args) }),
