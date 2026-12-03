@@ -272,7 +272,7 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 - No volume is registered. The warning names `logbook init <name>`.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
-Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The one exception is [Resolving a diverged volume](#resolving-a-diverged-volume), which only the change owner runs.
+Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), which only the change owner runs.
 
 ### Errors and exit codes
 
@@ -362,7 +362,7 @@ Warnings go to standard error in text output. `check --json` adds them to its `w
 
 A volume diverges when its local commits and its remote both have commits the other lacks. The Logbook rebases once by itself. When that rebase conflicts, it aborts the rebase and leaves the volume as it was: a write command stops, and a read or `logbook sync` warns with the volume name and the reason. The Logbook does not resolve the conflict.
 
-This recipe is the one exception to "no Git in a volume". Only the change owner runs it, never an agent. Agents stop and name the volume and the warning to the change owner.
+This recipe and [Moving a repository to another volume](#moving-a-repository-to-another-volume) are the only exceptions to "no Git in a volume". Only the change owner runs them, never an agent. Agents stop and name the volume and the warning to the change owner.
 
 1. Find the volume's path in `local/volumes.toml` of the Logbook root, or use `local/volumes/<name>/`. Make sure no `logbook` command is running.
 2. Run `git -C <volume> status`. If a rebase is still in progress, run `git -C <volume> rebase --abort`.
@@ -372,6 +372,18 @@ This recipe is the one exception to "no Git in a volume". Only the change owner 
 6. Run `logbook sync` to push the rebased commits. Never force-push.
 
 If the resolved text changes the meaning of an approved document, the change owner sets it back to draft with `logbook write` without `--fix` and approves it again.
+
+#### Moving a repository to another volume
+
+A change cannot move between volumes ([ADR 0002](adr/0002-changes-live-in-independent-volumes.md)). All changes of one target repository live in one volume, and `logbook new --volume <name>` refuses a repository that already has a folder in another volume. No command moves a change or a repository.
+
+When a repository was registered in the wrong volume, the change owner abandons its changes and creates them again in the right volume. Abandoning alone is not enough: the abandoned change keeps the repository folder in the wrong volume. Only the change owner runs these steps, never an agent:
+
+1. Save the text of each document to keep with `logbook show <change-id> --document <spec|plan|tasks>`.
+2. Abandon each open change of the repository with `logbook abandon <change-id> --reason "registered in the wrong volume"`.
+3. Make sure no `logbook` command is running. Remove the repository folder from the wrong volume with `git -C <volume> rm -r <repository-id>`, then `git -C <volume> commit -m "🔧 chore(logbook): move <repository-id> to <right-volume>"`. The volume's history keeps the removed changes.
+4. Run `logbook sync`, then `logbook check`. It must pass.
+5. Create each change again with `logbook new <KEY> --repo <repository-id> --slug <slug> --title "<title>" --volume <right-volume>`, write its documents with `logbook write`, and approve them again with the change owner. The new change may get a different change ID.
 
 #### Claims
 
@@ -409,7 +421,7 @@ logbook init work
 logbook volumes
 ```
 
-Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The one exception is [Resolving a diverged volume](#resolving-a-diverged-volume).
+Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), run by the change owner. A change cannot move between volumes; see the second recipe.
 ## Not in version 1
 
 - Beads or any other task tracking.
