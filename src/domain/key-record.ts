@@ -1,4 +1,5 @@
-import { KEY } from "./change.ts";
+import { CommandError, KEY, NUMBER_PREFIX } from "./change.ts";
+import type { RepositoryFolder, Snapshot } from "./snapshot.ts";
 
 // A repository's key record: its current key and the key ranges it holds, kept as
 // `<repository-id>/repository.toml` in its volume. Parsing and rendering are pure.
@@ -148,4 +149,100 @@ export function changeKeys(record: KeyRecord | undefined, folderKey: string, num
   const former = holding.filter((key) => key !== current);
   if (folderKey !== current && !holding.includes(folderKey)) former.unshift(folderKey);
   return { current, former };
+}
+
+/** A repository's place, `<volume>:<repository-id>`, as messages name it. */
+function placeOf(repository: RepositoryFolder): string {
+  return `${repository.volume}:${repository.name}`;
+}
+
+/** The numbers of a repository folder's change folders, whatever key their names use. */
+function folderNumbersOf(repository: RepositoryFolder, key?: string): number[] {
+  return repository.changes.flatMap((change) => {
+    const match = NUMBER_PREFIX.exec(change.name);
+    return match && (key === undefined || match[1] === key) ? [Number(match[2])] : [];
+  });
+}
+
+/**
+ * The repositories other than `repositoryId` that hold `key`: `current` when
+ * it is their current key or their change folders use it without a key record,
+ * `former` when only closed key ranges of theirs hold it. Each as
+ * `<volume>:<repository-id>`.
+ */
+export function keyHolders(snapshot: Snapshot, key: string, repositoryId: string): { current: string[]; former: string[] } {
+  const current: string[] = [];
+  const former: string[] = [];
+  for (const repository of snapshot.repositories) {
+    if (repository.name === repositoryId) continue;
+    const record = repository.keyRecord;
+    if (record === undefined) {
+      if (folderNumbersOf(repository, key).length > 0) current.push(placeOf(repository));
+    } else if (record.key === key) current.push(placeOf(repository));
+    else if (record.ranges.some((range) => range.key === key)) former.push(placeOf(repository));
+  }
+  return { current, former };
+}
+
+/**
+ * Refuses `key` for `repositoryId` when another repository holds it as its
+ * current key, or as a former key without `reuse`; the message names the holder.
+ */
+export function requireFreeKey(snapshot: Snapshot, key: string, repositoryId: string, reuse: boolean): void {
+  const holders = keyHolders(snapshot, key, repositoryId);
+  if (holders.current.length > 0) {
+    throw new CommandError(`repository key '${key}' is already held by ${holders.current.join(", ")}`, "refused");
+  }
+  if (holders.former.length > 0 && !reuse) {
+    throw new CommandError(`repository key '${key}' is a former key of ${holders.former.join(", ")}; take it again with --reuse`, "refused");
+  }
+}
+
+/**
+ * The key record of `repositoryId` after changing its current key to `newKey`.
+ * The change numbers stay: the open range closes at the highest number the
+ * repository used in it, and a range of `newKey` opens at the same first
+ * number. An open range with no change in it is dropped, which releases its
+ * key. The repository's own ranges of `newKey` that the new range covers merge
+ * into it, so taking back an own former key needs no `reuse`. Refuses an
+ * invalid or unchanged key, a key another repository holds as its current
+ * key, another repository's former key without `reuse`, and a new range that
+ * overlaps another repository's range of `newKey`.
+ */
+export function changeKey(snapshot: Snapshot, repositoryId: string, newKey: string, options: { reuse?: boolean } = {}): KeyRecord {
+  if (!KEY.test(newKey)) throw new CommandError(`invalid repository key: ${newKey} (expected <KEY>)`, "refused");
+  const folders = snapshot.repositories.filter((repository) => repository.name === repositoryId);
+  const broken = folders.find((repository) => repository.keyRecordError !== undefined);
+  if (broken) throw new CommandError(`the key record of ${placeOf(broken)} is malformed: ${broken.keyRecordError}`, "refused");
+  const repository = folders.find((folder) => folder.keyRecord !== undefined);
+  if (repository?.keyRecord === undefined) {
+    throw new CommandError(`repository '${repositoryId}' has no key record; record its key first with: logbook key add ${newKey} --repo ${repositoryId}`, "refused");
+  }
+  const record = repository.keyRecord;
+  if (record.key === newKey) throw new CommandError(`repository '${repositoryId}' already uses key '${newKey}'`, "refused");
+  requireFreeKey(snapshot, newKey, repositoryId, options.reuse === true);
+
+  const open = record.ranges.find((range) => range.last === undefined)!;
+  const used = folders.flatMap((folder) => folderNumbersOf(folder)).filter((number) => number >= open.first);
+  let first = open.first;
+  const ranges: KeyRange[] = [];
+  for (const range of record.ranges) {
+    if (range === open) {
+      if (used.length > 0) ranges.push({ key: range.key, first: range.first, last: Math.max(...used) });
+    } else if (range.key === newKey && (range.last ?? Infinity) >= open.first) first = Math.min(first, range.first);
+    else ranges.push(range);
+  }
+  const opened: KeyRange = { key: newKey, first };
+  const overlapping = snapshot.repositories
+    .filter((other) => other.name !== repositoryId)
+    .filter((other) => other.keyRecord?.ranges.some((range) => range.key === newKey && rangesOverlap(range, opened)))
+    .map(placeOf);
+  if (overlapping.length > 0) {
+    throw new CommandError(
+      `the change numbers of repository '${repositoryId}' from ${first} would overlap key ranges of '${newKey}' held by ${overlapping.join(", ")}`,
+      "refused",
+    );
+  }
+  ranges.push(opened);
+  return { key: newKey, ranges };
 }

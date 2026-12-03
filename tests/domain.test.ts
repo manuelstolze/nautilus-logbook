@@ -18,7 +18,7 @@ import {
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
-import { parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
+import { changeKey, parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
@@ -626,6 +626,56 @@ describe("current and former change IDs", () => {
       { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
     );
     assert.equal(nextChangeId(logbook, "XYZ", "demo"), "XYZ-0003");
+  });
+});
+
+describe("key changes", () => {
+  const demo = (): Snapshot => recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] }, { demo: openRecord("ABC") });
+
+  test("close the old range at the highest number used and open the new key at the same first number", () => {
+    assert.deepEqual(changeKey(demo(), "demo", "XYZ"), { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] });
+  });
+
+  test("drop an open range with no change in it, which releases its key", () => {
+    assert.deepEqual(changeKey(recorded({ demo: [] }, { demo: openRecord("ABC") }), "demo", "ABD"), { key: "ABD", ranges: [{ key: "ABD", first: 1 }] });
+    const reused = recorded({ other: [] }, { other: { key: "DEF", ranges: [{ key: "ABC", first: 3, last: 3 }, { key: "DEF", first: 3 }] } });
+    assert.deepEqual(changeKey(reused, "other", "GHI").ranges, [{ key: "ABC", first: 3, last: 3 }, { key: "GHI", first: 3 }]);
+  });
+
+  test("take the repository's own former key back without reuse, merging its range", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+    assert.deepEqual(changeKey(logbook, "demo", "ABC"), { key: "ABC", ranges: [{ key: "XYZ", first: 1, last: 3 }, { key: "ABC", first: 1 }] });
+  });
+
+  test("refuse an invalid key, the current key, and a repository without a key record", () => {
+    assert.throws(() => changeKey(demo(), "demo", "ab"), failure("invalid repository key: ab (expected <KEY>)", "refused"));
+    assert.throws(() => changeKey(demo(), "demo", "ABC"), failure("repository 'demo' already uses key 'ABC'", "refused"));
+    assert.throws(() => changeKey(demo(), "missing", "XYZ"), failure("repository 'missing' has no key record; record its key first with: logbook key add XYZ --repo missing", "refused"));
+  });
+
+  test("refuse another repository's current key and its former key without reuse, naming the holder", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], other: [], old: [] },
+      { demo: openRecord("ABC"), other: openRecord("OTH"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+    );
+    assert.throws(() => changeKey(logbook, "demo", "OTH"), failure("repository key 'OTH' is already held by private:other", "refused"));
+    assert.throws(() => changeKey(logbook, "demo", "FRM"), failure("repository key 'FRM' is a former key of private:old; take it again with --reuse", "refused"));
+  });
+
+  test("refuse numbers that would overlap another repository's range of the new key, also with reuse", () => {
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one")], old: [] },
+      { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+    );
+    assert.throws(
+      () => changeKey(logbook, "demo", "FRM", { reuse: true }),
+      failure("the change numbers of repository 'demo' from 1 would overlap key ranges of 'FRM' held by private:old", "refused"),
+    );
+    const later = recorded({ demo: [], old: [] }, { demo: openRecord("ABC", 5), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } });
+    assert.deepEqual(changeKey(later, "demo", "FRM", { reuse: true }), { key: "FRM", ranges: [{ key: "FRM", first: 5 }] });
   });
 });
 
