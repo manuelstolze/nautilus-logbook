@@ -17,7 +17,7 @@ If `logbook` is not found, stop and ask the change owner to link the command as 
 
 Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
-A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type`. The Bridge records them as facts about the implementation. This skill never changes them.
+A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` ([docs/structure.md](../../../docs/structure.md#documents)). The Bridge records them as facts about the implementation. This skill never changes them.
 
 A spec may also name its `prerequisites`, carry the queue flag `queued: yes`, and name a target machine in `target-machine`. Use `logbook queue <change-id> [--machine <name>]` to set the queue fields; without `--machine`, it clears `target-machine`. The target machine's watcher alone may delegate the change. A claim is recorded in `claimed-by`; this skill only removes it with `release`.
 
@@ -33,7 +33,9 @@ For example:
 
 > Confirm setting `NBR-0001` to `done`?
 
-For abandonment, ask the change owner to confirm the one-line reason too. Do not invent a reason.
+For abandonment, ask the change owner to confirm the one-line reason too. Do not invent a reason. If `show --json` gives `queued: true` or a `claimed_by` machine, name the queue flag, the target machine, and the claiming machine in the question, because abandoning removes them:
+
+> Confirm abandoning `NBR-0001`, queued for `laptop-1` and claimed by `laptop-2`, with the reason "No longer needed"?
 
 To release a claim, name the machine from `claimed-by` in `show --json`, for example:
 
@@ -50,12 +52,12 @@ After the change owner confirms, run one command:
 The command checks the conditions, changes only the specification's frontmatter, runs `logbook check`, commits only `spec.md` in the volume that holds the change, and syncs that volume with its remote:
 
 - `done` needs an approved specification, plan, and task list. It keeps the `approved` date and commits with `✅ chore(logbook): mark <change-id> done`.
-- `abandon` works from any status. It removes the `approved` date, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
+- `abandon` needs an open change, one that is `draft` or `approved`; it refuses a `done` or `abandoned` change with the error code `refused`. It removes the `approved` date and the queue and claim fields `queued`, `target-machine`, and `claimed-by`, keeps the implementation fields, adds the reason, and commits with `🚫 chore(logbook): abandon <change-id>`.
 - `release` needs a claimed change. It removes `claimed-by`, keeps `target-machine`, `remote`, `branch`, the merge request fields, and every status and date, and commits with `🔧 chore(logbook): release <change-id> claim`.
 
 Do not edit the documents or run Git in a volume yourself.
 
-If the command fails, nothing is changed. Report its error to the change owner, for example a missing approval (error code `approval-order`) or a document with uncommitted edits. If it says that the change's volume is not a Git repository, ask the change owner to restore or repair that volume before you retry.
+If the command fails before it commits, nothing is changed. Report its error to the change owner, for example a missing approval (error code `approval-order`), a finished change (error code `refused`), or a document with uncommitted edits. If it fails with `push-rejected`, the commit stays local: the remote rejected the push again after one rebase. Report it; the change owner runs `logbook sync`, or resolves the conflict with [Resolving a diverged volume](../../../docs/structure.md#resolving-a-diverged-volume). Do not run Git in the volume yourself. If it says that the change's volume is not a Git repository, ask the change owner to restore or repair that volume before you retry.
 
 ## Report
 
