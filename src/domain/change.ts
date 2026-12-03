@@ -1,7 +1,7 @@
 // The Logbook's names, patterns, documents, statuses, and fields.
 
 const KEBAB_CASE = "[a-z0-9]+(?:-[a-z0-9]+)*";
-const KEY_PATTERN = "[A-Z][A-Z0-9]{1,4}";
+const KEY_PATTERN = "[A-Z][A-Z0-9]{2,4}";
 
 export const KEY = new RegExp(`^${KEY_PATTERN}$`);
 export const CHANGE_NAME = new RegExp(`^(?<key>${KEY_PATTERN})-(?<number>[0-9]{4})-(?<slug>${KEBAB_CASE})$`);
