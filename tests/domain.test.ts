@@ -479,7 +479,9 @@ describe("next change IDs", () => {
   });
 
   test("rejects an invalid key", () => {
-    assert.throws(() => nextChangeId(snapshot({}), "abc"), failure("invalid repository key: abc (expected <KEY>)"));
+    for (const key of ["abc", "NB", "NBRIDG"]) {
+      assert.throws(() => nextChangeId(snapshot({}), key), failure(`invalid repository key: ${key} (expected <KEY>)`));
+    }
   });
 });
 

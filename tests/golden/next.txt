@@ -124,6 +124,24 @@ $ logbook "next" "nbr" "--json"
 
 --- exit: 1
 
+## two-character key
+$ logbook "next" "NB"
+--- stdout
+
+--- stderr
+ERROR: invalid repository key: NB (expected <KEY>)
+
+--- exit: 1
+
+## two-character key (--json)
+$ logbook "next" "NB" "--json"
+--- stdout
+{"error":{"code":"usage","message":"invalid repository key: NB (expected <KEY>)","details":{}}}
+
+--- stderr
+
+--- exit: 1
+
 ## invalid key with repository and slug
 $ logbook "next" "N" "--repo" "nautilus-bridge" "--slug" "new-thing"
 --- stdout

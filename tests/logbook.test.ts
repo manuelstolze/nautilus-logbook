@@ -256,6 +256,10 @@ test("next and show reject invalid keys and change IDs", async () => {
     assert.equal(invalidKey.status, 1, invalidKey.stdout + invalidKey.stderr);
     assert.ok(invalidKey.stderr.includes("expected <KEY>"), invalidKey.stderr);
 
+    const shortKey = runCli(fixture, ["next", "NB", "--json"]);
+    assert.equal(shortKey.status, 1, shortKey.stdout + shortKey.stderr);
+    assert.equal(JSON.parse(shortKey.stdout).error.message, "invalid repository key: NB (expected <KEY>)");
+
     const oldForm = runCli(fixture, ["show", "demo-repo/0001"]);
     assert.equal(oldForm.status, 1, oldForm.stdout + oldForm.stderr);
     assert.ok(oldForm.stderr.includes("<KEY>-<NNNN>"), oldForm.stderr);

@@ -209,10 +209,9 @@ describe("next", () => {
       next(oneVolume(store), { key: "nlo", repository: "nautilus-logbook", slug: "Bad Slug" }),
       failure("invalid slug: Bad Slug (expected lowercase kebab-case)"),
     );
-    await assert.rejects(
-      next(oneVolume(store), { key: "nlo" }),
-      failure("invalid repository key: nlo (expected <KEY>)"),
-    );
+    for (const key of ["nlo", "NB"]) {
+      await assert.rejects(next(oneVolume(store), { key }), failure(`invalid repository key: ${key} (expected <KEY>)`));
+    }
   });
 });
 

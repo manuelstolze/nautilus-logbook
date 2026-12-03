@@ -176,6 +176,7 @@ const CASES: Record<string, Case[]> = {
     { name: "only repository", argv: ["next", "NBR", "--repo", "nautilus-bridge"] },
     { name: "only slug", argv: ["next", "NBR", "--slug", "new-thing"] },
     { name: "invalid key", argv: ["next", "nbr"] },
+    { name: "two-character key", argv: ["next", "NB"] },
     { name: "invalid key with repository and slug", argv: ["next", "N", "--repo", "nautilus-bridge", "--slug", "new-thing"] },
     { name: "invalid repository ID", argv: ["next", "NBR", "--repo", "Nautilus_Bridge", "--slug", "new-thing"] },
     { name: "invalid slug", argv: ["next", "NBR", "--repo", "nautilus-bridge", "--slug", "New-Thing"] },

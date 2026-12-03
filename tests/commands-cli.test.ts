@@ -113,6 +113,7 @@ describe("new", () => {
     await withLogbook(async (book) => {
       const cases: Array<[string[], string]> = [
         [["new", "nlo", "--repo", "nautilus-logbook", "--slug", "x", "--title", "X"], "invalid repository key: nlo"],
+        [["new", "NB", "--repo", "nautilus-logbook", "--slug", "x", "--title", "X"], "invalid repository key: NB"],
         [["new", "NLO", "--repo", "Bad_Repo", "--slug", "x", "--title", "X"], "invalid repository ID: Bad_Repo"],
         [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "Bad", "--title", "X"], "invalid slug: Bad"],
         [["new", "NLO", "--repo", "nautilus-logbook", "--slug", "x"], "title must be one non-empty line"],
