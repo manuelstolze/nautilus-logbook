@@ -21,12 +21,14 @@ The Logbook holds the specification, plan, and task list for each change to a re
 ```mermaid
 flowchart LR
     Bridge[nautilus-bridge]
+    Mod[herdr-app-config mod]
     Logbook[(nautilus-logbook)]
 
     Bridge -.->|documents and approvals| Logbook
+    Mod -.->|logbook list| Logbook
 ```
 
-The Bridge is the only module that uses the Logbook. It writes the documents, records the change owner's approvals, and shows the changes in its viewer, `npm run bridge -- view`. Without the Logbook, the Bridge offers an unrecorded change. The Logbook depends on no other module and knows nothing about them.
+The Bridge is the Logbook's main user. It writes the documents, records the change owner's approvals, and shows the changes in its viewer, `bridge view`. The herdr-app-config mod is a second reader: it shows the changes from `logbook list --json`. Without the Logbook, the Bridge offers an unrecorded change. The Logbook depends on no other module and knows nothing about them.
 
 ## Changes
 
@@ -41,7 +43,7 @@ The Bridge is the only module that uses the Logbook. It writes the documents, re
 - Every target repository's changes live in one volume. A new target repository needs `--volume` when more than one volume is registered. There is no default volume.
 - The change ID is the repository key followed by a four-digit number counted per key, for example `NBR-0013`.
 - The specification and plan are drafted and approved together. The task list follows once both are approved. Only the change owner approves.
-- The specification's status is the status of the whole change.
+- The specification's status is the status of the whole change. `done` and `abandoned` are final; the [lifecycle](docs/structure.md#lifecycle) shows every status, the queue and claim, and the commands that move a change.
 - `templates/` holds one template per document. The Logbook ignores each volume, so it can be shared without change documents.
 
 ```markdown
@@ -74,7 +76,7 @@ logbook write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
 logbook approve <change-id> spec plan        # or: tasks
 logbook done <change-id>
 logbook abandon <change-id> --reason "<one line>"
-logbook record <change-id> --remote <url> --branch <name> [--harness-model <id>] [--review-request <yes|no>]
+logbook record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
 logbook prerequisites <change-id> [<change-id>...]   # none: remove them
 logbook queue <change-id> [--machine <name>]
 logbook unqueue <change-id>
@@ -89,7 +91,7 @@ Use `logbook record <change-id> --harness-model <id>` to record the harness mode
 
 Use `logbook queue <change-id> --machine <name>` to record a target machine in `target-machine`. That machine's watcher alone may delegate the change. Without `--machine`, `queue` clears any earlier target.
 
-`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
+`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` or to choose a volume for `new` and `next`. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. The only exceptions are two recipes that the change owner runs: [resolving a diverged volume](docs/structure.md#resolving-a-diverged-volume) after sync warns about a conflicting rebase, and [moving a repository to another volume](docs/structure.md#moving-a-repository-to-another-volume). [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 
