@@ -42,7 +42,7 @@ _Avoid_: Repository (unqualified), project, repo
 The name that identifies a target repository, in lowercase kebab-case, for example `nautilus-bridge`. It is taken from Charts or, when Charts has none, chosen by the change owner.
 
 **Repository key**:
-The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It is chosen by the change owner, often the key that Charts lists, and it never changes once a change uses it.
+The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It has 3 to 5 characters: an uppercase letter followed by uppercase letters or digits. 3 characters are preferred; 4 or 5 are used only when no fitting 3-character key is free. It is chosen by the change owner, often the key that Charts lists, and it never changes once a change uses it.
 _Avoid_: Prefix, project key
 
 **Specification**:
