@@ -21,6 +21,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -51,6 +53,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -81,6 +85,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -111,6 +117,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -141,6 +149,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -171,6 +181,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -201,6 +213,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -231,6 +245,8 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
+  key add <key> --repo <id> [--volume <name>]
+  key list [--repo <id>] [--volume <name>]
   sync
   describe
 
@@ -277,20 +293,20 @@ $ logbook "list" "--repo" "nautilus-logbook" "--json" "--json"
 ## json between arguments
 $ logbook "next" "--json" "NBR"
 --- stdout
-{"key":"NBR","next":"NBR-0003"}
+{"error":{"code":"refused","message":"no key record holds key 'NBR'; record it first with: logbook key add NBR --repo <repository-id>","details":{}}}
 
 --- stderr
 
---- exit: 0
+--- exit: 3
 
 ## json between arguments (--json)
 $ logbook "next" "--json" "NBR" "--json"
 --- stdout
-{"key":"NBR","next":"NBR-0003"}
+{"error":{"code":"refused","message":"no key record holds key 'NBR'; record it first with: logbook key add NBR --repo <repository-id>","details":{}}}
 
 --- stderr
 
---- exit: 0
+--- exit: 3
 
 ## unknown command
 $ logbook "view"

@@ -52,7 +52,7 @@ async function readMachine(root: string): Promise<ReadMachine> {
 async function withReadRemote(run: (setup: ReadRemote) => Promise<void>): Promise<void> {
   const outside = await mkdtemp(join(tmpdir(), "logbook-read-sync-"));
   try {
-    const remote = await bareRemote(outside);
+    const remote = await bareRemote(outside, "remote.git", { "nautilus-bridge": "NBR", "nautilus-logbook": "NLO" });
     const a = await readMachine(join(outside, "a"));
     const b = await readMachine(join(outside, "b"));
     cloneRemote(remote, a.changes);

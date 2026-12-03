@@ -23,10 +23,13 @@ function run(args: string[]): { status: number | null; stdout: string; stderr: s
   return spawnSync(process.execPath, [SCRIPT, ...args], { cwd: PROJECT_ROOT, encoding: "utf8" });
 }
 
-/** The command names that the help text lists. */
+/** The command names that the help text lists. The `key` group's names are two words, such as `key add`. */
 function helpCommands(text: string): string[] {
   const lines = text.split("\n");
-  return lines.slice(lines.indexOf("Commands:") + 1).filter((line) => line.startsWith("  ")).map((line) => line.trim().split(" ")[0]);
+  return lines.slice(lines.indexOf("Commands:") + 1).filter((line) => line.startsWith("  ")).map((line) => {
+    const words = line.trim().split(" ");
+    return words[0] === "key" ? words.slice(0, 2).join(" ") : words[0];
+  });
 }
 
 describe("describe", () => {
@@ -66,6 +69,28 @@ describe("describe", () => {
     assert.ok(patterns.includes("^[A-Z][A-Z0-9]{2,4}$"));
     assert.ok(patterns.includes("^(?<key>[A-Z][A-Z0-9]{2,4})-(?<number>[0-9]{4})$"));
     assert.ok(!described.stdout.includes("{1,4}"));
+  });
+
+  test("lists key add and key list with their options and output fields", () => {
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const commands = (JSON.parse(described.stdout) as {
+      commands: Array<{ name: string; usage: string; options: { properties: Record<string, unknown>; required: string[] }; output: { type: string; fields: Record<string, string> } }>;
+    }).commands;
+    const add = commands.find(({ name }) => name === "key add")!;
+    const list = commands.find(({ name }) => name === "key list")!;
+    assert.equal(add.usage, "<key> --repo <id> [--volume <name>]");
+    assert.deepEqual(Object.keys(add.options.properties), ["repo", "volume"]);
+    assert.deepEqual(add.options.required, ["repo"]);
+    assert.deepEqual(Object.keys(add.output.fields), ["repository", "volume", "key", "ranges", "commit", "sync"]);
+    assert.equal(list.usage, "[--repo <id>] [--volume <name>]");
+    assert.deepEqual(Object.keys(list.options.properties), ["repo", "volume"]);
+    assert.equal(list.output.type, "array");
+    assert.deepEqual(Object.keys(list.output.fields), ["repository", "volume", "key", "ranges"]);
+    assert.match(list.output.fields.ranges, /key, first change number, and last change number or null/);
+    const help = run(["--help"]).stdout;
+    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
+    assert.equal(run(["key", "list", "--help"]).stdout, help);
   });
 
   test("refuses arguments", () => {

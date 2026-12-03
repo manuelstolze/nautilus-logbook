@@ -1,19 +1,19 @@
 <!--
 Sync Impact Report
 
-4.4.0 (2026-12-03)
-- Version: 4.3.0 → 4.4.0
-- Changed rules: I adds that a done or abandoned change is final: only a small
-  fix may still change its documents. Governance names the module owner, not
-  the repository owner, as the person who approves rule changes (NLO-0028).
-- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and the
-  logbook-status skill.
+4.5.0 (2026-12-03)
+- Version: 4.4.0 → 4.5.0
+- Changed rules: II names the key record, `repository.toml`, as the only file
+  in a repository folder besides its change folders. IV adds recording each
+  repository's key and its key ranges (NLO-0030).
+- Affected guidance: GLOSSARY.md, README.md, docs/structure.md,
+  docs/getting-started.md, and ADR 0004.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.4.0
+Version 4.5.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -29,7 +29,7 @@ A done or abandoned change is final: only a small fix may still change its docum
 
 ### II. Change documents live only in volumes
 
-Change documents live in a volume at `<repository-id>/<KEY>-<NNNN>-<slug>/`. A volume is its own Git repository that the Logbook ignores, registered by name on each machine; the change owner chooses its remote, if any. All changes of one target repository live in one volume. Change documents are committed there, never in the Logbook. A change folder holds only `spec.md`, `plan.md`, and `tasks.md` (ADR 0002).
+Change documents live in a volume at `<repository-id>/<KEY>-<NNNN>-<slug>/`. A volume is its own Git repository that the Logbook ignores, registered by name on each machine; the change owner chooses its remote, if any. All changes of one target repository live in one volume. Change documents are committed there, never in the Logbook. A change folder holds only `spec.md`, `plan.md`, and `tasks.md` (ADR 0002). Besides its change folders, a repository folder holds only its key record, `repository.toml`, which names the repository's current key and its key ranges (ADR 0004).
 
 ### III. The Logbook knows no other module
 
@@ -43,6 +43,7 @@ The Logbook is responsible for:
 - Defining their layout, templates, and statuses.
 - Recording each document's status and approval.
 - Recording each change's prerequisites, the queue flag, and claims.
+- Recording each repository's key and its key ranges.
 - Checking that the documents follow the format and approval order.
 - Setting a change to done or abandoned after the change owner confirms.
 - Committing in each volume and keeping it in sync with its remote.

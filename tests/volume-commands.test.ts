@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { check } from "../src/commands/check.ts";
+import { addKey } from "../src/commands/key-add.ts";
 import { createChange } from "../src/commands/new.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
@@ -100,8 +101,9 @@ describe("volume selection", () => {
     );
   });
 
-  test("creates a new repository's change only in the selected volume", async () => {
+  test("creates a recorded repository's change only in its volume", async () => {
     const { ports, work, workGit, privateGit } = setup();
+    work.setKeyRecord("herdr-config", "HCF");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
       key: "HCF", repository: "herdr-config", slug: "example", title: "Example", volume: "work",
     });
@@ -117,7 +119,7 @@ describe("volume selection", () => {
 
   test("keeps a known repository in its volume and refuses a different choice", async () => {
     const { ports, privateStore } = setup();
-    privateStore.addChange("pi-config", "PIC-0001-first");
+    privateStore.setKeyRecord("pi-config", "PIC").addChange("pi-config", "PIC-0001-first");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "PIC", repository: "pi-config", slug: "next", title: "Next", volume: "work",
@@ -133,6 +135,7 @@ describe("volume selection", () => {
   test("uses the only registered volume and rejects an unknown one", async () => {
     const { ports, work } = setup();
     ports.volumes = [ports.volumes[0]];
+    work.setKeyRecord("nautilus-logbook", "NLO");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
       key: "NLO", repository: "nautilus-logbook", slug: "example", title: "Example",
     });
@@ -185,31 +188,33 @@ describe("combined volume snapshot", () => {
 
   test("checks repository IDs, keys, and change IDs across volumes", async () => {
     const { ports, work, privateStore } = setup();
-    work.addChange("same-repository", "NLO-0001-work");
+    work.setKeyRecord("same-repository", "NLO").addChange("same-repository", "NLO-0001-work");
     privateStore.addChange("same-repository", "NLO-0002-private");
-    privateStore.addChange("other-repository", "NLO-0003-same-key");
+    privateStore.setKeyRecord("other-repository", "NLO").addChange("other-repository", "NLO-0003-same-key");
     privateStore.addChange("duplicate-id", "NLO-0001-duplicate");
     const result = await check(ports);
     assert.equal(result.exitCode, 3);
     assert.ok(result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")));
-    assert.ok(result.errors.some((error) => error.includes("key 'NLO' is used in more than one repository")));
+    assert.ok(result.errors.some((error) => error.includes("key 'NLO' has overlapping key ranges in more than one repository: private:other-repository, work:same-repository")));
     assert.ok(result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")));
   });
 
-  test("does not assign a repository key already used in another volume", async () => {
-    const { ports, privateStore } = setup();
-    privateStore.addChange("other-repository", "HCF-0001-existing");
+  test("does not create a change with a key that another volume's repository holds", async () => {
+    const { ports, work, privateStore } = setup();
+    privateStore.setKeyRecord("other-repository", "HCF").addChange("other-repository", "HCF-0001-existing");
+    work.setKeyRecord("herdr-config", "HER");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "HCF", repository: "herdr-config", slug: "next", title: "Next", volume: "work",
       }),
-      /repository key 'HCF' is already used by private:other-repository/,
+      failure("repository 'herdr-config' uses key 'HER', not 'HCF'", "refused"),
     );
+    assert.deepEqual(work.written, []);
   });
 
   test("next chooses the repository's volume and returns a volume-relative path", async () => {
     const { ports, privateStore } = setup();
-    privateStore.addChange("pi-config", "PIC-0001-first");
+    privateStore.setKeyRecord("pi-config", "PIC").addChange("pi-config", "PIC-0001-first");
     assert.deepEqual(await next(ports, { key: "PIC", repository: "pi-config", slug: "next" }), {
       exitCode: 0,
       key: "PIC",
@@ -239,5 +244,31 @@ describe("sync by volume", () => {
     ]);
     assert.match(result.warnings[0], /volume 'work'/);
     assert.ok(privateGit.calls.includes("push"));
+  });
+});
+
+describe("key add across volumes", () => {
+  test("requires --volume for a new repository with more than one volume and writes only there", async () => {
+    const { ports, work, privateStore, workGit, privateGit } = setup();
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "demo" }),
+      failure("choose a volume with --volume; registered volumes: work, private", "usage"),
+    );
+    const result = await addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "demo", volume: "work" });
+    assert.equal(result.volume, "work");
+    assert.notEqual(work.keyRecordText("demo"), null);
+    assert.equal(privateStore.keyRecordText("demo"), null);
+    assert.equal(workGit.commits.length, 1);
+    assert.equal(privateGit.commits.length, 0);
+  });
+
+  test("refuses a key held in another volume", async () => {
+    const { ports, work, privateGit } = setup();
+    work.setKeyRecord("demo", "ABC");
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "other", volume: "private" }),
+      failure("repository key 'ABC' is already held by work:demo", "refused"),
+    );
+    assert.equal(privateGit.commits.length, 0);
   });
 });

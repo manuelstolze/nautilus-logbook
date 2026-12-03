@@ -3,7 +3,8 @@ import type { ChangeStore } from "../../src/commands/ports.ts";
 type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
 type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 import { DOCUMENTS, type DocumentKind } from "../../src/domain/change.ts";
-import type { ChangeFolder, DocumentRead, FolderEntry, RootFolder, Snapshot } from "../../src/domain/snapshot.ts";
+import { KEY_RECORD_FILE, parseKeyRecord, renderKeyRecord } from "../../src/domain/key-record.ts";
+import type { ChangeFolder, DocumentRead, FolderEntry, RepositoryFolder, RootFolder, Snapshot } from "../../src/domain/snapshot.ts";
 
 type FakeChange = {
   documents: Record<DocumentKind, DocumentRead>;
@@ -31,6 +32,8 @@ export class MemoryStore implements ChangeStore {
   /** Every path that writeDocuments wrote, in order. */
   readonly written: string[] = [];
   private readonly repositories = new Map<string, Map<string, FakeChange>>();
+  /** The text of each repository's key record file. */
+  private readonly keyRecords = new Map<string, string>();
 
   readonly volumeName: string;
 
@@ -42,6 +45,19 @@ export class MemoryStore implements ChangeStore {
   addRepository(repository: string): this {
     if (!this.repositories.has(repository)) this.repositories.set(repository, new Map());
     return this;
+  }
+
+  /** Sets a repository's key record text, or renders one open range from 1 for a key. */
+  setKeyRecord(repository: string, keyOrText: string): this {
+    this.addRepository(repository);
+    const text = keyOrText.includes("\n") ? keyOrText : renderKeyRecord({ key: keyOrText, ranges: [{ key: keyOrText, first: 1 }] });
+    this.keyRecords.set(repository, text);
+    return this;
+  }
+
+  /** The text of a repository's key record, or null when it has none. */
+  keyRecordText(repository: string): string | null {
+    return this.keyRecords.get(repository) ?? null;
   }
 
   /** Adds a change folder. Each document is its frontmatter body; omitted documents are missing. */
@@ -114,8 +130,23 @@ export class MemoryStore implements ChangeStore {
     }
   }
 
+  async writeKeyRecord(repositoryId: string, text: string): Promise<string> {
+    this.setKeyRecord(repositoryId, text);
+    const path = `${repositoryId}/${KEY_RECORD_FILE}`;
+    this.written.push(path);
+    return path;
+  }
+
   async restore(previous: PreviousFile[]): Promise<void> {
     for (const { path, text } of previous) {
+      if (path.endsWith(`/${KEY_RECORD_FILE}`)) {
+        const repository = path.split("/")[0];
+        if (text === null) {
+          this.keyRecords.delete(repository);
+          if (this.repositories.get(repository)?.size === 0) this.repositories.delete(repository);
+        } else this.keyRecords.set(repository, text);
+        continue;
+      }
       const { repository, folder, kind } = this.parsePath(path);
       const change = this.change(repository, folder);
       change.documents[kind] = text === null ? { type: "missing" } : { type: "text", text };
@@ -127,10 +158,11 @@ export class MemoryStore implements ChangeStore {
   async load(): Promise<Snapshot> {
     const byName = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([left], [right]) => (left < right ? -1 : 1));
     const repositories = this.changesExists
-      ? byName(this.repositories).map(([name, changes]) => ({
+      ? byName(this.repositories).map(([name, changes]): RepositoryFolder => ({
           volume: this.volumeName,
           name,
           changes: byName(changes).map(([folder, change]) => this.changeFolder(folder, change)),
+          ...this.parsedKeyRecord(name),
         }))
       : [];
     const rootFolders = "error" in this.rootFolders
@@ -143,6 +175,13 @@ export class MemoryStore implements ChangeStore {
       volumes: [{ name: this.volumeName, exists: this.changesExists, isGitRepository: this.changesExists && this.changesIsGitRepository }],
       repositories,
     });
+  }
+
+  private parsedKeyRecord(repository: string): Pick<RepositoryFolder, "keyRecord" | "keyRecordError"> {
+    const text = this.keyRecords.get(repository);
+    if (text === undefined) return {};
+    const parsed = parseKeyRecord(text);
+    return parsed.record === undefined ? { keyRecordError: parsed.error } : { keyRecord: parsed.record };
   }
 
   private parsePath(path: string): { repository: string; folder: string; kind: DocumentKind } {

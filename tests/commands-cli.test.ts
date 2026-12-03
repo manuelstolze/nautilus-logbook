@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
-import { bareRemote, git, subjects } from "./helpers/git.ts";
+import { bareRemote, git, keyRecordText, subjects } from "./helpers/git.ts";
 
 // The write commands end to end: the CLI runs as a process in a temporary
 // Logbook whose changes/ is a real Git repository.
@@ -16,15 +16,29 @@ const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 type Logbook = { root: string; changes: string };
 type Run = { status: number | null; stdout: string; stderr: string };
 
-/** Copies the tool into `root`. `changes` is `init` for a new repository, `none` for no changes/, or a remote to clone. */
+/** The key records of the repositories that the tests create changes in. */
+const KEYS = { "nautilus-bridge": "NBR", "nautilus-logbook": "NLO" };
+
+/**
+ * Copies the tool into `root`. `changes` is `init` for a new repository with
+ * the key records of KEYS, `fresh` for one without, `none` for no changes/,
+ * or a remote to clone.
+ */
 async function makeLogbook(root: string, changes: string = "init"): Promise<Logbook> {
   for (const folder of ["scripts", "src", "templates"]) await cp(join(PROJECT_ROOT, folder), join(root, folder), { recursive: true });
   await cp(join(PROJECT_ROOT, "package.json"), join(root, "package.json"));
   const path = join(root, "local", "volumes", "private");
   if (changes !== "none") await mkdir(dirname(path), { recursive: true });
-  if (changes === "init") {
+  if (changes === "init" || changes === "fresh") {
     await mkdir(path);
     git(path, "init", "--quiet", "--initial-branch=main");
+    if (changes === "init") {
+      for (const [repository, key] of Object.entries(KEYS)) {
+        await mkdir(join(path, repository));
+        await writeFile(join(path, repository, "repository.toml"), keyRecordText(key));
+      }
+      git(path, "add", ".");
+    }
     git(path, "commit", "--quiet", "--allow-empty", "-m", "start");
   } else if (changes !== "none") {
     git(root, "clone", "--quiet", "--branch", "main", changes, path);
@@ -131,6 +145,175 @@ describe("new", () => {
   });
 });
 
+/** A Logbook whose volume has no key records yet. */
+function withFreshLogbook(run: (logbook: Logbook, outside: string) => Promise<void>): Promise<void> {
+  return withLogbook(run, "fresh");
+}
+
+/** Writes a change folder with draft documents directly into the volume and commits it. */
+async function seedChange(book: Logbook, repository: string, folder: string): Promise<void> {
+  for (const kind of ["spec", "plan"]) {
+    const path = join(book.changes, repository, folder, `${kind}.md`);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `---\nstatus: draft\n---\n\n# ${kind}\n`);
+  }
+  git(book.changes, "add", ".");
+  git(book.changes, "commit", "--quiet", "-m", `seed ${folder}`);
+}
+
+/** Registers a second, empty volume named `work` next to `private`. */
+async function addWorkVolume(book: Logbook): Promise<string> {
+  const path = join(book.root, "local", "volumes", "work");
+  await mkdir(path, { recursive: true });
+  git(path, "init", "--quiet", "--initial-branch=main");
+  git(path, "commit", "--quiet", "--allow-empty", "-m", "start");
+  await writeFile(
+    join(book.root, "local", "volumes.toml"),
+    `[volumes]\nprivate = ${JSON.stringify(book.changes)}\nwork = ${JSON.stringify(path)}\n`,
+  );
+  return path;
+}
+
+describe("key add", () => {
+  test("creates the repository folder with a key record in a fresh volume and commits it", async () => {
+    await withFreshLogbook(async (book) => {
+      const result = ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private", "--json"]));
+      const output = JSON.parse(result.stdout);
+      assert.deepEqual({ ...output, commit: typeof output.commit }, {
+        repository: "demo",
+        volume: "private",
+        key: "ABC",
+        ranges: [{ key: "ABC", first: 1, last: null }],
+        commit: "string",
+      });
+      assert.equal(
+        await readFile(join(book.changes, "demo", "repository.toml"), "utf8"),
+        'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n',
+      );
+      assert.deepEqual(subjects(book.changes), ["🔧 chore(logbook): record key ABC for demo", "start"]);
+      assert.match(ok(logbook(book, ["key", "add", "ABD", "--repo", "other"])).stdout, /^other volume=private key=ABD ranges=ABD:1- commit [0-9a-f]{7}\n$/);
+    });
+  });
+
+  test("starts the range at the lowest number of existing folders and refuses another key", async () => {
+    await withFreshLogbook(async (book) => {
+      await seedChange(book, "legacy", "XYZ-0003-three");
+      await seedChange(book, "legacy", "XYZ-0007-seven");
+      const refused = logbook(book, ["key", "add", "QQQ", "--repo", "legacy", "--json"]);
+      assert.equal(refused.status, 3);
+      assert.equal(JSON.parse(refused.stdout).error.code, "refused");
+      const result = ok(logbook(book, ["key", "add", "XYZ", "--repo", "legacy", "--json"]));
+      assert.deepEqual(JSON.parse(result.stdout).ranges, [{ key: "XYZ", first: 3, last: null }]);
+      ok(logbook(book, ["check"]));
+    });
+  });
+
+  test("refuses a held key in any volume, an existing record, and an invalid key, and commits nothing", async () => {
+    await withFreshLogbook(async (book) => {
+      const work = await addWorkVolume(book);
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "work"]));
+      const before = { private: subjects(book.changes), work: subjects(work) };
+      for (const args of [
+        ["key", "add", "ABC", "--repo", "other", "--volume", "private"],
+        ["key", "add", "ABD", "--repo", "demo"],
+        ["key", "add", "AB", "--repo", "other", "--volume", "private"],
+      ]) {
+        const result = logbook(book, [...args, "--json"]);
+        assert.equal(result.status, 3, args.join(" "));
+        assert.equal(JSON.parse(result.stdout).error.code, "refused", args.join(" "));
+      }
+      assert.deepEqual({ private: subjects(book.changes), work: subjects(work) }, before);
+      assert.equal(existsSync(join(book.changes, "other")), false);
+    });
+  });
+
+  test("requires --volume for a new repository when more than one volume is registered", async () => {
+    await withFreshLogbook(async (book) => {
+      await addWorkVolume(book);
+      const result = logbook(book, ["key", "add", "ABC", "--repo", "demo"]);
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, "ERROR: choose a volume with --volume; registered volumes: private, work\n");
+    });
+  });
+
+  test("rejects a missing key, a missing --repo, and an unknown subcommand", async () => {
+    await withFreshLogbook(async (book) => {
+      assert.equal(logbook(book, ["key", "add", "--repo", "demo"]).stderr, "ERROR: key add requires a key\n");
+      assert.equal(logbook(book, ["key", "add", "ABC"]).stderr, "ERROR: key add needs --repo\n");
+      assert.match(logbook(book, ["key", "remove", "ABC"]).stderr, /^ERROR: key requires a subcommand: add/);
+    });
+  });
+});
+
+describe("key list", () => {
+  test("lists the record that key add created", async () => {
+    await withFreshLogbook(async (book) => {
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private"]));
+      const result = ok(logbook(book, ["key", "list", "--json"]));
+      assert.deepEqual(JSON.parse(result.stdout), [
+        { repository: "demo", volume: "private", key: "ABC", ranges: [{ key: "ABC", first: 1, last: null }] },
+      ]);
+      assert.equal(ok(logbook(book, ["key", "list"])).stdout, "private:demo key=ABC ranges=ABC:1-\n");
+    });
+  });
+
+  test("filters by --repo and --volume", async () => {
+    await withFreshLogbook(async (book) => {
+      await addWorkVolume(book);
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private"]));
+      ok(logbook(book, ["key", "add", "WRK", "--repo", "tool", "--volume", "work"]));
+      const keys = (args: string[]) => JSON.parse(ok(logbook(book, ["key", "list", ...args, "--json"])).stdout).map(
+        (entry: { volume: string; repository: string; key: string }) => `${entry.volume}:${entry.repository}=${entry.key}`,
+      );
+      assert.deepEqual(keys([]), ["private:demo=ABC", "work:tool=WRK"]);
+      assert.deepEqual(keys(["--repo", "tool"]), ["work:tool=WRK"]);
+      assert.deepEqual(keys(["--volume", "private"]), ["private:demo=ABC"]);
+      assert.deepEqual(keys(["--repo", "missing"]), []);
+      assert.equal(ok(logbook(book, ["key", "list", "--repo", "missing"])).stdout, "No key records.\n");
+      assert.equal(logbook(book, ["key", "list", "--volume", "nowhere"]).status, 2);
+    });
+  });
+});
+
+describe("new and next with key records", () => {
+  const newIn = (key: string, repository: string, slug = "first") => ["new", key, "--repo", repository, "--slug", slug, "--title", "First"];
+
+  test("new creates the first change after key add and refuses another key, a held key, and a missing record", async () => {
+    await withFreshLogbook(async (book) => {
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private"]));
+      assert.match(ok(logbook(book, newIn("ABC", "demo"))).stdout, /^ABC-0001 volume=private spec=draft plan=draft commit /);
+      ok(logbook(book, ["key", "add", "OTH", "--repo", "other"]));
+      const before = subjects(book.changes);
+      for (const [args, message] of [
+        [newIn("ABD", "demo", "second"), "ERROR: repository 'demo' uses key 'ABC', not 'ABD'\n"],
+        [newIn("ABC", "other"), "ERROR: repository 'other' uses key 'OTH', not 'ABC'\n"],
+        [newIn("NEW", "unrecorded"), "ERROR: repository 'unrecorded' has no key record; record its key first with: logbook key add <KEY> --repo unrecorded\n"],
+      ] as const) {
+        const result = logbook(book, [...args]);
+        assert.equal(result.status, 3, args.join(" "));
+        assert.equal(result.stderr, message);
+      }
+      assert.deepEqual(subjects(book.changes), before);
+      assert.equal(existsSync(join(book.changes, "unrecorded")), false);
+    });
+  });
+
+  test("next gives the highest number plus 1 across a gap and refuses an unrecorded key", async () => {
+    await withFreshLogbook(async (book) => {
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo"]));
+      await seedChange(book, "demo", "ABC-0001-one");
+      await seedChange(book, "demo", "ABC-0005-five");
+      assert.equal(ok(logbook(book, ["next", "ABC"])).stdout, "ABC-0006\n");
+      assert.equal(ok(logbook(book, ["next", "ABC", "--repo", "demo", "--slug", "six"])).stdout, "ABC-0006 private:demo/ABC-0006-six\n");
+      assert.match(ok(logbook(book, newIn("ABC", "demo", "six"))).stdout, /^ABC-0006 /);
+      const refused = logbook(book, ["next", "ZZZ", "--json"]);
+      assert.equal(refused.status, 3);
+      assert.deepEqual(JSON.parse(refused.stdout).error.code, "refused");
+      assert.match(JSON.parse(refused.stdout).error.message, /^no key record holds key 'ZZZ'/);
+    });
+  });
+});
+
 describe("show --document", () => {
   test("prints the text, or the frontmatter and body as JSON", async () => {
     await withLogbook(async (book) => {
@@ -173,7 +356,7 @@ describe("show --document", () => {
   test("returns the pushed volume remote, commit, and document paths in JSON", async () => {
     const outside = await mkdtemp(join(tmpdir(), "logbook-published-"));
     try {
-      const remote = await bareRemote(outside);
+      const remote = await bareRemote(outside, "remote.git", KEYS);
       await withLogbook(async (book) => {
         approvedChange(book);
         const result = JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"], OFF)).stdout);
@@ -509,6 +692,7 @@ describe("write commands", () => {
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, "spec.md"), "---\nstatus: draft\n---\n\n# Specification\n");
       await writeFile(join(folder, "plan.md"), "---\nstatus: draft\n---\n\n# Plan\n");
+      await writeFile(join(book.changes, "nautilus-logbook", "repository.toml"), keyRecordText("NLO"));
       await mkdir(join(book.root, "local"), { recursive: true });
       await writeFile(join(book.root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(book.changes)}\n`);
       const hint = "volume 'private' is not a Git repository";
@@ -525,7 +709,7 @@ type Remote = { outside: string; remote: string; a: Logbook; b: Logbook };
 async function withTwoClones(run: (setup: Remote) => Promise<void>): Promise<void> {
   const outside = await mkdtemp(join(tmpdir(), "logbook-sync-"));
   try {
-    const remote = await bareRemote(outside);
+    const remote = await bareRemote(outside, "remote.git", KEYS);
     const a = await makeLogbook(join(outside, "a", "logbook"), remote);
     const b = await makeLogbook(join(outside, "b", "logbook"), remote);
     await run({ outside, remote, a, b });

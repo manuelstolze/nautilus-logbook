@@ -31,14 +31,23 @@ export async function put(path: string, text: string): Promise<void> {
   await writeFile(path, text);
 }
 
-/** Creates a bare repository with one commit on `main` and returns its path. */
-export async function bareRemote(outside: string, name = "remote.git"): Promise<string> {
+/** The text of a key record with one open key range from 1. */
+export function keyRecordText(key: string): string {
+  return `key = "${key}"\n\n[[ranges]]\nkey = "${key}"\nfirst = 1\n`;
+}
+
+/**
+ * Creates a bare repository with one commit on `main` and returns its path.
+ * The commit holds a README and a key record for each repository in `keys`.
+ */
+export async function bareRemote(outside: string, name = "remote.git", keys: Record<string, string> = {}): Promise<string> {
   const remote = join(outside, name);
   git(outside, "init", "--quiet", "--bare", "--initial-branch=main", remote);
   const seed = join(outside, "seed");
   git(outside, "clone", "--quiet", remote, seed);
   await put(join(seed, "README.md"), "changes\n");
-  git(seed, "add", "README.md");
+  for (const [repository, key] of Object.entries(keys)) await put(join(seed, repository, "repository.toml"), keyRecordText(key));
+  git(seed, "add", ".");
   git(seed, "commit", "--quiet", "-m", "start");
   git(seed, "push", "--quiet", "origin", "HEAD:main");
   return remote;

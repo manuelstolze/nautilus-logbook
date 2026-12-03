@@ -1,4 +1,5 @@
 import type { DocumentKind } from "./change.ts";
+import type { KeyRecord } from "./key-record.ts";
 
 // Everything the commands read from a volume, loaded at once by its change store.
 
@@ -18,8 +19,18 @@ export type ChangeFolder = {
   documents: Record<DocumentKind, DocumentRead>;
 };
 
-/** A target repository folder in one volume, with its change folders. */
-export type RepositoryFolder = { volume: string; name: string; changes: ChangeFolder[] };
+/**
+ * A target repository folder in one volume, with its change folders and its
+ * key record: the parsed record, or why `repository.toml` is malformed. Both
+ * are absent when the folder has no key record.
+ */
+export type RepositoryFolder = {
+  volume: string;
+  name: string;
+  changes: ChangeFolder[];
+  keyRecord?: KeyRecord;
+  keyRecordError?: string;
+};
 
 /** A folder at the Logbook root that `check` scans for the old layout, with its subfolder names. */
 export type RootFolder = { name: string; subfolders: string[] };

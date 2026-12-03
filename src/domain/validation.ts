@@ -24,6 +24,7 @@ import {
   type Frontmatter,
 } from "./change.ts";
 import { documentFrontmatter } from "./frontmatter.ts";
+import { KEY_RECORD_FILE, rangeHolds, rangesOverlap, type KeyRange } from "./key-record.ts";
 import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type CheckFindings = { errors: string[]; warnings: string[] };
@@ -267,7 +268,7 @@ function prerequisiteCycles(graph: Map<string, string[]>): string[][] {
 export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const errors: string[] = [];
   const warnings: string[] = [];
-  const repositoriesByKey = new Map<string, Set<string>>();
+  const rangesByKey = new Map<string, Array<{ place: string; range: KeyRange }>>();
   const foldersByChangeId = new Map<string, string[]>();
   const prerequisitesByChangeId = new Map<string, { label: string; ids: string[] }>();
   if (!snapshot.rootExists) return { errors: [`Logbook root not found: ${snapshot.root}`], warnings };
@@ -300,7 +301,18 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       errors.push(`${label(`invalid repository folder name: ${repositoryName} (expected lowercase kebab-case)`)}`);
     }
 
-    const repositoryKeys = new Set<string>();
+    const record = repository.keyRecord;
+    if (repository.keyRecordError !== undefined) {
+      errors.push(label(`invalid key record ${repositoryName}/${KEY_RECORD_FILE}: ${repository.keyRecordError}`));
+    } else if (record === undefined) {
+      errors.push(label(`repository folder '${repositoryName}' has no key record; add one with: logbook key add <KEY> --repo ${repositoryName}`));
+    }
+    for (const range of record?.ranges ?? []) {
+      const ranges = rangesByKey.get(range.key) ?? [];
+      ranges.push({ place: `${repository.volume}:${repositoryName}`, range });
+      rangesByKey.set(range.key, ranges);
+    }
+
     for (const change of repository.changes) {
       const changePath = changeLabel(repositoryName, change.name);
       const changeName = `${repository.volume}:${changePath}`;
@@ -312,10 +324,9 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         const key = match.groups.key;
         const number = match.groups.number;
         if (Number(number) === 0) errors.push(`${label(`invalid change folder number in ${changePath}: numbering starts at 0001`)}`);
-        repositoryKeys.add(key);
-        const repositories = repositoriesByKey.get(key) ?? new Set<string>();
-        repositories.add(`${repository.volume}:${repositoryName}`);
-        repositoriesByKey.set(key, repositories);
+        else if (record !== undefined && !record.ranges.some((range) => rangeHolds(range, key, Number(number)))) {
+          errors.push(label(`change folder ${changePath} is outside the key ranges of repository '${repositoryName}'`));
+        }
         changeId = `${key}-${number}`;
         const folders = foldersByChangeId.get(changeId) ?? [];
         folders.push(changeName);
@@ -377,19 +388,21 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         errors.push(`${label(`done specification requires an approved task list in ${changePath}`)}`);
       }
     }
-
-    if (repositoryKeys.size > 1) {
-      errors.push(`${label(`repository folder '${repositoryName}' uses more than one key: ${[...repositoryKeys].sort().join(", ")}`)}`);
-    }
   }
 
   for (const [repository, volumes] of repositoryIds) {
     if (volumes.size > 1) errors.push(`repository '${repository}' has folders in more than one volume: ${[...volumes].sort().join(", ")}`);
   }
-  for (const [key, repositories] of [...repositoriesByKey.entries()].sort(([left], [right]) => left.localeCompare(right))) {
-    if (repositories.size > 1) {
-      const volumes = [...new Set([...repositories].map((repository) => repository.split(":", 1)[0]))].sort();
-      errors.push(`volume ${volumes.join(", ")}: key '${key}' is used in more than one repository: ${[...repositories].sort().join(", ")}`);
+  for (const [key, ranges] of [...rangesByKey.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    const overlapping = new Set<string>();
+    for (const [index, one] of ranges.entries()) {
+      for (const other of ranges.slice(index + 1)) {
+        if (one.place !== other.place && rangesOverlap(one.range, other.range)) overlapping.add(one.place).add(other.place);
+      }
+    }
+    if (overlapping.size > 0) {
+      const volumes = [...new Set([...overlapping].map((place) => place.split(":", 1)[0]))].sort();
+      errors.push(`volume ${volumes.join(", ")}: key '${key}' has overlapping key ranges in more than one repository: ${[...overlapping].sort().join(", ")}`);
     }
   }
   for (const [changeId, folders] of [...foldersByChangeId.entries()].sort(([left], [right]) => left.localeCompare(right))) {

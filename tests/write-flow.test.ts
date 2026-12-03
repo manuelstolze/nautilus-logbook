@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
-import { runWrite, type WritePlan } from "../src/commands/write-flow.ts";
+import { runVolumeWrite, runWrite, type WritePlan } from "../src/commands/write-flow.ts";
+import { renderKeyRecord } from "../src/domain/key-record.ts";
+import { keyRecordMessage } from "../src/domain/messages.ts";
 import { LogbookError } from "../src/domain/errors.ts";
 import { failure } from "./helpers/errors.ts";
 import type { Snapshot } from "../src/domain/snapshot.ts";
@@ -137,5 +139,40 @@ describe("write flow", () => {
     await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, failing), failure("invalid request"));
     assert.equal(git.held, false);
     assert.equal(git.calls.at(-1), "release");
+  });
+
+});
+
+describe("key record writes", () => {
+  const RECORD = renderKeyRecord({ key: "ABC", ranges: [{ key: "ABC", first: 1 }] });
+  const keyPlan = (text: string) => () => ({ files: [{ path: "demo/repository.toml", text }], message: keyRecordMessage("ABC", "demo") });
+
+  test("commits and pushes a key record without a change ID", async () => {
+    const { store, git } = setup();
+    store.setKeyRecord("nautilus-logbook", "NLO");
+    const result = await runVolumeWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, keyPlan(RECORD), { volume: "private" });
+    assert.equal(store.keyRecordText("demo"), RECORD);
+    assert.deepEqual(git.commits, [{ id: "commit-1", paths: ["demo/repository.toml"], message: "🔧 chore(logbook): record key ABC for demo" }]);
+    assert.deepEqual(git.remote, ["base", "commit-1"]);
+    assert.equal(result.commit, "commit-1");
+    assert.deepEqual(result.paths, ["demo/repository.toml"]);
+    assert.deepEqual(result.after.repositories.find((repository) => repository.name === "demo")?.keyRecord, {
+      key: "ABC",
+      ranges: [{ key: "ABC", first: 1 }],
+    });
+    assert.equal(git.held, false);
+  });
+
+  test("removes the key record and its folder and makes no commit when the check fails", async () => {
+    const { store, git } = setup();
+    store.setKeyRecord("nautilus-logbook", "ABC");
+    await assert.rejects(
+      runVolumeWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, keyPlan(RECORD), { volume: "private" }),
+      /key 'ABC' has overlapping key ranges in more than one repository: private:demo, private:nautilus-logbook/,
+    );
+    assert.equal(store.keyRecordText("demo"), null);
+    assert.deepEqual((await store.load()).repositories.map((repository) => repository.name), ["nautilus-logbook"]);
+    assert.deepEqual(git.commits, []);
+    assert.deepEqual(git.remote, ["base"]);
   });
 });

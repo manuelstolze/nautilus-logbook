@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { abandon } from "../src/commands/abandon.ts";
 import { check } from "../src/commands/check.ts";
+import { addKey } from "../src/commands/key-add.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
 import { prerequisites } from "../src/commands/prerequisites.ts";
@@ -24,6 +25,8 @@ const APPROVED = { spec: "status: approved\napproved: 2026-11-01", plan: "status
 
 function sampleStore(): MemoryStore {
   return new MemoryStore()
+    .setKeyRecord("nautilus-bridge", "NBR")
+    .setKeyRecord("nautilus-logbook", "NLO")
     .addChange("nautilus-bridge", "NBR-0001-first-change", {
       ...APPROVED,
       tasks: "status: approved\napproved: 2026-11-02",
@@ -180,12 +183,20 @@ describe("show", () => {
 });
 
 describe("next", () => {
-  test("fills the first gap in the numbers", async () => {
-    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), { exitCode: 0, key: "NBR", next: "NBR-0002" });
+  test("gives the highest number plus 1 and skips the gap", async () => {
+    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), { exitCode: 0, key: "NBR", next: "NBR-0004" });
   });
 
-  test("starts a new key at 0001", async () => {
-    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NCH" }), { exitCode: 0, key: "NCH", next: "NCH-0001" });
+  test("starts a recorded key without changes at 0001", async () => {
+    const store = sampleStore().setKeyRecord("nautilus-charts", "NCH");
+    assert.deepEqual(await next(oneVolume(store, new FakeGit()), { key: "NCH" }), { exitCode: 0, key: "NCH", next: "NCH-0001" });
+  });
+
+  test("refuses a key that no key record holds", async () => {
+    await assert.rejects(
+      next(oneVolume(sampleStore(), new FakeGit()), { key: "ZZZ" }),
+      failure("no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>", "refused"),
+    );
   });
 
   test("returns the change folder path with a repository and slug", async () => {
@@ -557,5 +568,49 @@ describe("record", () => {
       values: { "harness-type": "pi", "merge-request": "https://example.com/x/pull/1", "merge-request-status": "draft" },
     });
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 merge request"]);
+  });
+});
+
+describe("key add", () => {
+  test("records an open range from 1 for a new repository and commits it", async () => {
+    const store = new MemoryStore();
+    const git = new FakeGit();
+    const result = await addKey(oneVolume(store, git), DEFAULT_SYNC_SETTING, { key: "ABC", repository: "demo" });
+    assert.deepEqual(result.record, { key: "ABC", ranges: [{ key: "ABC", first: 1 }] });
+    assert.equal(result.volume, "private");
+    assert.equal(store.keyRecordText("demo"), 'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n');
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): record key ABC for demo"]);
+  });
+
+  test("starts the range at the lowest change number and refuses another key", async () => {
+    const store = new MemoryStore().addChange("legacy", "XYZ-0003-three").addChange("legacy", "XYZ-0007-seven");
+    const git = new FakeGit();
+    await assert.rejects(
+      addKey(oneVolume(store, git), DEFAULT_SYNC_SETTING, { key: "QQQ", repository: "legacy" }),
+      failure("the change folders of repository 'legacy' use key 'XYZ'; record that key", "refused"),
+    );
+    assert.deepEqual(git.commits, []);
+    const result = await addKey(oneVolume(store, git), DEFAULT_SYNC_SETTING, { key: "XYZ", repository: "legacy" });
+    assert.deepEqual(result.record, { key: "XYZ", ranges: [{ key: "XYZ", first: 3 }] });
+  });
+
+  test("refuses a held key, an existing record, and an invalid key, and commits nothing", async () => {
+    const store = new MemoryStore().setKeyRecord("demo", "ABC");
+    const git = new FakeGit();
+    const ports = oneVolume(store, git);
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "other" }),
+      failure("repository key 'ABC' is already held by private:demo", "refused"),
+    );
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABD", repository: "demo" }),
+      failure("repository 'demo' already has a key record with key 'ABC'; changing a key is not supported", "refused"),
+    );
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "AB", repository: "other" }),
+      failure("invalid repository key: AB (expected <KEY>)", "refused"),
+    );
+    assert.deepEqual(git.commits, []);
+    assert.equal(store.keyRecordText("other"), null);
   });
 });
