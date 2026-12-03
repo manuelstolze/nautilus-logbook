@@ -523,3 +523,34 @@ describe("golden output", () => {
     });
   }
 });
+
+describe("reads without key records", () => {
+  test("list, show, and volumes work on a volume without key records", async () => {
+    const fixture = await makeFixture();
+    try {
+      const volume = join(fixture.root, VOLUME_DIR);
+      for (const repository of ["nautilus-bridge", "nautilus-logbook"]) assert.equal(existsSync(join(volume, repository, "repository.toml")), false);
+      const listed = await runCli(fixture, ["list", "--json"]);
+      assert.equal(listed.status, 0, listed.stderr);
+      assert.deepEqual(
+        JSON.parse(listed.stdout).map(({ id, key, repository }: { id: string; key: string; repository: string }) => ({ id, key, repository })),
+        [
+          { id: "NBR-0001", key: "NBR", repository: "nautilus-bridge" },
+          { id: "NBR-0002", key: "NBR", repository: "nautilus-bridge" },
+          { id: "NBR-0004", key: "NBR", repository: "nautilus-bridge" },
+          { id: "NLO-0001", key: "NLO", repository: "nautilus-logbook" },
+        ],
+      );
+      const shown = await runCli(fixture, ["show", "NLO-0001", "--json"]);
+      assert.equal(shown.status, 0, shown.stderr);
+      assert.deepEqual({ id: JSON.parse(shown.stdout).id, key: JSON.parse(shown.stdout).key }, { id: "NLO-0001", key: "NLO" });
+      const volumes = await runCli(fixture, ["volumes", "--json"]);
+      assert.equal(volumes.status, 0, volumes.stderr);
+      assert.deepEqual(JSON.parse(volumes.stdout).map(({ name, repositories, changes }: { name: string; repositories: number; changes: number }) => ({ name, repositories, changes })), [
+        { name: "private", repositories: 2, changes: 4 },
+      ]);
+    } finally {
+      await rm(fixture.outside, { recursive: true, force: true });
+    }
+  });
+});
