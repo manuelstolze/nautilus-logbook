@@ -89,7 +89,7 @@ describe("describe", () => {
     assert.deepEqual(Object.keys(list.output.fields), ["repository", "volume", "key", "ranges"]);
     assert.match(list.output.fields.ranges, /key, first change number, and last change number or null/);
     const help = run(["--help"]).stdout;
-    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
+    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
     assert.equal(run(["key", "list", "--help"]).stdout, help);
   });
 

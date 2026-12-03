@@ -1,5 +1,6 @@
 import type { CheckResult } from "../commands/check.ts";
 import type { KeyAddOptions, KeyAddResult } from "../commands/key-add.ts";
+import type { KeyChangeOptions, KeyChangeResult } from "../commands/key-change.ts";
 import type { KeyListFilters, KeyListResult } from "../commands/key-list.ts";
 import type { ListResult } from "../commands/list.ts";
 import type { NewOptions } from "../commands/new.ts";
@@ -55,6 +56,7 @@ export type Command =
   | { name: "init"; volumeName: string; path?: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
+  | ({ name: "key change" } & KeyChangeOptions)
   | ({ name: "key list" } & KeyListFilters)
   | { name: "describe" };
 
@@ -156,6 +158,22 @@ export function parseKeyAddOptions(args: string[]): KeyAddOptions {
   const options = parseOptions("key add", rest, ["repo", "volume"]);
   if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
   return { key: values[0], repository: options.repo, ...(options.volume === undefined ? {} : { volume: options.volume }) };
+}
+
+/** Removes a flag without a value, such as `--reuse`, from the arguments and tells whether it was there. */
+function takeFlag(args: string[], flag: string): { found: boolean; rest: string[] } {
+  const rest = args.filter((argument) => argument !== flag);
+  if (args.length - rest.length > 1) throw new CommandError(`${flag} given twice`, "usage");
+  return { found: rest.length !== args.length, rest };
+}
+
+export function parseKeyChangeOptions(args: string[]): KeyChangeOptions {
+  const reuse = takeFlag(args, "--reuse");
+  const { values, rest } = positionals(reuse.rest);
+  if (values.length !== 1) throw new CommandError("key change requires a key", "usage");
+  const options = parseOptions("key change", rest, ["repo"]);
+  if (options.repo === undefined) throw new CommandError("key change needs --repo", "usage");
+  return { key: values[0], repository: options.repo, ...(reuse.found ? { reuse: true } : {}) };
 }
 
 export function parseKeyListOptions(args: string[]): KeyListFilters {
@@ -562,6 +580,28 @@ export const COMMANDS: CommandSpec[] = [
     parse: (args) => ({ name: "key add", ...parseKeyAddOptions(args) }),
   },
   {
+    name: "key change",
+    usage: "<key> --repo <id> [--reuse]",
+    summary: "Changes a repository's current key; its changes keep their numbers and folders, and their former IDs still resolve.",
+    arguments: positionalSchema([{ type: "string", title: "key", description: "the new repository key", pattern: KEY.source }]),
+    options: optionsSchema({
+      repo: text("the target repository ID"),
+      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
+    }, ["repo"]),
+    output: {
+      type: "object",
+      fields: {
+        ...KEY_RECORD_FIELDS,
+        commit: "the new commit of the key record, or null when nothing changed",
+        rewritten: "the current IDs of the changes whose prerequisites were rewritten to current IDs",
+        warnings: "the volumes whose prerequisites could not be rewritten, and why; their old IDs still resolve",
+        sync: "what the sync pulled, pushed, or warned about, when anything",
+      },
+    },
+    errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
+    parse: (args) => ({ name: "key change", ...parseKeyChangeOptions(args) }),
+  },
+  {
     name: "key list",
     usage: "[--repo <id>] [--volume <name>]",
     summary: "Lists the key records across volumes: each repository's current key and key ranges.",
@@ -717,6 +757,22 @@ export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult
   renderSyncWarnings(output, sync?.warnings ?? []);
   const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (sync?.pulled) words.push("pulled");
+  if (sync?.pushed) words.push("pushed");
+  output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+export function renderKeyChange(output: Output, json: boolean, result: KeyChangeResult): number {
+  const { repository, volume, record, commit, sync, rewritten, warnings } = result;
+  if (json) {
+    writeJson(output, { repository, volume, key: record.key, ranges: record.ranges.map(rangeJson), commit, rewritten, warnings, ...syncJson(sync) });
+    return result.exitCode;
+  }
+  renderSyncWarnings(output, [...(sync?.warnings ?? []), ...warnings]);
+  const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
+  words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (rewritten.length > 0) words.push(`rewritten=${rewritten.join(",")}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
   output.stdout(`${words.join(" ")}\n`);

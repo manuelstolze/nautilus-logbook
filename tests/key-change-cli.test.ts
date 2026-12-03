@@ -154,3 +154,103 @@ describe("former change IDs", () => {
     });
   });
 });
+
+/** Repository `demo` in `private` with key ABC and changes ABC-0001 and ABC-0002 in draft. */
+async function abcDemo(book: Logbook): Promise<string> {
+  const volume = book.volumes.private;
+  await keyRecord(volume, "demo", "ABC", [["ABC", 1]]);
+  await seed(volume, "demo", "ABC-0001-one");
+  await seed(volume, "demo", "ABC-0002-two");
+  commitAll(volume);
+  return volume;
+}
+
+const newIn = (key: string, repository: string, slug = "next") => ["new", key, "--repo", repository, "--slug", slug, "--title", "Next"];
+
+describe("key change", () => {
+  test("keeps numbers and folders, closes the old range, and numbers new changes after them", async () => {
+    await withLogbook(async (book) => {
+      const volume = await abcDemo(book);
+      const result = json(book, ["key", "change", "XYZ", "--repo", "demo"]);
+      assert.deepEqual({ ...result, commit: typeof result.commit }, {
+        repository: "demo",
+        volume: "private",
+        key: "XYZ",
+        ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1, last: null }],
+        commit: "string",
+        rewritten: [],
+        warnings: [],
+      });
+      assert.equal(subjects(volume)[0], "🔧 chore(logbook): change key ABC to XYZ for demo");
+      assert.equal(await read(volume, "demo/repository.toml"), 'key = "XYZ"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\nlast = 2\n\n[[ranges]]\nkey = "XYZ"\nfirst = 1\n');
+      assert.deepEqual(json(book, ["key", "list"]), [
+        { repository: "demo", volume: "private", key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1, last: null }] },
+      ]);
+      assert.deepEqual(json(book, ["list"]).map((entry: any) => [entry.id, entry.former_ids, entry.path]), [
+        ["XYZ-0001", ["ABC-0001"], "demo/ABC-0001-one"],
+        ["XYZ-0002", ["ABC-0002"], "demo/ABC-0002-two"],
+      ]);
+      assert.match(ok(logbook(book, newIn("XYZ", "demo"))).stdout, /^XYZ-0003 volume=private /);
+      assert.deepEqual(json(book, ["show", "XYZ-0003"]).former_ids, []);
+      ok(logbook(book, ["check"]));
+    });
+  });
+
+  test("prints the new record as text", async () => {
+    await withLogbook(async (book) => {
+      await abcDemo(book);
+      assert.match(ok(logbook(book, ["key", "change", "XYZ", "--repo", "demo"])).stdout, /^demo volume=private key=XYZ ranges=ABC:1-2,XYZ:1- commit [0-9a-f]{7}\n$/);
+    });
+  });
+
+  test("releases a key that no change uses, so another repository takes it without --reuse", async () => {
+    await withLogbook(async (book) => {
+      const volume = book.volumes.private;
+      await keyRecord(volume, "demo", "ABC", [["ABC", 1]]);
+      commitAll(volume);
+      assert.deepEqual(json(book, ["key", "change", "ABD", "--repo", "demo"]).ranges, [{ key: "ABD", first: 1, last: null }]);
+      assert.deepEqual(json(book, ["key", "add", "ABC", "--repo", "other"]).ranges, [{ key: "ABC", first: 1, last: null }]);
+      ok(logbook(book, ["check"]));
+    });
+  });
+
+  test("refuses an invalid or unchanged key, a held key, a former key without --reuse, and a queued or claimed change, committing nothing", async () => {
+    await withLogbook(async (book) => {
+      const volume = await abcDemo(book);
+      await keyRecord(volume, "other", "OTH", [["OTH", 1]]);
+      await keyRecord(volume, "old", "NEW", [["FRM", 1, 4], ["NEW", 1]]);
+      await seed(volume, "old", "FRM-0001-first");
+      commitAll(volume);
+      const before = subjects(volume);
+      const refusals: Array<[string[], number, string, RegExp]> = [
+        [["key", "change", "ABC", "--repo", "demo"], 3, "refused", /^repository 'demo' already uses key 'ABC'$/],
+        [["key", "change", "ab", "--repo", "demo"], 3, "refused", /^invalid repository key: ab/],
+        [["key", "change", "OTH", "--repo", "demo"], 3, "refused", /^repository key 'OTH' is already held by private:other$/],
+        [["key", "change", "FRM", "--repo", "demo"], 3, "refused", /^repository key 'FRM' is a former key of private:old; take it again with --reuse$/],
+        [["key", "change", "XYZ"], 1, "usage", /^key change needs --repo$/],
+        [["key", "change", "--repo", "demo"], 1, "usage", /^key change requires a key$/],
+      ];
+      for (const [args, status, code, message] of refusals) {
+        const result = logbook(book, [...args, "--json"]);
+        assert.equal(result.status, status, args.join(" "));
+        const error = JSON.parse(result.stdout).error;
+        assert.equal(error.code, code, args.join(" "));
+        assert.match(error.message, message);
+      }
+      assert.deepEqual(subjects(volume), before);
+
+      await seed(volume, "demo", "ABC-0002-two", { ...APPROVED, spec: `${APPROVED.spec}\nqueued: yes` });
+      commitAll(volume, "queue");
+      const queued = logbook(book, ["key", "change", "XYZ", "--repo", "demo"]);
+      assert.equal(queued.status, 3);
+      assert.equal(queued.stderr, "ERROR: cannot change the key of repository 'demo': ABC-0002 is queued\n");
+      await seed(volume, "demo", "ABC-0002-two", { ...APPROVED, spec: `${APPROVED.spec}\nclaimed-by: laptop-1` });
+      commitAll(volume, "claim");
+      const claimed = logbook(book, ["key", "change", "XYZ", "--repo", "demo"]);
+      assert.equal(claimed.status, 3);
+      assert.equal(claimed.stderr, "ERROR: cannot change the key of repository 'demo': ABC-0002 is claimed by laptop-1\n");
+      assert.equal(subjects(volume)[0], "claim");
+      assert.match(await read(volume, "demo/repository.toml"), /^key = "ABC"/);
+    });
+  });
+});

@@ -55,3 +55,7 @@ export function releaseMessage(changeId: string): string {
 export function keyRecordMessage(key: string, repository: string): string {
   return `🔧 chore(logbook): record key ${key} for ${repository}`;
 }
+
+export function keyChangeMessage(oldKey: string, newKey: string, repository: string): string {
+  return `🔧 chore(logbook): change key ${oldKey} to ${newKey} for ${repository}`;
+}

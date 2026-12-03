@@ -22,6 +22,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -54,6 +55,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -86,6 +88,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -118,6 +121,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -150,6 +154,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -182,6 +187,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -214,6 +220,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
@@ -246,6 +253,7 @@ Commands:
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
   key add <key> --repo <id> [--volume <name>]
+  key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
   describe
