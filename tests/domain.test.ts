@@ -577,6 +577,21 @@ describe("edits", () => {
     assert.throws(() => writeBody(ID, current, "plan", "# Fixed\n", ""), failure("--fix must be one non-empty line"));
   });
 
+  test("writeBody without --fix refuses a done or abandoned change", () => {
+    const done = texts("status: done\napproved: 2026-11-01", approved(), approved("2026-11-02"));
+    assert.throws(() => writeBody(ID, done, "spec", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
+    assert.throws(() => writeBody(ID, done, "plan", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
+    const abandoned = texts("status: abandoned\nreason: x", "status: draft");
+    assert.throws(() => writeBody(ID, abandoned, "spec", "# New\n"), failure(`cannot write to ${ID}: it is abandoned`, "refused"));
+  });
+
+  test("writeBody with --fix on a done change keeps every status, date, and field", () => {
+    const spec = "status: done\napproved: 2026-11-01\nremote: https://example.com/a.git\nbranch: main\nharness-type: claude";
+    const done = texts(spec, approved(), approved("2026-11-02"));
+    assert.deepEqual(writeBody(ID, done, "spec", "# Fixed\n", "typo"), { spec: doc(spec, "# Fixed\n") });
+    assert.deepEqual(writeBody(ID, done, "tasks", "# Fixed\n", "typo"), { tasks: doc(approved("2026-11-02"), "# Fixed\n") });
+  });
+
   test("writeBody creates a task list only after the spec and plan are approved", () => {
     assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), { tasks: doc("status: draft", "# Tasks\n") });
     assert.throws(

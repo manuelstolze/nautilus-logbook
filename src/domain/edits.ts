@@ -119,6 +119,7 @@ export function writeBody(
     return { tasks: `---\nstatus: draft\n---\n\n${body}` };
   }
 
+  if (fix === undefined) requireOpen(changeId, texts, "write to");
   const document = parts(changeId, texts, kind);
   const result: NewTexts = { [kind]: joinDocument(setBody(document, body)) };
   if (result[kind] === texts[kind] || fix !== undefined) return result;
