@@ -27,7 +27,7 @@ _Avoid_: Claim (for this marker)
 The address of a change's documents on its volume's remote: the remote URL without credentials, a commit the remote has, and each document's path relative to the volume's root. `show --json` returns it as `remote_location`.
 
 **Change ID**:
-The repository key followed by a number that the Logbook counts per repository key, for example `NBR-0001`. It is unique across the Logbook and never taken from a ticket.
+The repository key followed by a number, for example `NBR-0001`. The number counts per repository key across every repository that holds or held it: the next one is the highest number used with the key plus 1. It is unique across the Logbook and never taken from a ticket.
 _Avoid_: Change number, ticket number
 
 **Ticket**:
@@ -42,8 +42,15 @@ _Avoid_: Repository (unqualified), project, repo
 The name that identifies a target repository, in lowercase kebab-case, for example `nautilus-bridge`. It is taken from Charts or, when Charts has none, chosen by the change owner.
 
 **Repository key**:
-The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It has 3 to 5 characters: an uppercase letter followed by uppercase letters or digits. 3 characters are preferred; 4 or 5 are used only when no fitting 3-character key is free. It is chosen by the change owner, often the key that Charts lists, and it never changes once a change uses it.
+The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It has 3 to 5 characters: an uppercase letter followed by uppercase letters or digits. 3 characters are preferred; 4 or 5 are used only when no fitting 3-character key is free. It is chosen by the change owner and recorded in the repository's key record before or with its first change, and it is unique across all volumes.
 _Avoid_: Prefix, project key
+
+**Key record**:
+A repository's record of its current key and its key ranges, kept in the repository's folder in its volume as `repository.toml`. `logbook key add` creates it.
+_Avoid_: Key registry, key file
+
+**Key range**:
+A key, the repository that holds it, and the first and optional last change number it covers. A range without a last number is open; a repository's current key has one open range.
 
 **Specification**:
 What a change must achieve and why, recorded as `spec.md`. Its status is the status of the whole change.
