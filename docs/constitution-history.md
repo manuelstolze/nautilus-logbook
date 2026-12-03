@@ -5,6 +5,14 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.3.0 (2026-12-01)
+- Version: 4.2.0 → 4.3.0
+- Changed rules: I lists `harness-model` and `review-request` as implementation
+  fields that keep approval. III validates the form of harness models and says
+  the Logbook does not know which harness models exist (NLO-0027).
+- Affected guidance: GLOSSARY.md, README.md, and docs/structure.md.
+- Open follow-up: none.
+
 4.2.0 (2026-11-25)
 - Version: 4.1.0 → 4.2.0
 - Changed rules: I lists `target-machine` with `queued` and `claimed-by` as
@@ -70,7 +78,7 @@ Each open follow-up ends with `(open)`, or with `(closed: <change or document>)`
 - Affected guidance: docs/structure.md, README.md, and the logbook-status skill.
 - Open follow-up: the Bridge changes that use the fields: delegation that stops on
   unfinished prerequisites, the merge request watcher, and queued delegation with
-  the claim. (closed: NBR-0023, NBR-0024, NBR-0025) The list of checks in CONTRIBUTING.md does not name the new fields yet. (open)
+  the claim. (closed: NBR-0023, NBR-0024, NBR-0025) The list of checks in CONTRIBUTING.md does not name the new fields yet. (closed: NLO-0028)
 
 3.2.0 (2026-11-13)
 - Version: 3.1.0 → 3.2.0

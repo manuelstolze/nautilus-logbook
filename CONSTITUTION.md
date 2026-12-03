@@ -1,18 +1,19 @@
 <!--
 Sync Impact Report
 
-4.3.0 (2026-12-01)
-- Version: 4.2.0 → 4.3.0
-- Changed rules: I lists `harness-model` and `review-request` as implementation
-  fields that keep approval. III validates the form of harness models and says
-  the Logbook does not know which harness models exist (NLO-0027).
-- Affected guidance: GLOSSARY.md, README.md, and docs/structure.md.
+4.4.0 (2026-12-03)
+- Version: 4.3.0 → 4.4.0
+- Changed rules: I adds that a done or abandoned change is final: only a small
+  fix may still change its documents. Governance names the module owner, not
+  the repository owner, as the person who approves rule changes (NLO-0028).
+- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and the
+  logbook-status skill.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.3.0
+Version 4.4.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -23,6 +24,8 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
 
 Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+
+A done or abandoned change is final: only a small fix may still change its documents.
 
 ### II. Change documents live only in volumes
 
@@ -66,4 +69,4 @@ The Logbook uses lean hexagonal architecture (ADR 0001). The core, in `src/domai
 
 - This file is the only source of the Logbook's mandatory rules. Other documents and skills link to a rule instead of copying it.
 - A rule that comes from an architecture decision names its ADR. The ADR keeps the reasons and the rejected options.
-- Change these rules only through the `update-constitution` skill and with the repository owner's explicit approval. That skill sets the version and adds a Sync Impact Report at the top of this file.
+- Change these rules only through the `update-constitution` skill and with the module owner's explicit approval. That skill sets the version and adds a Sync Impact Report at the top of this file.
