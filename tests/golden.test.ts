@@ -88,6 +88,28 @@ async function makeFixture(): Promise<Fixture> {
   return { outside, root };
 }
 
+/** Writes a key record with one open range per repository, from 1 or the given first number. */
+async function recordKeys(root: string, keys: Record<string, string | { key: string; first: number }>): Promise<void> {
+  for (const [repository, value] of Object.entries(keys)) {
+    const { key, first } = typeof value === "string" ? { key: value, first: 1 } : value;
+    await write(root, `volume/${repository}/repository.toml`, `key = "${key}"\n\n[[ranges]]\nkey = "${key}"\nfirst = ${first}\n`);
+  }
+}
+
+/** The fixture's own repositories with their keys. */
+const FIXTURE_KEYS = { "nautilus-bridge": "NBR", "nautilus-logbook": "NLO" };
+
+/** A case whose fixture repositories have key records before its own setup. */
+function withKeyRecords(item: Case): Case {
+  return {
+    ...item,
+    setup: async (fixture) => {
+      await recordKeys(fixture.root, FIXTURE_KEYS);
+      await item.setup?.(fixture);
+    },
+  };
+}
+
 const removeVolume = async ({ root }: Fixture) => {
   await rm(join(root, VOLUME_DIR), { recursive: true, force: true });
   await rm(join(root, "local", "volumes.toml"), { force: true });
@@ -197,6 +219,31 @@ const CASES: Record<string, Case[]> = {
   ],
   check: [
     { name: "ok", argv: ["check"] },
+    {
+      name: "repository folder without key record",
+      argv: ["check"],
+      setup: ({ root }) => rm(join(root, VOLUME_DIR, "nautilus-logbook", "repository.toml")),
+    },
+    {
+      name: "malformed key record",
+      argv: ["check"],
+      setup: ({ root }) => write(root, "volume/nautilus-logbook/repository.toml", 'key = "NLO"\n[[ranges]]\nkey = "NLO"\n'),
+    },
+    {
+      name: "overlapping key ranges in two repositories",
+      argv: ["check"],
+      setup: ({ root }) =>
+        write(
+          root,
+          "volume/nautilus-charts/repository.toml",
+          'key = "NCH"\n\n[[ranges]]\nkey = "NBR"\nfirst = 2\nlast = 3\n\n[[ranges]]\nkey = "NCH"\nfirst = 1\n',
+        ),
+    },
+    {
+      name: "change folder outside key ranges",
+      argv: ["check"],
+      setup: ({ root }) => recordKeys(root, { "nautilus-bridge": { key: "NBR", first: 3 } }),
+    },
     { name: "without volume", argv: ["check"], setup: removeVolume },
     {
       name: "volume without .git",
@@ -228,6 +275,7 @@ const CASES: Record<string, Case[]> = {
       name: "frontmatter errors",
       argv: ["check"],
       setup: async ({ root }) => {
+        await recordKeys(root, { "nautilus-charts": "NCH" });
         const folder = "volume/nautilus-charts/NCH-0001-frontmatter";
         await mkdir(mapVolumePath(root, folder), { recursive: true });
         await write(root, `${folder}/spec.md`, "# No frontmatter\n");
@@ -247,6 +295,7 @@ const CASES: Record<string, Case[]> = {
       name: "status and approval errors",
       argv: ["check"],
       setup: async ({ root }) => {
+        await recordKeys(root, { "nautilus-charts": "NCH" });
         const base = "volume/nautilus-charts";
         await change(root, `${base}/NCH-0001-invalid-statuses`, { spec: "status: finished", plan: "status: done" });
         await change(root, `${base}/NCH-0002-missing-status`, { spec: "ticket: NCH-2", plan: "approved: 2026-11-01" });
@@ -307,6 +356,7 @@ const CASES: Record<string, Case[]> = {
       name: "implementation field errors",
       argv: ["check"],
       setup: async ({ root }) => {
+        await recordKeys(root, { "nautilus-charts": "NCH" });
         const base = "volume/nautilus-charts";
         const plan = "status: draft";
         const specs = [
@@ -396,6 +446,7 @@ const CASES: Record<string, Case[]> = {
     { name: "unknown command", argv: ["view"] },
   ],
 };
+CASES.check = CASES.check.map(withKeyRecords);
 
 function normalize(text: string, paths: string[]): string {
   let result = text;

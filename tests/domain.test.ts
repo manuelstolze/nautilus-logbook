@@ -77,13 +77,17 @@ function folder(name: string, documents: Documents = { spec: "status: draft", pl
   };
 }
 
+/** A snapshot of one volume. Each repository gets a key record with one open range from 1 of the first key its folders use. */
 function snapshot(repositories: Record<string, ChangeFolder[]>): Snapshot {
   return {
     root: "/logbook",
     rootExists: true,
     rootFolders: [],
     volumes: [{ name: "private", exists: true, isGitRepository: true }],
-    repositories: Object.entries(repositories).map(([name, changes]) => ({ volume: "private", name, changes })),
+    repositories: Object.entries(repositories).map(([name, changes]) => {
+      const key = changes.map((change) => /^([A-Z][A-Z0-9]{2,4})-/.exec(change.name)?.[1]).filter(Boolean).sort()[0];
+      return { volume: "private", name, changes, ...(key ? { keyRecord: { key, ranges: [{ key, first: 1 }] } } : {}) };
+    }),
   };
 }
 
@@ -461,54 +465,58 @@ describe("tickets, keys, change IDs, and folders", () => {
     assert.deepEqual(changeErrors({ plan: "status: draft" }), ["volume 'private': missing required document: repo/ABC-0001-x/spec.md"]);
   });
 
-  test("reports duplicate change IDs and keys in two repository folders", () => {
+  test("reports duplicate change IDs in two repository folders", () => {
     const result = checkLogbook(
       snapshot({
-        "repo-a": [folder("ABC-0001-one"), folder("ABC-0001-two"), folder("XYZ-0001-other")],
-        "repo-b": [folder("ABC-0002-elsewhere")],
+        "repo-a": [folder("ABC-0001-one"), folder("ABC-0001-two")],
+        "repo-b": [folder("XYZ-0002-elsewhere")],
       }),
     );
     assert.deepEqual(result.errors, [
-      "volume 'private': repository folder 'repo-a' uses more than one key: ABC, XYZ",
-      "volume private: key 'ABC' is used in more than one repository: private:repo-a, private:repo-b",
       "volume private: change ID 'ABC-0001' is used by more than one change folder: private:repo-a/ABC-0001-one, private:repo-a/ABC-0001-two",
     ]);
   });
 });
 
-describe("key records", () => {
-  test("renders one open range and parses it back unchanged", () => {
-    const record = { key: "ABC", ranges: [{ key: "ABC", first: 1 }] };
-    const text = renderKeyRecord(record);
-    assert.equal(text, 'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n');
-    assert.deepEqual(parseKeyRecord(text), { record });
+describe("key records in check", () => {
+  test("reports a repository folder without a key record and a malformed key record", () => {
+    const logbook = recorded({ plain: [folder("ABC-0001-x")], broken: [] }, {});
+    logbook.repositories.find((repository) => repository.name === "broken")!.keyRecordError = "the record has no key range";
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume 'private': repository folder 'plain' has no key record; add one with: logbook key add <KEY> --repo plain",
+      "volume 'private': invalid key record broken/repository.toml: the record has no key range",
+    ]);
   });
 
-  test("parses closed ranges, comments, and CRLF line endings", () => {
-    const text = '# keys\r\nkey = "NEW"\r\n[[ranges]]\r\nkey = "OLD"\r\nfirst = 1\r\nlast = 4\r\n[[ranges]]\r\nkey = "NEW"\r\nfirst = 5\r\n';
-    const record = { key: "NEW", ranges: [{ key: "OLD", first: 1, last: 4 }, { key: "NEW", first: 5 }] };
-    assert.deepEqual(parseKeyRecord(text), { record });
-    assert.deepEqual(parseKeyRecord(renderKeyRecord(record)), { record });
+  test("reports one key with overlapping key ranges in two repositories", () => {
+    const logbook = recorded({ "repo-a": [], "repo-b": [] }, {
+      "repo-a": openRecord("ABC"),
+      "repo-b": { key: "XYZ", ranges: [{ key: "ABC", first: 4, last: 6 }, { key: "XYZ", first: 1 }] },
+    });
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume private: key 'ABC' has overlapping key ranges in more than one repository: private:repo-a, private:repo-b",
+    ]);
   });
 
-  test("returns a readable error for each malformed record instead of throwing", () => {
-    const cases: Array<[string, string]> = [
-      ["[[ranges]]\nkey = \"ABC\"\nfirst = 1\n", "the record has no key"],
-      ['key = "AB"\n[[ranges]]\nkey = "AB"\nfirst = 1\n', "the record key 'AB' is not a valid repository key (expected <KEY>)"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\n', "key range 1 has no first number"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = "one"\n', "key range 1 first must be a number from 1 to 9999"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 0\n', "key range 1 first must be a number from 1 to 9999"],
-      ['key = "ABC"\nkey: ABC\n', "unknown syntax on line 2: key: ABC"],
-      ['key = "ABC"\n[ranges]\n', "unknown syntax on line 2: [ranges]"],
-      ['key = "ABC"\n', "the record has no key range"],
-      ['key = "ABC"\nname = "x"\n', "unknown field 'name'"],
-      ['key = "ABC"\nkey = "ABD"\n', "field 'key' appears more than once on line 2"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 1\nlast = 4\n', "the record must have exactly one open key range, found 0"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABD"\nfirst = 1\n', "the open key range uses 'ABD', not the current key 'ABC'"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 5\nlast = 4\n[[ranges]]\nkey = "ABC"\nfirst = 9\n', "key range 1 ends before it starts"],
-      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 1\nlast = 4\n[[ranges]]\nkey = "ABC"\nfirst = 3\n', "key ranges of 'ABC' overlap"],
-    ];
-    for (const [text, error] of cases) assert.deepEqual(parseKeyRecord(text), { error }, text);
+  test("accepts ranges of one key that do not overlap", () => {
+    const logbook = recorded({ "repo-a": [folder("ABC-0001-x")], "repo-b": [folder("ABC-0004-y")] }, {
+      "repo-a": { key: "NEW", ranges: [{ key: "ABC", first: 1, last: 3 }, { key: "NEW", first: 1 }] },
+      "repo-b": openRecord("ABC", 4),
+    });
+    assert.deepEqual(checkLogbook(logbook).errors, []);
+  });
+
+  test("reports a change folder outside its repository's key ranges", () => {
+    const logbook = recorded({ demo: [folder("ABC-0002-x"), folder("XYZ-0001-y")] }, { demo: openRecord("ABC", 3) });
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume 'private': change folder demo/ABC-0002-x is outside the key ranges of repository 'demo'",
+      "volume 'private': change folder demo/XYZ-0001-y is outside the key ranges of repository 'demo'",
+    ]);
+  });
+
+  test("passes a volume where every repository has a valid key record", () => {
+    const logbook = recorded({ demo: [folder("ABC-0001-x")], empty: [] }, { demo: openRecord("ABC"), empty: openRecord("EMP") });
+    assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
   });
 });
 
@@ -518,6 +526,7 @@ function recorded(repositories: Record<string, ChangeFolder[]>, records: Record<
   for (const repository of logbook.repositories) {
     repository.volume = volume;
     if (records[repository.name]) repository.keyRecord = records[repository.name];
+    else delete repository.keyRecord;
   }
   return logbook;
 }

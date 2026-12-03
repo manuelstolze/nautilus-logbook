@@ -16,6 +16,79 @@ $ logbook "check" "--json"
 
 --- exit: 0
 
+## repository folder without key record
+$ logbook "check"
+--- stdout
+ERROR: volume 'private': repository folder 'nautilus-logbook' has no key record; add one with: logbook key add <KEY> --repo nautilus-logbook
+
+--- stderr
+
+--- exit: 3
+
+## repository folder without key record (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume 'private': repository folder 'nautilus-logbook' has no key record; add one with: logbook key add <KEY> --repo nautilus-logbook"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
+## malformed key record
+$ logbook "check"
+--- stdout
+ERROR: volume 'private': invalid key record nautilus-logbook/repository.toml: key range 1 has no first number
+
+--- stderr
+
+--- exit: 3
+
+## malformed key record (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume 'private': invalid key record nautilus-logbook/repository.toml: key range 1 has no first number"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
+## overlapping key ranges in two repositories
+$ logbook "check"
+--- stdout
+ERROR: volume private: key 'NBR' has overlapping key ranges in more than one repository: private:nautilus-bridge, private:nautilus-charts
+
+--- stderr
+
+--- exit: 3
+
+## overlapping key ranges in two repositories (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume private: key 'NBR' has overlapping key ranges in more than one repository: private:nautilus-bridge, private:nautilus-charts"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
+## change folder outside key ranges
+$ logbook "check"
+--- stdout
+ERROR: volume 'private': change folder nautilus-bridge/NBR-0001-first-change is outside the key ranges of repository 'nautilus-bridge'
+ERROR: volume 'private': change folder nautilus-bridge/NBR-0002-second-change is outside the key ranges of repository 'nautilus-bridge'
+
+--- stderr
+
+--- exit: 3
+
+## change folder outside key ranges (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume 'private': change folder nautilus-bridge/NBR-0001-first-change is outside the key ranges of repository 'nautilus-bridge'","volume 'private': change folder nautilus-bridge/NBR-0002-second-change is outside the key ranges of repository 'nautilus-bridge'"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
 ## without volume
 $ logbook "check"
 --- stdout
@@ -76,18 +149,20 @@ $ logbook "check" "extra" "--json"
 $ logbook "check"
 --- stdout
 ERROR: volume 'private': invalid repository folder name: Bad_Repository (expected lowercase kebab-case)
+ERROR: volume 'private': repository folder 'Bad_Repository' has no key record; add one with: logbook key add <KEY> --repo Bad_Repository
 ERROR: volume 'private': invalid change folder number in nautilus-bridge/NBR-0000-zero: numbering starts at 0001
 ERROR: volume 'private': invalid change folder name: nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)
 ERROR: volume 'private': missing required document: nautilus-bridge/bad-folder/spec.md
 ERROR: volume 'private': missing required document: nautilus-bridge/bad-folder/plan.md
+ERROR: volume 'private': repository folder 'nautilus-charts' has no key record; add one with: logbook key add <KEY> --repo nautilus-charts
+ERROR: volume 'private': repository folder 'nautilus-library' has no key record; add one with: logbook key add <KEY> --repo nautilus-library
 ERROR: volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: assets
 ERROR: volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: notes.txt
 ERROR: volume 'private': document path is not a file: nautilus-library/NLI-0001-extra-entries/tasks.md
 ERROR: volume 'private': missing required document: nautilus-library/NLI-0002-missing-spec/spec.md
 ERROR: volume 'private': missing required document: nautilus-library/NLI-0003-empty/spec.md
 ERROR: volume 'private': missing required document: nautilus-library/NLI-0003-empty/plan.md
-ERROR: volume 'private': repository folder 'nautilus-logbook' uses more than one key: NLO, NLX
-ERROR: volume private: key 'NBR' is used in more than one repository: private:nautilus-bridge, private:nautilus-charts
+ERROR: volume 'private': change folder nautilus-logbook/NLX-0001-second-key is outside the key ranges of repository 'nautilus-logbook'
 ERROR: volume private: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-duplicate, private:nautilus-bridge/NBR-0001-first-change
 
 --- stderr
@@ -97,7 +172,7 @@ ERROR: volume private: change ID 'NBR-0001' is used by more than one change fold
 ## folder errors (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":false,"errors":["volume 'private': invalid repository folder name: Bad_Repository (expected lowercase kebab-case)","volume 'private': invalid change folder number in nautilus-bridge/NBR-0000-zero: numbering starts at 0001","volume 'private': invalid change folder name: nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)","volume 'private': missing required document: nautilus-bridge/bad-folder/spec.md","volume 'private': missing required document: nautilus-bridge/bad-folder/plan.md","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: assets","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: notes.txt","volume 'private': document path is not a file: nautilus-library/NLI-0001-extra-entries/tasks.md","volume 'private': missing required document: nautilus-library/NLI-0002-missing-spec/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/plan.md","volume 'private': repository folder 'nautilus-logbook' uses more than one key: NLO, NLX","volume private: key 'NBR' is used in more than one repository: private:nautilus-bridge, private:nautilus-charts","volume private: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-duplicate, private:nautilus-bridge/NBR-0001-first-change"],"warnings":[]}
+{"ok":false,"errors":["volume 'private': invalid repository folder name: Bad_Repository (expected lowercase kebab-case)","volume 'private': repository folder 'Bad_Repository' has no key record; add one with: logbook key add <KEY> --repo Bad_Repository","volume 'private': invalid change folder number in nautilus-bridge/NBR-0000-zero: numbering starts at 0001","volume 'private': invalid change folder name: nautilus-bridge/bad-folder (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)","volume 'private': missing required document: nautilus-bridge/bad-folder/spec.md","volume 'private': missing required document: nautilus-bridge/bad-folder/plan.md","volume 'private': repository folder 'nautilus-charts' has no key record; add one with: logbook key add <KEY> --repo nautilus-charts","volume 'private': repository folder 'nautilus-library' has no key record; add one with: logbook key add <KEY> --repo nautilus-library","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: assets","volume 'private': unexpected entry in nautilus-library/NLI-0001-extra-entries: notes.txt","volume 'private': document path is not a file: nautilus-library/NLI-0001-extra-entries/tasks.md","volume 'private': missing required document: nautilus-library/NLI-0002-missing-spec/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/spec.md","volume 'private': missing required document: nautilus-library/NLI-0003-empty/plan.md","volume 'private': change folder nautilus-logbook/NLX-0001-second-key is outside the key ranges of repository 'nautilus-logbook'","volume private: change ID 'NBR-0001' is used by more than one change folder: private:nautilus-bridge/NBR-0001-duplicate, private:nautilus-bridge/NBR-0001-first-change"],"warnings":[]}
 
 --- stderr
 
