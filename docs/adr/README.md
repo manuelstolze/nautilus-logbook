@@ -24,3 +24,4 @@ Each ADR with its status, as its frontmatter holds it:
 - [ADR 0002: Change documents live in independent volumes](0002-changes-live-in-independent-volumes.md) (accepted)
 - [ADR 0003: Reads push and rebase](0003-reads-push-and-rebase.md) (accepted)
 - [ADR 0004: Repository keys live in a key record](0004-repository-keys-live-in-a-key-record.md) (accepted)
+- [ADR 0005: Key changes keep folders and numbers](0005-key-changes-keep-folders-and-numbers.md) (accepted)
