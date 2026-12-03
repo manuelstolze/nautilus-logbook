@@ -1,4 +1,5 @@
 import type { CheckResult } from "../commands/check.ts";
+import type { KeyAddOptions, KeyAddResult } from "../commands/key-add.ts";
 import type { ListResult } from "../commands/list.ts";
 import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
@@ -23,6 +24,7 @@ import {
   type DocumentKind,
 } from "../domain/change.ts";
 import type { ClaimValues, ImplementationValues } from "../domain/edits.ts";
+import type { KeyRange } from "../domain/key-record.ts";
 import { ERROR_CATEGORIES, ERROR_CODES, exitCodeOf, LogbookError, type ErrorCode } from "../domain/errors.ts";
 import type { ListFilters } from "../domain/records.ts";
 
@@ -51,6 +53,7 @@ export type Command =
   | { name: "sync" }
   | { name: "init"; volumeName: string; path?: string }
   | { name: "volumes" }
+  | ({ name: "key add" } & KeyAddOptions)
   | { name: "describe" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help or for the version. */
@@ -145,6 +148,14 @@ export function parseNewOptions(args: string[]): NewOptions {
   return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
 }
 
+export function parseKeyAddOptions(args: string[]): KeyAddOptions {
+  const { values, rest } = positionals(args);
+  if (values.length !== 1) throw new CommandError("key add requires a key", "usage");
+  const options = parseOptions("key add", rest, ["repo", "volume"]);
+  if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
+  return { key: values[0], repository: options.repo, ...(options.volume === undefined ? {} : { volume: options.volume }) };
+}
+
 /** Parses `<change-id>` with the given number of further positional arguments and options. */
 function parseChangeCommand(
   command: string,
@@ -232,6 +243,12 @@ const WRITE_FIELDS: Record<string, string> = {
   statuses: "the status of each document after the command",
   commit: "the new commit, or null when nothing changed",
   sync: "what the sync pulled, pushed, or warned about, when anything",
+};
+const KEY_RECORD_FIELDS: Record<string, string> = {
+  repository: "the target repository ID",
+  volume: "the volume that holds the repository",
+  key: "the repository's current key",
+  ranges: "the key ranges, each with its key, first change number, and last change number or null when open",
 };
 const READ_ERRORS: ErrorCode[] = ["usage", "external"];
 const CHANGE_WRITE_ERRORS: ErrorCode[] = ["usage", "change-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"];
@@ -514,6 +531,26 @@ export const COMMANDS: CommandSpec[] = [
     parse: changeOnly("release"),
   },
   {
+    name: "key add",
+    usage: "<key> --repo <id> [--volume <name>]",
+    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1.",
+    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
+    options: optionsSchema({
+      repo: text("the target repository ID"),
+      volume: text("the volume for a new target repository"),
+    }, ["repo"]),
+    output: {
+      type: "object",
+      fields: {
+        ...KEY_RECORD_FIELDS,
+        commit: "the new commit, or null when nothing changed",
+        sync: "what the sync pulled, pushed, or warned about, when anything",
+      },
+    },
+    errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
+    parse: (args) => ({ name: "key add", ...parseKeyAddOptions(args) }),
+  },
+  {
     name: "sync",
     usage: "",
     summary: "Pulls and pushes every volume with a remote; failures are warnings.",
@@ -551,7 +588,16 @@ export function helpText(): string {
 /** Parses a command and its arguments, without `--json`. Throws on invalid input. */
 export function parseCommand(args: string[]): Command {
   const [command, ...commandArgs] = args;
-  const spec = COMMANDS.find(({ name }) => name === command);
+  if (command === "key") {
+    const [subcommand, ...subcommandArgs] = commandArgs;
+    const spec = COMMANDS.find(({ name }) => name === `key ${subcommand}`);
+    if (subcommand === undefined || spec === undefined) {
+      const known = COMMANDS.filter(({ name }) => name.startsWith("key ")).map(({ name }) => name.slice(4));
+      throw new CommandError(`key requires a subcommand: ${known.join(", ")}`, "usage");
+    }
+    return spec.parse(subcommandArgs);
+  }
+  const spec = COMMANDS.find(({ name }) => name === command && !name.includes(" "));
   if (spec === undefined) throw new CommandError(`unknown command: ${command}`, "usage");
   return spec.parse(commandArgs);
 }
@@ -619,6 +665,31 @@ export function renderWrite(output: Output, json: boolean, result: WriteResult):
   }
   renderSyncWarnings(output, sync?.warnings ?? []);
   const words = [changeId, `volume=${volume}`, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
+  words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
+  if (sync?.pulled) words.push("pulled");
+  if (sync?.pushed) words.push("pushed");
+  output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+/** A key range as JSON: an open range has `last: null`. */
+function rangeJson(range: KeyRange): { key: string; first: number; last: number | null } {
+  return { key: range.key, first: range.first, last: range.last ?? null };
+}
+
+/** A key range as text: `ABC:1-` when open, `ABC:1-4` when closed. */
+function rangeText(range: KeyRange): string {
+  return `${range.key}:${range.first}-${range.last ?? ""}`;
+}
+
+export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult): number {
+  const { repository, volume, record, commit, sync } = result;
+  if (json) {
+    writeJson(output, { repository, volume, key: record.key, ranges: record.ranges.map(rangeJson), commit, ...syncJson(sync) });
+    return result.exitCode;
+  }
+  renderSyncWarnings(output, sync?.warnings ?? []);
+  const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");

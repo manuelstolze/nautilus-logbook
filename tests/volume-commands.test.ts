@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { check } from "../src/commands/check.ts";
+import { addKey } from "../src/commands/key-add.ts";
 import { createChange } from "../src/commands/new.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
@@ -239,5 +240,31 @@ describe("sync by volume", () => {
     ]);
     assert.match(result.warnings[0], /volume 'work'/);
     assert.ok(privateGit.calls.includes("push"));
+  });
+});
+
+describe("key add across volumes", () => {
+  test("requires --volume for a new repository with more than one volume and writes only there", async () => {
+    const { ports, work, privateStore, workGit, privateGit } = setup();
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "demo" }),
+      failure("choose a volume with --volume; registered volumes: work, private", "usage"),
+    );
+    const result = await addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "demo", volume: "work" });
+    assert.equal(result.volume, "work");
+    assert.notEqual(work.keyRecordText("demo"), null);
+    assert.equal(privateStore.keyRecordText("demo"), null);
+    assert.equal(workGit.commits.length, 1);
+    assert.equal(privateGit.commits.length, 0);
+  });
+
+  test("refuses a key held in another volume", async () => {
+    const { ports, work, privateGit } = setup();
+    work.setKeyRecord("demo", "ABC");
+    await assert.rejects(
+      addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABC", repository: "other", volume: "private" }),
+      failure("repository key 'ABC' is already held by work:demo", "refused"),
+    );
+    assert.equal(privateGit.commits.length, 0);
   });
 });

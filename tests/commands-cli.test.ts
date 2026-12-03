@@ -131,6 +131,101 @@ describe("new", () => {
   });
 });
 
+/** Writes a change folder with draft documents directly into the volume and commits it. */
+async function seedChange(book: Logbook, repository: string, folder: string): Promise<void> {
+  for (const kind of ["spec", "plan"]) {
+    const path = join(book.changes, repository, folder, `${kind}.md`);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, `---\nstatus: draft\n---\n\n# ${kind}\n`);
+  }
+  git(book.changes, "add", ".");
+  git(book.changes, "commit", "--quiet", "-m", `seed ${folder}`);
+}
+
+/** Registers a second, empty volume named `work` next to `private`. */
+async function addWorkVolume(book: Logbook): Promise<string> {
+  const path = join(book.root, "local", "volumes", "work");
+  await mkdir(path, { recursive: true });
+  git(path, "init", "--quiet", "--initial-branch=main");
+  git(path, "commit", "--quiet", "--allow-empty", "-m", "start");
+  await writeFile(
+    join(book.root, "local", "volumes.toml"),
+    `[volumes]\nprivate = ${JSON.stringify(book.changes)}\nwork = ${JSON.stringify(path)}\n`,
+  );
+  return path;
+}
+
+describe("key add", () => {
+  test("creates the repository folder with a key record in a fresh volume and commits it", async () => {
+    await withLogbook(async (book) => {
+      const result = ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private", "--json"]));
+      const output = JSON.parse(result.stdout);
+      assert.deepEqual({ ...output, commit: typeof output.commit }, {
+        repository: "demo",
+        volume: "private",
+        key: "ABC",
+        ranges: [{ key: "ABC", first: 1, last: null }],
+        commit: "string",
+      });
+      assert.equal(
+        await readFile(join(book.changes, "demo", "repository.toml"), "utf8"),
+        'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n',
+      );
+      assert.deepEqual(subjects(book.changes), ["🔧 chore(logbook): record key ABC for demo", "start"]);
+      assert.match(ok(logbook(book, ["key", "add", "ABD", "--repo", "other"])).stdout, /^other volume=private key=ABD ranges=ABD:1- commit [0-9a-f]{7}\n$/);
+    });
+  });
+
+  test("starts the range at the lowest number of existing folders and refuses another key", async () => {
+    await withLogbook(async (book) => {
+      await seedChange(book, "legacy", "XYZ-0003-three");
+      await seedChange(book, "legacy", "XYZ-0007-seven");
+      const refused = logbook(book, ["key", "add", "QQQ", "--repo", "legacy", "--json"]);
+      assert.equal(refused.status, 3);
+      assert.equal(JSON.parse(refused.stdout).error.code, "refused");
+      const result = ok(logbook(book, ["key", "add", "XYZ", "--repo", "legacy", "--json"]));
+      assert.deepEqual(JSON.parse(result.stdout).ranges, [{ key: "XYZ", first: 3, last: null }]);
+      ok(logbook(book, ["check"]));
+    });
+  });
+
+  test("refuses a held key in any volume, an existing record, and an invalid key, and commits nothing", async () => {
+    await withLogbook(async (book) => {
+      const work = await addWorkVolume(book);
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "work"]));
+      const before = { private: subjects(book.changes), work: subjects(work) };
+      for (const args of [
+        ["key", "add", "ABC", "--repo", "other", "--volume", "private"],
+        ["key", "add", "ABD", "--repo", "demo"],
+        ["key", "add", "AB", "--repo", "other", "--volume", "private"],
+      ]) {
+        const result = logbook(book, [...args, "--json"]);
+        assert.equal(result.status, 3, args.join(" "));
+        assert.equal(JSON.parse(result.stdout).error.code, "refused", args.join(" "));
+      }
+      assert.deepEqual({ private: subjects(book.changes), work: subjects(work) }, before);
+      assert.equal(existsSync(join(book.changes, "other")), false);
+    });
+  });
+
+  test("requires --volume for a new repository when more than one volume is registered", async () => {
+    await withLogbook(async (book) => {
+      await addWorkVolume(book);
+      const result = logbook(book, ["key", "add", "ABC", "--repo", "demo"]);
+      assert.equal(result.status, 1);
+      assert.equal(result.stderr, "ERROR: choose a volume with --volume; registered volumes: private, work\n");
+    });
+  });
+
+  test("rejects a missing key, a missing --repo, and an unknown subcommand", async () => {
+    await withLogbook(async (book) => {
+      assert.equal(logbook(book, ["key", "add", "--repo", "demo"]).stderr, "ERROR: key add requires a key\n");
+      assert.equal(logbook(book, ["key", "add", "ABC"]).stderr, "ERROR: key add needs --repo\n");
+      assert.match(logbook(book, ["key", "remove", "ABC"]).stderr, /^ERROR: key requires a subcommand: add/);
+    });
+  });
+});
+
 describe("show --document", () => {
   test("prints the text, or the frontmatter and body as JSON", async () => {
     await withLogbook(async (book) => {

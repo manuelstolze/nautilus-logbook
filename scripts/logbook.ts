@@ -14,6 +14,7 @@ import {
   renderError,
   renderHelp,
   renderInitVolume,
+  renderKeyAdd,
   renderList,
   renderNext,
   renderShow,
@@ -35,6 +36,7 @@ import { approve } from "../src/commands/approve.ts";
 import { check } from "../src/commands/check.ts";
 import { claim } from "../src/commands/claim.ts";
 import { done } from "../src/commands/done.ts";
+import { addKey } from "../src/commands/key-add.ts";
 import { list } from "../src/commands/list.ts";
 import { initVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import { createChange } from "../src/commands/new.ts";
@@ -106,6 +108,8 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       }
       case "new":
         return renderWrite(output, json, await createChange(ports, setting, command));
+      case "key add":
+        return renderKeyAdd(output, json, await addKey(ports, setting, command));
       case "write":
         return renderWrite(output, json, await writeDocument(ports, setting, { ...command, body: await readText(process.stdin) }));
       case "approve":
