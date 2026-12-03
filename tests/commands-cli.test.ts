@@ -226,6 +226,36 @@ describe("key add", () => {
   });
 });
 
+describe("key list", () => {
+  test("lists the record that key add created", async () => {
+    await withLogbook(async (book) => {
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private"]));
+      const result = ok(logbook(book, ["key", "list", "--json"]));
+      assert.deepEqual(JSON.parse(result.stdout), [
+        { repository: "demo", volume: "private", key: "ABC", ranges: [{ key: "ABC", first: 1, last: null }] },
+      ]);
+      assert.equal(ok(logbook(book, ["key", "list"])).stdout, "private:demo key=ABC ranges=ABC:1-\n");
+    });
+  });
+
+  test("filters by --repo and --volume", async () => {
+    await withLogbook(async (book) => {
+      await addWorkVolume(book);
+      ok(logbook(book, ["key", "add", "ABC", "--repo", "demo", "--volume", "private"]));
+      ok(logbook(book, ["key", "add", "WRK", "--repo", "tool", "--volume", "work"]));
+      const keys = (args: string[]) => JSON.parse(ok(logbook(book, ["key", "list", ...args, "--json"])).stdout).map(
+        (entry: { volume: string; repository: string; key: string }) => `${entry.volume}:${entry.repository}=${entry.key}`,
+      );
+      assert.deepEqual(keys([]), ["private:demo=ABC", "work:tool=WRK"]);
+      assert.deepEqual(keys(["--repo", "tool"]), ["work:tool=WRK"]);
+      assert.deepEqual(keys(["--volume", "private"]), ["private:demo=ABC"]);
+      assert.deepEqual(keys(["--repo", "missing"]), []);
+      assert.equal(ok(logbook(book, ["key", "list", "--repo", "missing"])).stdout, "No key records.\n");
+      assert.equal(logbook(book, ["key", "list", "--volume", "nowhere"]).status, 2);
+    });
+  });
+});
+
 describe("show --document", () => {
   test("prints the text, or the frontmatter and body as JSON", async () => {
     await withLogbook(async (book) => {

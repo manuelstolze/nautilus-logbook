@@ -1,5 +1,6 @@
 import type { CheckResult } from "../commands/check.ts";
 import type { KeyAddOptions, KeyAddResult } from "../commands/key-add.ts";
+import type { KeyListFilters, KeyListResult } from "../commands/key-list.ts";
 import type { ListResult } from "../commands/list.ts";
 import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
@@ -54,6 +55,7 @@ export type Command =
   | { name: "init"; volumeName: string; path?: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
+  | ({ name: "key list" } & KeyListFilters)
   | { name: "describe" };
 
 /** Splits off `--json` anywhere in the arguments and detects a request for help or for the version. */
@@ -154,6 +156,14 @@ export function parseKeyAddOptions(args: string[]): KeyAddOptions {
   const options = parseOptions("key add", rest, ["repo", "volume"]);
   if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
   return { key: values[0], repository: options.repo, ...(options.volume === undefined ? {} : { volume: options.volume }) };
+}
+
+export function parseKeyListOptions(args: string[]): KeyListFilters {
+  const options = parseOptions("key list", args, ["repo", "volume"]);
+  return {
+    ...(options.repo === undefined ? {} : { repository: options.repo }),
+    ...(options.volume === undefined ? {} : { volume: options.volume }),
+  };
 }
 
 /** Parses `<change-id>` with the given number of further positional arguments and options. */
@@ -551,6 +561,19 @@ export const COMMANDS: CommandSpec[] = [
     parse: (args) => ({ name: "key add", ...parseKeyAddOptions(args) }),
   },
   {
+    name: "key list",
+    usage: "[--repo <id>] [--volume <name>]",
+    summary: "Lists the key records across volumes: each repository's current key and key ranges.",
+    arguments: positionalSchema([]),
+    options: optionsSchema({
+      repo: text("only the key record of this target repository"),
+      volume: text("only key records in this volume"),
+    }),
+    output: { type: "array", fields: KEY_RECORD_FIELDS },
+    errors: ["usage", "volume-not-found", "external"],
+    parse: (args) => ({ name: "key list", ...parseKeyListOptions(args) }),
+  },
+  {
     name: "sync",
     usage: "",
     summary: "Pulls and pushes every volume with a remote; failures are warnings.",
@@ -694,6 +717,16 @@ export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
   output.stdout(`${words.join(" ")}\n`);
+  return result.exitCode;
+}
+
+export function renderKeyList(output: Output, json: boolean, result: KeyListResult): number {
+  if (json) {
+    writeJson(output, result.records.map(({ repository, volume, key, ranges }) => ({ repository, volume, key, ranges: ranges.map(rangeJson) })));
+  } else if (result.records.length === 0) output.stdout("No key records.\n");
+  else for (const { repository, volume, key, ranges } of result.records) {
+    output.stdout(`${volume}:${repository} key=${key} ranges=${ranges.map(rangeText).join(",")}\n`);
+  }
   return result.exitCode;
 }
 

@@ -15,6 +15,7 @@ import {
   renderHelp,
   renderInitVolume,
   renderKeyAdd,
+  renderKeyList,
   renderList,
   renderNext,
   renderShow,
@@ -37,6 +38,7 @@ import { check } from "../src/commands/check.ts";
 import { claim } from "../src/commands/claim.ts";
 import { done } from "../src/commands/done.ts";
 import { addKey } from "../src/commands/key-add.ts";
+import { listKeys } from "../src/commands/key-list.ts";
 import { list } from "../src/commands/list.ts";
 import { initVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import { createChange } from "../src/commands/new.ts";
@@ -93,6 +95,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       case "list":
       case "show":
       case "next":
+      case "key list":
       case "check": {
         const { warnings } = await syncBeforeRead(ports, setting);
         if (command.name === "check") return renderCheck(output, json, await check(ports), warnings);
@@ -101,6 +104,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
           return renderList(output, json, await list(ports, { repository: command.repository, status: command.status, volume: command.volume }));
         }
         if (command.name === "next") return renderNext(output, json, await next(ports, command));
+        if (command.name === "key list") {
+          return renderKeyList(output, json, await listKeys(ports, { repository: command.repository, volume: command.volume }));
+        }
         if (command.document !== undefined) {
           return renderShowDocument(output, json, await showDocument(ports, command.changeId, command.document));
         }
