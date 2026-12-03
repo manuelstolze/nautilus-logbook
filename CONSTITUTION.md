@@ -1,19 +1,18 @@
 <!--
 Sync Impact Report
 
-4.5.0 (2026-12-03)
-- Version: 4.4.0 → 4.5.0
-- Changed rules: II names the key record, `repository.toml`, as the only file
-  in a repository folder besides its change folders. IV adds recording each
-  repository's key and its key ranges (NLO-0030).
-- Affected guidance: GLOSSARY.md, README.md, docs/structure.md,
-  docs/getting-started.md, and ADR 0004.
+4.6.0 (2026-12-03)
+- Version: 4.5.0 → 4.6.0
+- Changed rules: I adds that rewriting a prerequisite to the same change's
+  current ID after a key change keeps every approval and is allowed on done
+  and abandoned changes (NLO-0031).
+- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and ADR 0005.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.5.0
+Version 4.6.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -25,7 +24,9 @@ Agents draft and edit change documents, but never set `approved` without the cha
 
 Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
-A done or abandoned change is final: only a small fix may still change its documents.
+After a repository's key changes, rewriting a prerequisite to the same change's current ID does not need a new approval either: the ID names the same change, so the rewrite keeps every status, `approved` date, and workflow field (ADR 0005).
+
+A done or abandoned change is final: only a small fix, or a prerequisite rewritten to a current ID after a key change, may still change its documents.
 
 ### II. Change documents live only in volumes
 
