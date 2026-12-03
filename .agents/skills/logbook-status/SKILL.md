@@ -15,7 +15,7 @@ If `logbook` is not found, stop and ask the change owner to link the command as 
 2. Run `logbook show <change-id>`. It prints each document's status. `logbook describe --json` lists every command and error code.
 3. Read the documents with `logbook show <change-id> --document <spec|plan|tasks>` when they exist.
 
-Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 2 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
+Change folders use `<KEY>-<NNNN>-<slug>`. A repository key has 3 to 5 characters and starts with an uppercase letter. The other characters are uppercase letters or digits. Keys prefer 3 characters and use 4 or 5 only when no fitting 3-character key is free. A spec may have an optional `ticket` field. `logbook check` validates its form. It does not contact a tracker.
 
 A spec may also have the implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` ([docs/structure.md](../../../docs/structure.md#documents)). The Bridge records them as facts about the implementation. This skill never changes them.
 

@@ -419,12 +419,16 @@ describe("tickets, keys, change IDs, and folders", () => {
   });
 
   test("matches keys, change IDs, and change folder names", () => {
-    for (const key of ["AB", "N2", "ABCDE"]) assert.ok(KEY.test(key), key);
-    for (const key of ["A", "ABCDEF", "2AB", "ab"]) assert.ok(!KEY.test(key), key);
-    assert.ok(CHANGE_ID.test("NLO-0008"));
-    assert.ok(!CHANGE_ID.test("NLO-8"));
-    assert.ok(CHANGE_NAME.test("NLO-0008-hexagonal-architecture"));
-    for (const name of ["NLO-0008", "NLO-0008-Bad", "NLO-0008-bad_slug", "nlo-0008-x"]) assert.ok(!CHANGE_NAME.test(name), name);
+    for (const key of ["ABC", "N2X", "ABCD", "ABCDE"]) assert.ok(KEY.test(key), key);
+    for (const key of ["A", "AB", "N2", "ABCDEF", "2AB", "ab"]) assert.ok(!KEY.test(key), key);
+    for (const id of ["NLO-0008", "NBR-0001", "NBRI-0001", "NBRID-0001"]) assert.ok(CHANGE_ID.test(id), id);
+    for (const id of ["NLO-8", "NB-0001", "NBRIDG-0001"]) assert.ok(!CHANGE_ID.test(id), id);
+    for (const name of ["NLO-0008-hexagonal-architecture", "NBR-0001-x", "NBRI-0001-x", "NBRID-0001-x"]) {
+      assert.ok(CHANGE_NAME.test(name), name);
+    }
+    for (const name of ["NLO-0008", "NLO-0008-Bad", "NLO-0008-bad_slug", "nlo-0008-x", "NB-0001-x", "NBRIDG-0001-x"]) {
+      assert.ok(!CHANGE_NAME.test(name), name);
+    }
   });
 
   test("checks repository IDs and slugs", () => {
@@ -475,7 +479,9 @@ describe("next change IDs", () => {
   });
 
   test("rejects an invalid key", () => {
-    assert.throws(() => nextChangeId(snapshot({}), "abc"), failure("invalid repository key: abc (expected <KEY>)"));
+    for (const key of ["abc", "NB", "NBRIDG"]) {
+      assert.throws(() => nextChangeId(snapshot({}), key), failure(`invalid repository key: ${key} (expected <KEY>)`));
+    }
   });
 });
 

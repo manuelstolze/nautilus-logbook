@@ -256,6 +256,10 @@ test("next and show reject invalid keys and change IDs", async () => {
     assert.equal(invalidKey.status, 1, invalidKey.stdout + invalidKey.stderr);
     assert.ok(invalidKey.stderr.includes("expected <KEY>"), invalidKey.stderr);
 
+    const shortKey = runCli(fixture, ["next", "NB", "--json"]);
+    assert.equal(shortKey.status, 1, shortKey.stdout + shortKey.stderr);
+    assert.equal(JSON.parse(shortKey.stdout).error.message, "invalid repository key: NB (expected <KEY>)");
+
     const oldForm = runCli(fixture, ["show", "demo-repo/0001"]);
     assert.equal(oldForm.status, 1, oldForm.stdout + oldForm.stderr);
     assert.ok(oldForm.stderr.includes("<KEY>-<NNNN>"), oldForm.stderr);
@@ -887,22 +891,22 @@ test("--version prints the module and the version from package.json", async () =
   await withFixture(async (fixture) => {
     const text = runCli(fixture, ["--version"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.equal(text.stdout, "logbook 1.3.0\n");
+    assert.equal(text.stdout, "logbook 1.4.0\n");
     const json = runCli(fixture, ["--version", "--json"]);
     assert.equal(json.status, 0, json.stdout + json.stderr);
-    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.3.0" });
-    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.3.0");
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "1.4.0" });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.4.0");
 
     const manifest = join(fixture.root, "package.json");
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.3.0"', '"version": "1.2.3"'));
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "1.4.0"', '"version": "1.2.3"'));
     assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
     assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
   });
 });
 
-test("package.json starts the Logbook at version 1.3.0", async () => {
+test("package.json starts the Logbook at version 1.4.0", async () => {
   const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
-  assert.equal(manifest.version, "1.3.0");
+  assert.equal(manifest.version, "1.4.0");
 });
 
 /** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */

@@ -56,6 +56,18 @@ describe("describe", () => {
     assert.match(result.stdout, /\nError codes:\n  usage \(exit 1\): /);
   });
 
+  test("shows the 3-to-5-character pattern for every key and change ID", () => {
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const patterns = [...described.stdout.matchAll(/"pattern":"([^"]*)"/g)].map(([, pattern]) => pattern);
+    const keyPatterns = patterns.filter((pattern) => pattern.includes("[A-Z][A-Z0-9]{"));
+    assert.ok(keyPatterns.length > 0);
+    for (const pattern of keyPatterns) assert.ok(pattern.includes("[A-Z][A-Z0-9]{2,4}"), pattern);
+    assert.ok(patterns.includes("^[A-Z][A-Z0-9]{2,4}$"));
+    assert.ok(patterns.includes("^(?<key>[A-Z][A-Z0-9]{2,4})-(?<number>[0-9]{4})$"));
+    assert.ok(!described.stdout.includes("{1,4}"));
+  });
+
   test("refuses arguments", () => {
     const result = run(["describe", "extra", "--json"]);
     assert.equal(result.status, 1);
@@ -111,7 +123,7 @@ describe("command table", () => {
   });
 
   test("says that abandon needs an open change and clears its queue and claim", () => {
-    const description = describeModule({ module: "logbook", version: "1.3.0" });
+    const description = describeModule({ module: "logbook", version: "1.4.0" });
     const abandon = description.commands.find(({ name }) => name === "abandon")!;
     assert.equal(abandon.summary, "Abandons an open change with a reason and clears its queue and claim.");
   });

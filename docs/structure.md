@@ -53,7 +53,7 @@ nautilus-logbook/
 - `local/volumes.toml` registers each volume by name on this machine. A volume can use the default `local/volumes/<name>/` folder, or any absolute or Logbook-root-relative path.
 - A volume is an independent Git repository. The Logbook commits each change there and keeps each volume's history and remote separate.
 - `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. It is a folder inside that repository's volume. Any kebab-case name is valid, including tool folder names such as `docs`.
-- `<KEY>` is the repository key: 2 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits.
+- `<KEY>` is the repository key: 3 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits. Prefer 3 characters; use 4 or 5 only when no fitting 3-character key is free.
 - `<KEY>-<NNNN>` is the change ID. The number is four digits, starts at `0001`, and is counted per key. A change ID is unique across the Logbook.
 - `<slug>` is lowercase kebab-case and names the change, for example `commit-symbolic-links`.
 - A change folder holds only `spec.md`, `plan.md`, and `tasks.md`. Lasting knowledge found while preparing a change belongs in `nautilus-library`, and the specification can link to it. Reasons for the chosen approach belong in the specification or plan.
