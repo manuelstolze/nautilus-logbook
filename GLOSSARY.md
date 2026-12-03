@@ -27,8 +27,12 @@ _Avoid_: Claim (for this marker)
 The address of a change's documents on its volume's remote: the remote URL without credentials, a commit the remote has, and each document's path relative to the volume's root. `show --json` returns it as `remote_location`.
 
 **Change ID**:
-The repository key followed by a number, for example `NBR-0001`. The number counts per repository key across every repository that holds or held it: the next one is the highest number used with the key plus 1. It is unique across the Logbook and never taken from a ticket.
+The repository key followed by a number, for example `NBR-0001`. The ID follows the repository's current key: after a key change, the change keeps its number under the new key, and its earlier IDs become former change IDs. The number counts per repository key across every repository that holds or held it: the next one is the highest number used with the key plus 1. It is unique across the Logbook and never taken from a ticket.
 _Avoid_: Change number, ticket number
+
+**Former change ID**:
+An earlier ID of a change, under a former key of its repository, for example `ABC-0001` after `ABC` changed to `XYZ`. It resolves to the same change in every command, and `list` and `show` return it in `former_ids`.
+_Avoid_: Old ID, alias
 
 **Ticket**:
 An issue in an external tracker, such as Jira, that a change refers to. A change has at most one ticket, and many changes have none.
@@ -42,8 +46,11 @@ _Avoid_: Repository (unqualified), project, repo
 The name that identifies a target repository, in lowercase kebab-case, for example `nautilus-bridge`. It is taken from Charts or, when Charts has none, chosen by the change owner.
 
 **Repository key**:
-The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It has 3 to 5 characters: an uppercase letter followed by uppercase letters or digits. 3 characters are preferred; 4 or 5 are used only when no fitting 3-character key is free. It is chosen by the change owner and recorded in the repository's key record before or with its first change, and it is unique across all volumes.
+The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It has 3 to 5 characters: an uppercase letter followed by uppercase letters or digits. 3 characters are preferred; 4 or 5 are used only when no fitting 3-character key is free. It is chosen by the change owner and recorded in the repository's key record before or with its first change, and it is unique across all volumes. It can change with `logbook key change`: a change keeps its number and its folder, whose name keeps the key it was created with, and numbers count per key.
 _Avoid_: Prefix, project key
+
+**Former key**:
+A key a repository held before its current one, kept as a closed key range so that its former change IDs resolve. Another repository takes it only with reuse (`--reuse`), starting after the highest number ever used with it.
 
 **Key record**:
 A repository's record of its current key and its key ranges, kept in the repository's folder in its volume as `repository.toml`. `logbook key add` creates it.
