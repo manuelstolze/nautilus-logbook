@@ -2,6 +2,16 @@
 
 nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Read [the README](./README.md), [the constitution](./CONSTITUTION.md), and [the structure](./docs/structure.md) before contributing. The constitution's rules are mandatory; this guide holds the conventions.
 
+| Document | Holds |
+| --- | --- |
+| [README.md](./README.md) | What the Logbook is, setup, and the commands |
+| [CONSTITUTION.md](./CONSTITUTION.md) | The mandatory rules |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Conventions, checks, versions, and commit messages |
+| [GLOSSARY.md](./GLOSSARY.md) | The terms |
+| [docs/structure.md](./docs/structure.md) | The layout, statuses, lifecycle, and commands |
+| [AGENTS.md](./AGENTS.md) | The entry point for coding agents |
+| [CLAUDE.md](./CLAUDE.md) | A symlink to `AGENTS.md` for Claude Code |
+
 ## Scope and change discipline
 
 - Keep changes small, focused, and easy to review.
