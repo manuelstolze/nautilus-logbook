@@ -6,6 +6,8 @@ The Logbook owns the document format: layout, templates, statuses, and checks. `
 
 Architecture decision records (ADRs) are not part of the Logbook. They live in each repository's own `docs/adr/`. Decisions about Nautilus as a whole live in the `docs/adr/` of the affected module.
 
+New here? [Getting started](getting-started.md) takes you from `git clone` to a first change.
+
 ## Terms
 
 [GLOSSARY.md](../GLOSSARY.md) defines the terms used here.

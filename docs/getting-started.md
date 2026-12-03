@@ -1,0 +1,121 @@
+# Getting started
+
+This guide takes you from cloning the Logbook to a first checked change. It covers the first machine and every further machine that uses the same volume.
+
+The examples use the volume name `work`, the repository ID `shop-storefront`, the change key `ABC`, and the remote `https://example.com/logbook-work.git`. Replace them with your own names. The output shown is what Logbook prints; commit hashes differ on your machine.
+
+## Before you start
+
+You need:
+
+- **Node 26 or later.** `package.json` requires it in `engines`. With an older Node, `logbook` stops with the error code `unsupported-runtime`.
+- **Git** on `PATH`.
+- **Optionally, an empty Git remote for the volume**, for example a new repository on your Git host with no README and no first commit. Without a remote, the volume works locally but does not sync between machines. Do not put credentials in the remote URL; use your usual Git credential setup.
+
+The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. The Logbook source repository ignores everything under `local/`, so volumes and the volume registry (`local/volumes.toml`) stay on your machine. See [docs/structure.md](structure.md) for the layout.
+
+## Set up the Logbook
+
+Clone the repository, install the dependencies, and link the `logbook` command:
+
+```bash
+git clone https://github.com/manuelstolze/nautilus-logbook.git
+cd nautilus-logbook
+npm ci
+mkdir -p ~/.local/bin
+ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
+logbook --version
+```
+
+`logbook --version` prints the version, for example `logbook 1.2.0`. Make sure `~/.local/bin` is on your `PATH`. Do not use `npm link`.
+
+Run the commands below from the Logbook root, the folder you cloned.
+
+Before you register a volume, `npm run check` still succeeds. It warns that no volume exists, and that is not an error:
+
+```text
+WARNING: no volumes are registered. Create one with: logbook init <name>
+OK: Logbook is valid
+```
+
+## First machine
+
+1. Create the volume. Clone the empty remote into `local/volumes/work`, then register that folder:
+
+   ```bash
+   git clone https://example.com/logbook-work.git local/volumes/work
+   logbook init work local/volumes/work
+   ```
+
+   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work`. Logbook then creates the Git repository `local/volumes/work` itself.
+
+2. Create a first change. The repository ID, `shop-storefront` here, is the name of the repository the change targets:
+
+   ```bash
+   logbook new ABC --repo shop-storefront --slug add-search --title "Add search to the storefront"
+   ```
+
+   Logbook fills the templates, commits them in the volume, and prints `ABC-0001 volume=work spec=draft plan=draft commit f80ee92`. With a remote, the line ends with `pushed`.
+
+3. Write the specification. `logbook write` reads the document text from standard input:
+
+   ```bash
+   printf '# Specification: Add search to the storefront\n\n## Problem and outcome\n\nShoppers find products by name.\n' | logbook write ABC-0001 spec
+   ```
+
+   Logbook prints `ABC-0001 volume=work spec=draft plan=draft commit 7c7377e`. A real specification follows the template in `templates/spec.md`.
+
+4. Check the Logbook and find the change again:
+
+   ```bash
+   logbook check
+   logbook list
+   logbook show ABC-0001 --document spec
+   ```
+
+   `check` prints `OK: Logbook is valid`. `list` prints `work:shop-storefront/ABC-0001-add-search spec=draft plan=draft tasks=missing`. `show` prints the document.
+
+5. Confirm the registration:
+
+   ```bash
+   logbook volumes
+   ```
+
+   It prints one line per volume. After the first change, it prints `work repositories=1 changes=1 git=yes upstream=yes`. Without a remote it prints `upstream=no`. Run it only after the first change: a volume cloned from an empty remote has no commit yet, and `volumes` fails until `logbook new` creates one.
+
+6. When you approve a change, record it. Only the change owner approves; see [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves):
+
+   ```bash
+   logbook approve ABC-0001 spec plan
+   ```
+
+   Logbook prints `ABC-0001 volume=work spec=approved plan=approved commit cd61737`.
+
+## Further machine
+
+On every further machine, clone the volume from its remote instead of creating it. Set up the Logbook first, as in [Set up the Logbook](#set-up-the-logbook).
+
+1. Clone the volume and register it:
+
+   ```bash
+   git clone https://example.com/logbook-work.git local/volumes/work
+   logbook init work local/volumes/work
+   ```
+
+2. Check the result:
+
+   ```bash
+   logbook check
+   logbook list
+   ```
+
+   `check` prints `OK: Logbook is valid`, and `list` shows the changes that arrived with the clone.
+
+Do not copy `local/volumes.toml` between machines. Each Logbook checkout keeps its own registry. `logbook sync` syncs every volume at once; it prints `work: nothing to do` when the volume is up to date and `work: no remote` when it has no remote.
+
+## Next steps
+
+- Read [docs/structure.md](structure.md) for the layout, document fields, statuses, and every `logbook` command.
+- Run `logbook describe --json` for the full command contract.
+- Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you change the Logbook itself.
+- Specifying, planning, and implementing changes with an agent is the job of the companion module `nautilus-bridge`, which is not public yet.
