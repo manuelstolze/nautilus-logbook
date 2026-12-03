@@ -16,6 +16,24 @@ $ logbook "show" "NBR-0001" "--json"
 
 --- exit: 0
 
+## former ID after a key change
+$ logbook "show" "NBR-0001"
+--- stdout
+private:nautilus-bridge/NBR-0001-first-change id=NBX-0001 former-ids=NBR-0001 spec=approved:nautilus-bridge/NBR-0001-first-change/spec.md plan=approved:nautilus-bridge/NBR-0001-first-change/plan.md tasks=approved:nautilus-bridge/NBR-0001-first-change/tasks.md
+
+--- stderr
+
+--- exit: 0
+
+## former ID after a key change (--json)
+$ logbook "show" "NBR-0001" "--json"
+--- stdout
+{"id":"NBX-0001","former_ids":["NBR-0001"],"volume":"private","key":"NBX","ticket":null,"remote":null,"branch":null,"merge_request":null,"merge_request_status":null,"harness_type":null,"harness_model":null,"review_request":false,"prerequisites":[],"queued":true,"claimed_by":null,"target_machine":"laptop-1","repository":"nautilus-bridge","number":"0001","slug":"first-change","path":"nautilus-bridge/NBR-0001-first-change","documents":{"spec":{"status":"approved","path":"nautilus-bridge/NBR-0001-first-change/spec.md"},"plan":{"status":"approved","path":"nautilus-bridge/NBR-0001-first-change/plan.md"},"tasks":{"status":"approved","path":"nautilus-bridge/NBR-0001-first-change/tasks.md"}},"remote_location":null}
+
+--- stderr
+
+--- exit: 0
+
 ## change without tasks
 $ logbook "show" "NBR-0002"
 --- stdout

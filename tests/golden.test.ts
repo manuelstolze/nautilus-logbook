@@ -123,6 +123,7 @@ const removeVolume = async ({ root }: Fixture) => {
 const CASES: Record<string, Case[]> = {
   list: [
     { name: "all changes", argv: ["list"] },
+    { name: "after a key change", argv: ["list", "--repo", "nautilus-bridge"], setup: ({ root }) => renameBridgeKey(root) },
     { name: "repository filter", argv: ["list", "--repo", "nautilus-logbook"] },
     { name: "status filter", argv: ["list", "--status", "approved"] },
     { name: "done status filter", argv: ["list", "--status", "done"] },
@@ -158,6 +159,7 @@ const CASES: Record<string, Case[]> = {
   ],
   show: [
     { name: "change with tasks", argv: ["show", "NBR-0001"] },
+    { name: "former ID after a key change", argv: ["show", "NBR-0001"], setup: ({ root }) => renameBridgeKey(root) },
     { name: "change without tasks", argv: ["show", "NBR-0002"] },
     { name: "change with ticket and implementation fields", argv: ["show", "NBR-0004"] },
     { name: "abandoned change", argv: ["show", "NLO-0001"] },
