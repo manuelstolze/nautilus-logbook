@@ -56,7 +56,7 @@ ticket: ABC-12345
 
 ## Use
 
-Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). From this repository, the `logbook-status` skill handles these requests:
+Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, the `logbook-status` skill handles these requests:
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
@@ -101,6 +101,8 @@ Use `logbook queue <change-id> --machine <name>` to record a target machine in `
 
 ## Setup
 
+New to the Logbook? [docs/getting-started.md](docs/getting-started.md) takes you from `git clone` to a first change. The commands below assume the Nautilus layout with `$NAUTILUS_HOME`.
+
 ```bash
 cd "$NAUTILUS_HOME/nautilus-logbook"
 npm ci
@@ -137,7 +139,15 @@ On Windows, before cloning, turn on Developer Mode and run `git config --global 
 
 [CONSTITUTION.md](CONSTITUTION.md) holds the Logbook's mandatory rules, including what the Logbook is and is not responsible for.
 
+## Support
+
+- Fixes go only into the latest release.
+- Issues and pull requests are reviewed as time allows. There is no response-time promise.
+- The [LICENSE](LICENSE) states the terms of use, [SECURITY.md](SECURITY.md) explains how to report a vulnerability privately, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) sets the rules for the community.
+
 ## More
+
+- [docs/getting-started.md](docs/getting-started.md): from `git clone` to a first change.
 
 - [docs/structure.md](docs/structure.md): layout, document fields, statuses, the flow, and the `logbook` command in detail.
 - [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.
