@@ -18,6 +18,7 @@ import {
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
+import { parseKeyRecord, renderKeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
@@ -464,6 +465,42 @@ describe("tickets, keys, change IDs, and folders", () => {
       "volume private: key 'ABC' is used in more than one repository: private:repo-a, private:repo-b",
       "volume private: change ID 'ABC-0001' is used by more than one change folder: private:repo-a/ABC-0001-one, private:repo-a/ABC-0001-two",
     ]);
+  });
+});
+
+describe("key records", () => {
+  test("renders one open range and parses it back unchanged", () => {
+    const record = { key: "ABC", ranges: [{ key: "ABC", first: 1 }] };
+    const text = renderKeyRecord(record);
+    assert.equal(text, 'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n');
+    assert.deepEqual(parseKeyRecord(text), { record });
+  });
+
+  test("parses closed ranges, comments, and CRLF line endings", () => {
+    const text = '# keys\r\nkey = "NEW"\r\n[[ranges]]\r\nkey = "OLD"\r\nfirst = 1\r\nlast = 4\r\n[[ranges]]\r\nkey = "NEW"\r\nfirst = 5\r\n';
+    const record = { key: "NEW", ranges: [{ key: "OLD", first: 1, last: 4 }, { key: "NEW", first: 5 }] };
+    assert.deepEqual(parseKeyRecord(text), { record });
+    assert.deepEqual(parseKeyRecord(renderKeyRecord(record)), { record });
+  });
+
+  test("returns a readable error for each malformed record instead of throwing", () => {
+    const cases: Array<[string, string]> = [
+      ["[[ranges]]\nkey = \"ABC\"\nfirst = 1\n", "the record has no key"],
+      ['key = "AB"\n[[ranges]]\nkey = "AB"\nfirst = 1\n', "the record key 'AB' is not a valid repository key (expected <KEY>)"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\n', "key range 1 has no first number"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = "one"\n', "key range 1 first must be a number from 1 to 9999"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 0\n', "key range 1 first must be a number from 1 to 9999"],
+      ['key = "ABC"\nkey: ABC\n', "unknown syntax on line 2: key: ABC"],
+      ['key = "ABC"\n[ranges]\n', "unknown syntax on line 2: [ranges]"],
+      ['key = "ABC"\n', "the record has no key range"],
+      ['key = "ABC"\nname = "x"\n', "unknown field 'name'"],
+      ['key = "ABC"\nkey = "ABD"\n', "field 'key' appears more than once on line 2"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 1\nlast = 4\n', "the record must have exactly one open key range, found 0"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABD"\nfirst = 1\n', "the open key range uses 'ABD', not the current key 'ABC'"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 5\nlast = 4\n[[ranges]]\nkey = "ABC"\nfirst = 9\n', "key range 1 ends before it starts"],
+      ['key = "ABC"\n[[ranges]]\nkey = "ABC"\nfirst = 1\nlast = 4\n[[ranges]]\nkey = "ABC"\nfirst = 3\n', "key ranges of 'ABC' overlap"],
+    ];
+    for (const [text, error] of cases) assert.deepEqual(parseKeyRecord(text), { error }, text);
   });
 });
 
