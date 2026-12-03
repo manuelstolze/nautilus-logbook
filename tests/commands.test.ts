@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { abandon } from "../src/commands/abandon.ts";
 import { check } from "../src/commands/check.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
@@ -424,6 +425,28 @@ describe("write and abandon on a finished change", () => {
     assert.equal(result.statuses.spec, "done");
     assert.equal(store.text(SPEC), `---\n${DONE}\n---\n\n# Fixed\n`);
     assert.equal(git.commits.length, 1);
+  });
+
+  test("abandon refuses a done or abandoned change and makes no commit", async () => {
+    for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
+      const { store, git, ports } = setup(spec);
+      await assert.rejects(
+        abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" }),
+        refusedWith(`cannot abandon NLO-0002: it is ${status}`),
+      );
+      assert.equal(store.text(SPEC), documentText(spec));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
+  test("abandon clears the queue, target machine, and claim in one commit", async () => {
+    const fields = "\nremote: https://example.com/x.git\nbranch: feat/x";
+    const { store, git, ports } = setup(`status: approved\napproved: 2026-11-01${fields}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`);
+    const result = await abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" });
+    assert.equal(result.statuses.spec, "abandoned");
+    assert.equal(store.text(SPEC), documentText(`status: abandoned${fields}\nreason: Not needed`));
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🚫 chore(logbook): abandon NLO-0002"]);
   });
 });
 

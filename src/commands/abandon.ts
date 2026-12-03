@@ -4,7 +4,7 @@ import { changeTexts } from "../domain/records.ts";
 import type { SyncSetting } from "./sync.ts";
 import { documentFiles, runWrite, type WritePorts, type WriteResult } from "./write-flow.ts";
 
-/** Abandons a change from any status with a one-line reason. */
+/** Abandons an open change with a one-line reason and clears its queue and claim. */
 export async function abandon(
   ports: WritePorts,
   setting: SyncSetting,

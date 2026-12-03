@@ -159,10 +159,21 @@ export function markDone(changeId: string, texts: ChangeTexts): NewTexts {
   return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "status", "done")) };
 }
 
-/** Abandons a change from any status with a one-line reason. */
+/** The workflow fields that abandoning a change removes: its queue and claim. */
+const QUEUE_AND_CLAIM_FIELDS = ["queued", "target-machine", "claimed-by"] as const;
+
+/**
+ * Abandons an open change with a one-line reason. It removes the approval
+ * date and the queue and claim fields, and keeps the implementation fields.
+ */
 export function abandon(changeId: string, texts: ChangeTexts, reason: string | undefined): NewTexts {
   const line = requireOneLine("--reason", reason);
-  const spec = withStatus(parts(changeId, texts, "spec"), "abandoned");
+  requireOpen(changeId, texts, "abandon");
+  let spec = withStatus(parts(changeId, texts, "spec"), "abandoned");
+  const fields = documentFields(spec);
+  for (const field of QUEUE_AND_CLAIM_FIELDS) {
+    if (fields[field] !== undefined) spec = removeField(spec, field);
+  }
   return { spec: joinDocument(setField(spec, "reason", line)) };
 }
 

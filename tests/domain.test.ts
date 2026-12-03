@@ -637,6 +637,28 @@ describe("edits", () => {
     assert.throws(() => abandon(ID, texts(approved(), approved()), "two\nlines"), CommandError);
   });
 
+  test("abandon refuses a done or abandoned change", () => {
+    assert.throws(
+      () => abandon(ID, texts("status: done\napproved: 2026-11-01", approved()), "Not needed"),
+      failure(`cannot abandon ${ID}: it is done`, "refused"),
+    );
+    assert.throws(
+      () => abandon(ID, texts("status: abandoned\nreason: x", "status: draft"), "Not needed"),
+      failure(`cannot abandon ${ID}: it is abandoned`, "refused"),
+    );
+  });
+
+  test("abandon removes the queue, target machine, and claim and keeps the remote and branch", () => {
+    const current = texts(
+      `${approved()}\nremote: https://example.com/a.git\nbranch: feat/x\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`,
+      approved(),
+      approved("2026-11-02"),
+    );
+    assert.deepEqual(abandon(ID, current, "Not needed"), {
+      spec: doc("status: abandoned\nremote: https://example.com/a.git\nbranch: feat/x\nreason: Not needed"),
+    });
+  });
+
   test("recordFields sets only implementation fields and keeps status and approval", () => {
     const current = texts(approved(), approved());
     const branch = recordFields(ID, current, { remote: "https://example.com/a.git", branch: "feat/x" });
