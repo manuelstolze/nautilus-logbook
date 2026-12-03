@@ -51,3 +51,7 @@ export function claimMessage(changeId: string, machine: string): string {
 export function releaseMessage(changeId: string): string {
   return `🔧 chore(logbook): release ${changeId} claim`;
 }
+
+export function keyRecordMessage(key: string, repository: string): string {
+  return `🔧 chore(logbook): record key ${key} for ${repository}`;
+}

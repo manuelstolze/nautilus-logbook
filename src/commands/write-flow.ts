@@ -1,6 +1,7 @@
 import { CommandError, documentFile, DOCUMENTS, type DocumentKind } from "../domain/change.ts";
 import { LogbookError, rewrap } from "../domain/errors.ts";
 import type { NewTexts } from "../domain/edits.ts";
+import { KEY_RECORD_FILE, renderKeyRecord } from "../domain/key-record.ts";
 import { findChange } from "../domain/records.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
 import { checkLogbook } from "../domain/validation.ts";
@@ -20,13 +21,28 @@ import {
 } from "./sync.ts";
 
 export type WritePorts = VolumePorts;
-/** What a write command changes: document texts relative to one volume and a commit message. */
-export type WritePlan = {
-  changeId: string;
+/**
+ * What a write changes: files relative to one volume, documents or key records
+ * (`<repository-id>/repository.toml`), and a commit message.
+ */
+export type VolumeWritePlan = {
   files: Array<{ path: string; text: string }>;
   message: string;
   /** Checks the edit's rules again when a rejected push rebased the new commit onto other commits. */
   verify?: RebaseCheck;
+};
+/** What a write command on a change changes. */
+export type WritePlan = VolumeWritePlan & { changeId: string };
+/** The outcome of a write in one volume, with the snapshot after it. */
+export type VolumeWriteResult = {
+  volume: string;
+  /** The paths the write changed, relative to the volume. Empty when nothing changed. */
+  paths: string[];
+  /** The new commit, or null when nothing changed. */
+  commit: string | null;
+  /** What the sync did, or null when the write did not sync. */
+  sync: SyncReport | null;
+  after: Snapshot;
 };
 export type WriteResult = {
   exitCode: 0;
@@ -65,7 +81,20 @@ export function documentFiles(repository: string, folder: string, texts: NewText
   }));
 }
 
+/** Whether a path relative to a volume is a key record. */
+function isKeyRecord(path: string): boolean {
+  return path.endsWith(`/${KEY_RECORD_FILE}`);
+}
+
 function currentText(snapshot: Snapshot, volume: string, path: string): string | null {
+  if (isKeyRecord(path)) {
+    const repositoryId = path.slice(0, -KEY_RECORD_FILE.length - 1);
+    const repository = snapshot.repositories.find((candidate) => candidate.volume === volume && candidate.name === repositoryId);
+    if (repository?.keyRecordError !== undefined) {
+      throw new CommandError(`the key record of ${volume}:${repositoryId} is malformed: ${repository.keyRecordError}`, "refused");
+    }
+    return repository?.keyRecord === undefined ? null : renderKeyRecord(repository.keyRecord);
+  }
   const [repository, folder, file] = path.split("/");
   const kind = file.replace(/\.md$/, "") as DocumentKind;
   const document = snapshot.repositories
@@ -109,6 +138,33 @@ export async function runWrite(
   edit: (snapshot: Snapshot) => WritePlan | Promise<WritePlan>,
   options: WriteFlowOptions = {},
 ): Promise<WriteResult> {
+  let changeId = "";
+  const result = await runVolumeWrite(ports, setting, async (snapshot) => {
+    const plan = await edit(snapshot);
+    changeId = plan.changeId;
+    return plan;
+  }, options);
+  const record = findChange(result.after, changeId);
+  const statuses: Partial<Record<DocumentKind, string>> = {};
+  for (const kind of DOCUMENTS) {
+    if (record.documents[kind].status !== "missing") statuses[kind] = record.documents[kind].status;
+  }
+  const documents = DOCUMENTS.filter((kind) => result.paths.some((path) => path.endsWith(`/${kind}.md`)));
+  return { exitCode: 0, changeId, volume: result.volume, documents, statuses, commit: result.commit, sync: result.sync };
+}
+
+/**
+ * Runs a write in one volume under its lock and sync rules: the volume of
+ * `options.changeId`, or the chosen or only volume. It writes documents and
+ * key records, checks the Logbook, commits, and pushes; a failed check or
+ * commit leaves the files as they were.
+ */
+export async function runVolumeWrite(
+  ports: WritePorts,
+  setting: SyncSetting,
+  edit: (snapshot: Snapshot) => VolumeWritePlan | WritePlan | Promise<VolumeWritePlan | WritePlan>,
+  options: WriteFlowOptions = {},
+): Promise<VolumeWriteResult> {
   const initial = await loadSnapshot(ports);
   const volumeName = options.changeId === undefined
     ? options.volume ?? (ports.volumes.length === 1 ? ports.volumes[0].name : undefined)
@@ -140,12 +196,16 @@ export async function runWrite(
       }
       const previous = paths.map((path) => ({ path, text: currentText(before, volume.name, path) }));
       const errorsBefore = checkLogbook(before).errors;
-      await volume.store.writeDocuments(changed);
+      await volume.store.writeDocuments(changed.filter((file) => !isKeyRecord(file.path)));
       try {
+        for (const file of changed.filter((candidate) => isKeyRecord(candidate.path))) {
+          await volume.store.writeKeyRecord(file.path.slice(0, -KEY_RECORD_FILE.length - 1), file.text);
+        }
         const added = checkLogbook(await loadSnapshot(ports)).errors.filter((error) => !errorsBefore.includes(error));
         if (added.length > 0) {
           const message = [`logbook check fails after the write in volume '${volume.name}'; nothing was changed:`, ...added].join("\n");
-          throw new LogbookError("invalid-document", message, { change_id: plan.changeId, volume: volume.name, errors: added });
+          const change = "changeId" in plan ? { change_id: plan.changeId } : {};
+          throw new LogbookError("invalid-document", message, { ...change, volume: volume.name, errors: added });
         }
         const committed = await volume.git.commit(paths, plan.message);
         if (committed.type === "failed") throw new CommandError(`cannot commit in volume '${volume.name}': ${committed.message}`, "external");
@@ -167,12 +227,6 @@ export async function runWrite(
       if (commit !== null) commit = await volume.git.head();
     }
 
-    const record = findChange(await loadSnapshot(ports), plan.changeId);
-    const statuses: Partial<Record<DocumentKind, string>> = {};
-    for (const kind of DOCUMENTS) {
-      if (record.documents[kind].status !== "missing") statuses[kind] = record.documents[kind].status;
-    }
-    const documents = DOCUMENTS.filter((kind) => paths.some((path) => path.endsWith(`/${kind}.md`)));
-    return { exitCode: 0, changeId: plan.changeId, volume: volume.name, documents, statuses, commit, sync: syncing ? report : null };
+    return { volume: volume.name, paths, commit, sync: syncing ? report : null, after: await loadSnapshot(ports) };
   });
 }
