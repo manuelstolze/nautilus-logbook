@@ -272,7 +272,7 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 - No volume is registered. The warning names `logbook init <name>`.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
-Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume.
+Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The one exception is [Resolving a diverged volume](#resolving-a-diverged-volume), which only the change owner runs.
 
 ### Errors and exit codes
 
@@ -358,6 +358,21 @@ The Logbook syncs each registered volume with its own remote when that volume ha
 
 Warnings go to standard error in text output. `check --json` adds them to its `warnings`.
 
+#### Resolving a diverged volume
+
+A volume diverges when its local commits and its remote both have commits the other lacks. The Logbook rebases once by itself. When that rebase conflicts, it aborts the rebase and leaves the volume as it was: a write command stops, and a read or `logbook sync` warns with the volume name and the reason. The Logbook does not resolve the conflict.
+
+This recipe is the one exception to "no Git in a volume". Only the change owner runs it, never an agent. Agents stop and name the volume and the warning to the change owner.
+
+1. Find the volume's path in `local/volumes.toml` of the Logbook root, or use `local/volumes/<name>/`. Make sure no `logbook` command is running.
+2. Run `git -C <volume> status`. If a rebase is still in progress, run `git -C <volume> rebase --abort`.
+3. Run `git -C <volume> fetch`, then `git -C <volume> log --oneline --left-right HEAD...@{upstream}` to see the local commits (`<`) and the remote commits (`>`).
+4. Run `git -C <volume> rebase @{upstream}`. For each conflicting document, keep the text both sides meant, run `git -C <volume> add <document>`, and run `git -C <volume> rebase --continue`. To give up instead, run `git -C <volume> rebase --abort`.
+5. Run `logbook check`. It must pass.
+6. Run `logbook sync` to push the rebased commits. Never force-push.
+
+If the resolved text changes the meaning of an approved document, the change owner sets it back to draft with `logbook write` without `--fix` and approves it again.
+
 #### Claims
 
 A claim keeps two machines from delegating the same change. The claiming machine does not have to match `target-machine`. A claim counts only once it is pushed to the remote of the change's volume, so `claim` syncs more strictly than the other write commands:
@@ -394,8 +409,7 @@ logbook init work
 logbook volumes
 ```
 
-Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume.
-
+Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The one exception is [Resolving a diverged volume](#resolving-a-diverged-volume).
 ## Not in version 1
 
 - Beads or any other task tracking.
