@@ -110,6 +110,12 @@ describe("command table", () => {
     }
   });
 
+  test("says that abandon needs an open change and clears its queue and claim", () => {
+    const description = describeModule({ module: "logbook", version: "1.3.0" });
+    const abandon = description.commands.find(({ name }) => name === "abandon")!;
+    assert.equal(abandon.summary, "Abandons an open change with a reason and clears its queue and claim.");
+  });
+
   test("covers each specific code of a caller-relevant case in at least one command", () => {
     const used = new Set(COMMANDS.flatMap(({ errors }) => errors));
     for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime")) assert.ok(used.has(code as never), code);

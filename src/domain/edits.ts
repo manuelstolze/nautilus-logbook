@@ -96,10 +96,12 @@ export function newChange(
 }
 
 /**
- * Replaces a document's body and keeps its frontmatter. Writing to an approved
- * document sets every approved document of the change back to draft and
- * removes the queue flag, unless `fix` names a small fix. A missing task list
- * is created as a draft.
+ * Replaces a document's body and keeps its frontmatter. Without `fix`, it
+ * refuses a done or abandoned change, and writing to an approved document
+ * sets every approved document of the change back to draft and removes the
+ * queue flag and target machine. With `fix`, which names a small fix, it
+ * keeps every status, date, and field. A missing task list is created as a
+ * draft.
  */
 export function writeBody(
   changeId: string,
@@ -183,8 +185,8 @@ const BRANCH_FIELDS = new Set<ImplementationField>(["remote", "branch", "harness
 /**
  * Sets implementation fields in the specification and keeps its status and
  * approval date. `merge request` names a change beyond `remote`, `branch`,
- * `harness-type`, and `harness-model`. The model and review request can be
- * removed with their reserved values. Refuses invalid values before any write.
+ * and `harness-type`. The model and review request can be removed with their
+ * reserved values. Refuses invalid values before any write.
  */
 export function recordFields(
   changeId: string,
