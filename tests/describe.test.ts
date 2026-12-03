@@ -123,7 +123,7 @@ describe("command table", () => {
   });
 
   test("says that abandon needs an open change and clears its queue and claim", () => {
-    const description = describeModule({ module: "logbook", version: "1.3.0" });
+    const description = describeModule({ module: "logbook", version: "1.4.0" });
     const abandon = description.commands.find(({ name }) => name === "abandon")!;
     assert.equal(abandon.summary, "Abandons an open change with a reason and clears its queue and claim.");
   });
