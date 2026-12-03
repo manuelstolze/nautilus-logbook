@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: partly superseded by ADR 0002
 ---
 
 # The Logbook uses lean hexagonal architecture
