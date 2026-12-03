@@ -30,16 +30,24 @@ nautilus-logbook/
 ├── docs/
 │   ├── adr/                # architecture decision records
 │   └── structure.md
-├── scripts/logbook.ts      # entry point and composition root
+├── bin/logbook.js          # the `logbook` command: Node version check, then the entry point
+├── scripts/
+│   ├── logbook.ts          # entry point and composition root
+│   └── tag-version.mjs     # tags v<version> on main after a merge
 ├── src/
 │   ├── domain/             # Logbook rules, no I/O
 │   ├── commands/           # one use case per command, the sync rules, and the ports
-│   └── adapters/           # file store, Git, and CLI
+│   └── adapters/           # file store, Git, volume registry, and CLI
+│       └── volume-registry.ts
 ├── tests/                  # unit, use-case, golden-output, and import tests
+├── .github/                # pull request checks, version tagging, and Dependabot
+├── .agents/skills/         # skills: logbook-status, and engineering/ copied from the Bridge
+├── .claude/skills/         # tracked symlinks to the skills in .agents/skills/
+├── AGENTS.md               # entry point for coding agents
+├── CLAUDE.md               # symlink to AGENTS.md
 ├── package.json
 ├── package-lock.json
-├── tsconfig.json
-└── .agents/skills/logbook-status/SKILL.md
+└── tsconfig.json
 ```
 
 - `local/volumes.toml` registers each volume by name on this machine. A volume can use the default `local/volumes/<name>/` folder, or any absolute or Logbook-root-relative path.
@@ -75,12 +83,12 @@ status: draft
 | `harness-type` | spec | Optional harness type of the implementation agent that the change owner chose, such as `pi` or `claude`. Form: a lowercase letter, then lowercase letters, digits, or hyphens, at most 32 characters. The Logbook does not know which harness types exist. |
 | `harness-model` | spec | Optional model the harness runs for a delegated change, chosen per harness type. Form: 1–100 characters without whitespace or control characters. `none` is reserved for clearing it with `record`; the Logbook does not know which harness models exist. |
 | `review-request` | spec | Optional advisory review request for the merge request. The stored value is `yes`; `record --review-request no` removes the field. |
-| `prerequisites` | spec | Optional change IDs that must be done before this change may be delegated, separated by a comma and a space, for example `NBR-0019, NLI-0005`. Each must be a change in the Logbook, listed once, other than the change itself, and the prerequisites must not form a cycle. |
+| `prerequisites` | spec | Optional change IDs that must be done before this change may be delegated or resumed, separated by a comma and a space, for example `NBR-0019, NLI-0005`. Each must be a change in the Logbook, listed once, other than the change itself, and the prerequisites must not form a cycle. |
 | `queued` | spec | Optional queue flag. Its only value is `yes`: the change owner queued the change for the Bridge's watcher. |
 | `target-machine` | spec | Optional machine name whose watcher alone may delegate a queued change. It uses the machine-name form and is allowed only with `queued: yes`. |
 | `claimed-by` | spec | Optional name of the machine that took the change for delegation, such as `laptop-1`. Lowercase letters, digits, dots, and hyphens, starting with a letter or digit, at most 63 characters. |
 
-`remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` are the implementation fields. `record` sets them and keeps every approval. It removes `harness-model` with `--harness-model none`, and removes `review-request` with `--review-request no`. The Logbook checks only their forms and does not contact the Git host or know which harness types or models exist. They are allowed with every specification status and never required.
+`remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request` are the implementation fields. `record` sets them and keeps every approval. It removes `harness-model` with `--harness-model none`, and removes `review-request` with `--review-request no`. The Logbook checks only their forms and does not contact the Git host or know which harness types or models exist. They are allowed with every specification status and never required. A new specification field keeps approval only after [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves) lists it; until then, setting it needs a new approval.
 
 `queued`, `claimed-by`, and `target-machine` are the workflow fields. They record workflow state for the Bridge's watcher, not the change's meaning. `prerequisites` is part of the change's meaning. The Logbook records these fields; the Bridge decides when a change is ready and delegates it. Use `logbook queue <change-id> [--machine <name>]`, `unqueue`, `claim`, and `release` to update workflow fields. Use `logbook prerequisites` to update prerequisites.
 
@@ -94,7 +102,7 @@ The repository and the links between the documents come from the folder path, so
 | `plan.md` | Context and evidence (current behavior, approved outcome, applicable instructions, assumptions); Decisions; Approach (affected files or areas, diagram, interfaces and dependencies, data or migration impact, documentation and decisions); Verification; Risks and open points |
 | `tasks.md` | Task list; Verification |
 
-Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has `Covers:`, `Plan:`, `Files:`, and `Check:` lines in that order. The `Covers:` line names the requirement and acceptance criterion IDs; the `Plan:` line names the plan section or affected area and may name `D<n>` IDs; the `Files:` line names paths or globs the task reads or changes, or `None`. After approval, do not renumber `R<n>`, `AC<n>`, or `D<n>` IDs. Leave a gap when an item is removed. The Logbook does not validate these IDs, links, or `Files:` lines.
+Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form `AC<n>` and list the requirements they show in parentheses, such as `(R1)`. Each task has `Covers:`, `Plan:`, `Files:`, and `Check:` lines in that order. The `Covers:` line names the requirement and acceptance criterion IDs; the `Plan:` line names the plan section or affected area and may name `D<n>` IDs; the `Files:` line names paths or globs the task reads or changes, or `None`. After approval, do not renumber `R<n>`, `AC<n>`, or `D<n>` IDs. Leave a gap when an item is removed. `check` never validates these IDs, task lines, links, `Files:` lines, or document sections.
 
 `tasks.md` holds the approved task list only. It does not track implementation progress.
 
@@ -107,6 +115,57 @@ Requirements use IDs in the form `R<n>`. Acceptance criteria use IDs in the form
 | `tasks.md` | `draft` → `approved` |
 
 The specification's status is the status of the whole change.
+
+## Lifecycle
+
+A change moves through the statuses of its specification. While it is `approved`, the workflow fields add two states: it can be queued for the Bridge's watcher and claimed by one machine. `done` and `abandoned` are final.
+
+```mermaid
+stateDiagram-v2
+    [*] --> draft: new
+    draft --> approved: approve spec plan, then approve tasks
+    state approved {
+        [*] --> open
+        open --> queued: queue
+        queued --> open: unqueue
+        open --> claimed: claim
+        queued --> claimed: claim
+        claimed --> open: release
+        claimed --> queued: release (still queued)
+    }
+    approved --> draft: write without --fix, prerequisites
+    approved --> done: done
+    draft --> abandoned: abandon
+    approved --> abandoned: abandon
+    done --> [*]
+    abandoned --> [*]
+    note right of done
+        done and abandoned are final. write without
+        --fix, abandon, prerequisites, queue, and
+        claim refuse both.
+        write --fix and record still work.
+    end note
+```
+
+Each transition sets or removes these fields:
+
+| Transition | Command | Sets | Removes |
+| --- | --- | --- | --- |
+| new → `draft` | `new` | `status: draft` in the specification and plan, and `ticket` when given | — |
+| `draft` → `approved` | `approve <change-id> spec plan`, then `approve <change-id> tasks` | `status: approved` and today's `approved` date | — |
+| open → queued | `queue [--machine <name>]` | `queued: yes`, and `target-machine` with `--machine` | `target-machine` without `--machine` |
+| queued → open | `unqueue` (refused while claimed) | — | `queued` and `target-machine` |
+| open or queued → claimed | `claim --machine <name>` | `claimed-by`, and `remote` and `branch` when given | — |
+| claimed → open or queued | `release` | — | `claimed-by` |
+| `approved` → `draft` | `write` without `--fix`, or `prerequisites` | `status: draft` in every approved document and an existing task list; `prerequisites` also sets or removes its field | the `approved` dates, `queued`, and `target-machine` |
+| `approved` → `done` | `done` | `status: done` | — (the `approved` date and any claim stay) |
+| `draft` or `approved` → `abandoned` | `abandon --reason <one line>` | `status: abandoned` and `reason` | `approved`, `queued`, `target-machine`, and `claimed-by`; the implementation fields stay |
+
+`write --fix` and `record` change no status and keep every date and workflow field, also on a `done` or `abandoned` change. These are refused with the error code `refused` (exit 3) and write nothing:
+
+- `write` without `--fix` on a `done` or `abandoned` change.
+- `abandon` on a `done` or `abandoned` change.
+- `prerequisites`, `queue`, and `claim` on a `done` or `abandoned` change.
 
 ## Flow
 
@@ -142,7 +201,9 @@ A change is `done` once its implementation is merged into the target repository.
 The statuses have these conditions:
 
 - `done` requires an approved specification, plan, and task list. The `approved` date stays. `logbook done <change-id>` sets it.
-- `abandoned` is allowed from any status and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it and removes the `approved` date.
+- `abandoned` needs an open change, one that is `draft` or `approved`, and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it, removes the `approved` date, and clears the queue and claim fields `queued`, `target-machine`, and `claimed-by` in the same commit. It keeps the implementation fields. It refuses a `done` or `abandoned` change.
+
+`done` and `abandoned` are final. Only a small fix with `write --fix` may still change their documents, and `record` may still set implementation fields.
 
 A claim stays after a change is done; it records which machine delegated it. `logbook release <change-id>` removes a claim, for example when a delegation is given up. It keeps `remote`, `branch`, and the merge request fields. Like `done` and `abandon`, agents run it only after the change owner confirms; the `logbook-status` skill covers it.
 
@@ -158,25 +219,25 @@ The service prints compact text with one line per change by default. `--json` pr
 
 | Command | Purpose |
 | --- | --- |
-| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. |
-| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, each volume also has `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
+| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. With `--json`, return `name`, the registered volume. |
+| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, return a list with `name`, `repositories`, `changes`, `is_git_repository`, `has_upstream`, and `sync` for each volume: `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
 | `list` | List changes. Filters: `--repo`, `--status`, `--volume`. |
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next free change ID across all volumes. With `--repo` and `--slug`, also print the volume-relative folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
-| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`. A missing document is an error. |
+| `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`: the text after the frontmatter is in `body`, and the frontmatter is a separate object. There is no `text` field. A missing document is an error. |
 | `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. For a new repository, choose `--volume` when more than one volume is registered. With one registered volume, the command uses it. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
-| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
+| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
-| `abandon <change-id> --reason <one line>` | Set the specification to `abandoned` with the reason. |
+| `abandon <change-id> --reason <one line>` | Set the specification of an open change to `abandoned` with the reason, and clear its queue and claim. It refuses a `done` or `abandoned` change. See [Finishing a change](#finishing-a-change). |
 | `record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]` | Set implementation fields in `spec.md` in one commit. The status and `approved` date stay, also in a `done` specification. `--harness-model none` removes the model; `--review-request no` removes the request. The model must be one token of 1–100 non-whitespace, non-control characters; `none` is reserved. The review request accepts only `yes` or `no`. |
 | `prerequisites <change-id> [<change-id>...]` | Replace the prerequisites; without IDs, remove the field. An approved change goes back to `draft` and loses `queued` and `target-machine`. It refuses a `done` or `abandoned` change and a list that fails the checks. |
 | `queue <change-id> [--machine <name>]` | Set `queued: yes`. `--machine` also sets `target-machine`; without it, remove any target. It needs an approved specification, plan, and task list and refuses a `done` or `abandoned` change. On a claimed change, it refuses a target change. |
 | `unqueue <change-id>` | Remove `queued` and `target-machine`. It refuses while the change is claimed. |
 | `claim <change-id> --machine <name> [--remote <url>] [--branch <name>]` | Set `claimed-by`, and `remote` and `branch` when given, in one commit. `--branch` may come without `--remote`; `--remote` needs `--branch`. It needs an approved specification, plan, and task list, but not the queue flag. It does not compare the claiming machine with `target-machine`. It refuses a `done` or `abandoned` change, a change another machine claimed, and a different `remote` or `branch` for the same machine. The same claim again changes nothing and succeeds. See [Claims](#claims). |
 | `release <change-id>` | Remove `claimed-by` and keep `remote`, `branch`, and the merge request fields. It refuses a change that is not claimed. Run it only after the change owner confirms. |
-| `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. |
+| `sync` | Pull and push each volume now. It reports each volume and warns when one cannot be reached. With `--json`, return `volumes`, a list with `volume`, `outcome`, `pulled`, and `pushed` for each volume, and `warnings`, the volumes that failed and why. |
 | `describe` | Describe the module, its error codes, and its commands. See [The `describe` format](#the-describe-format). |
 | `--version` | Print `logbook <version>`; with `--json`, print `{"module": "logbook", "version": "<version>"}`. |
 
@@ -216,10 +277,10 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
 
-- No volume is registered. The warning names `logbook init <name>`.
+- No volume is registered. The warning names `logbook init <name>`. So `npm run check` passes with only this warning on a fresh clone.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
-Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume.
+Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), which only the change owner runs.
 
 ### Errors and exit codes
 
@@ -300,10 +361,37 @@ The Logbook syncs each registered volume with its own remote when that volume ha
 - **`sync`.** `logbook sync` pulls and pushes each registered volume. It reports each volume. If a volume cannot be reached, it warns and continues with the other volumes.
 - **Unreachable remote on write.** A write command warns and commits locally. A later write or `logbook sync` pushes the commit in that volume.
 - **No prompts.** Git runs with `GIT_TERMINAL_PROMPT=0` and, when `GIT_SSH_COMMAND` is not set, `ssh -o BatchMode=yes`. A fetch or push stops after 60 seconds.
-- **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command.
+- **Interval.** `NAUTILUS_LOGBOOK_SYNC_INTERVAL` sets the read interval in seconds; the default is 30. `0` pulls on every read, and `off` turns syncing off for every command. An invalid value, such as `abc`, is a `usage` error: the command fails with exit code 1.
 - **No remote.** Without a remote or upstream, every command works locally and prints nothing about syncing.
 
 Warnings go to standard error in text output. `check --json` adds them to its `warnings`.
+
+#### Resolving a diverged volume
+
+A volume diverges when its local commits and its remote both have commits the other lacks. The Logbook rebases once by itself. When that rebase conflicts, it aborts the rebase and leaves the volume as it was: a write command stops, and a read or `logbook sync` warns with the volume name and the reason. The Logbook does not resolve the conflict.
+
+This recipe and [Moving a repository to another volume](#moving-a-repository-to-another-volume) are the only exceptions to "no Git in a volume". Only the change owner runs them, never an agent. Agents stop and name the volume and the warning to the change owner.
+
+1. Find the volume's path in `local/volumes.toml` of the Logbook root, or use `local/volumes/<name>/`. Make sure no `logbook` command is running.
+2. Run `git -C <volume> status`. If a rebase is still in progress, run `git -C <volume> rebase --abort`.
+3. Run `git -C <volume> fetch`, then `git -C <volume> log --oneline --left-right HEAD...@{upstream}` to see the local commits (`<`) and the remote commits (`>`).
+4. Run `git -C <volume> rebase @{upstream}`. For each conflicting document, keep the text both sides meant, run `git -C <volume> add <document>`, and run `git -C <volume> rebase --continue`. To give up instead, run `git -C <volume> rebase --abort`.
+5. Run `logbook check`. It must pass.
+6. Run `logbook sync` to push the rebased commits. Never force-push.
+
+If the resolved text changes the meaning of an approved document, the change owner sets it back to draft with `logbook write` without `--fix` and approves it again.
+
+#### Moving a repository to another volume
+
+A change cannot move between volumes ([ADR 0002](adr/0002-changes-live-in-independent-volumes.md)). All changes of one target repository live in one volume, and `logbook new --volume <name>` refuses a repository that already has a folder in another volume. No command moves a change or a repository.
+
+When a repository was registered in the wrong volume, the change owner abandons its changes and creates them again in the right volume. Abandoning alone is not enough: the abandoned change keeps the repository folder in the wrong volume. Only the change owner runs these steps, never an agent:
+
+1. Save the text of each document to keep with `logbook show <change-id> --document <spec|plan|tasks>`.
+2. Abandon each open change of the repository with `logbook abandon <change-id> --reason "registered in the wrong volume"`.
+3. Make sure no `logbook` command is running. Remove the repository folder from the wrong volume with `git -C <volume> rm -r <repository-id>`, then `git -C <volume> commit -m "🔧 chore(logbook): move <repository-id> to <right-volume>"`. The volume's history keeps the removed changes.
+4. Run `logbook sync`, then `logbook check`. It must pass.
+5. Create each change again with `logbook new <KEY> --repo <repository-id> --slug <slug> --title "<title>" --volume <right-volume>`, write its documents with `logbook write`, and approve them again with the change owner. The new change may get a different change ID.
 
 #### Claims
 
@@ -321,7 +409,7 @@ The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-arch
 
 - **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, the commit messages, and the error codes in `src/domain/errors.ts`. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
 - **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on `local/volumes.toml`. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and reads the version from `package.json`. `bin/logbook.js` checks the Node version and then runs it.
 
 Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
@@ -341,8 +429,7 @@ logbook init work
 logbook volumes
 ```
 
-Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume.
-
+Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), run by the change owner. A change cannot move between volumes; see the second recipe.
 ## Not in version 1
 
 - Beads or any other task tracking.

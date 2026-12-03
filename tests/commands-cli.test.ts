@@ -296,9 +296,16 @@ describe("approve, done, abandon, and record", () => {
       assert.match(ok(logbook(book, ["done", "NLO-0001"])).stdout, /^NLO-0001 volume=private spec=done plan=approved tasks=approved commit /);
       assert.match(await read(book, "spec"), new RegExp(`^---\\nstatus: done\\napproved: ${today()}\\n---`));
       assert.equal(subjects(book.changes)[0], "✅ chore(logbook): mark NLO-0001 done");
-      ok(logbook(book, ["abandon", "NLO-0001", "--reason", "No longer needed"]));
-      assert.match(await read(book, "spec"), /^---\nstatus: abandoned\nreason: No longer needed\n---/);
-      assert.equal(subjects(book.changes)[0], "🚫 chore(logbook): abandon NLO-0001");
+      const count = subjects(book.changes).length;
+      fails(logbook(book, ["abandon", "NLO-0001", "--reason", "No longer needed"]), 3, "cannot abandon NLO-0001: it is done");
+      fails(logbook(book, ["write", "NLO-0001", "spec"], { input: SPEC_BODY }), 3, "cannot write to NLO-0001: it is done");
+      assert.match(await read(book, "spec"), /^---\nstatus: done\n/);
+      assert.equal(subjects(book.changes).length, count);
+      ok(logbook(book, ["abandon", "NLO-0002", "--reason", "No longer needed"]));
+      const abandoned = await readFile(join(book.changes, "nautilus-logbook/NLO-0002-example/spec.md"), "utf8");
+      assert.match(abandoned, /^---\nstatus: abandoned\nreason: No longer needed\n---/);
+      assert.equal(subjects(book.changes)[0], "🚫 chore(logbook): abandon NLO-0002");
+      fails(logbook(book, ["abandon", "NLO-0002", "--reason", "Again"]), 3, "cannot abandon NLO-0002: it is abandoned");
     });
   });
 
@@ -817,7 +824,8 @@ describe("sync on read", () => {
         { args: ["release", "NLO-0001"] },
         { args: ["unqueue", "NLO-0001"] },
         { args: ["done", "NLO-0001"] },
-        { args: ["abandon", "NLO-0001", "--reason", "Dropped"] },
+        { args: NEW },
+        { args: ["abandon", "NLO-0002", "--reason", "Dropped"] },
       ];
       const reads = new Set(["list", "show", "next", "check"]);
       for (const [index, { args, input }] of runs.entries()) {

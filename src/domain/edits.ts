@@ -96,10 +96,12 @@ export function newChange(
 }
 
 /**
- * Replaces a document's body and keeps its frontmatter. Writing to an approved
- * document sets every approved document of the change back to draft and
- * removes the queue flag, unless `fix` names a small fix. A missing task list
- * is created as a draft.
+ * Replaces a document's body and keeps its frontmatter. Without `fix`, it
+ * refuses a done or abandoned change, and writing to an approved document
+ * sets every approved document of the change back to draft and removes the
+ * queue flag and target machine. With `fix`, which names a small fix, it
+ * keeps every status, date, and field. A missing task list is created as a
+ * draft.
  */
 export function writeBody(
   changeId: string,
@@ -119,6 +121,7 @@ export function writeBody(
     return { tasks: `---\nstatus: draft\n---\n\n${body}` };
   }
 
+  if (fix === undefined) requireOpen(changeId, texts, "write to");
   const document = parts(changeId, texts, kind);
   const result: NewTexts = { [kind]: joinDocument(setBody(document, body)) };
   if (result[kind] === texts[kind] || fix !== undefined) return result;
@@ -158,10 +161,21 @@ export function markDone(changeId: string, texts: ChangeTexts): NewTexts {
   return { spec: joinDocument(setField(parts(changeId, texts, "spec"), "status", "done")) };
 }
 
-/** Abandons a change from any status with a one-line reason. */
+/** The workflow fields that abandoning a change removes: its queue and claim. */
+const QUEUE_AND_CLAIM_FIELDS = ["queued", "target-machine", "claimed-by"] as const;
+
+/**
+ * Abandons an open change with a one-line reason. It removes the approval
+ * date and the queue and claim fields, and keeps the implementation fields.
+ */
 export function abandon(changeId: string, texts: ChangeTexts, reason: string | undefined): NewTexts {
   const line = requireOneLine("--reason", reason);
-  const spec = withStatus(parts(changeId, texts, "spec"), "abandoned");
+  requireOpen(changeId, texts, "abandon");
+  let spec = withStatus(parts(changeId, texts, "spec"), "abandoned");
+  const fields = documentFields(spec);
+  for (const field of QUEUE_AND_CLAIM_FIELDS) {
+    if (fields[field] !== undefined) spec = removeField(spec, field);
+  }
   return { spec: joinDocument(setField(spec, "reason", line)) };
 }
 
@@ -171,8 +185,8 @@ const BRANCH_FIELDS = new Set<ImplementationField>(["remote", "branch", "harness
 /**
  * Sets implementation fields in the specification and keeps its status and
  * approval date. `merge request` names a change beyond `remote`, `branch`,
- * `harness-type`, and `harness-model`. The model and review request can be
- * removed with their reserved values. Refuses invalid values before any write.
+ * and `harness-type`. The model and review request can be removed with their
+ * reserved values. Refuses invalid values before any write.
  */
 export function recordFields(
   changeId: string,

@@ -577,6 +577,21 @@ describe("edits", () => {
     assert.throws(() => writeBody(ID, current, "plan", "# Fixed\n", ""), failure("--fix must be one non-empty line"));
   });
 
+  test("writeBody without --fix refuses a done or abandoned change", () => {
+    const done = texts("status: done\napproved: 2026-11-01", approved(), approved("2026-11-02"));
+    assert.throws(() => writeBody(ID, done, "spec", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
+    assert.throws(() => writeBody(ID, done, "plan", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
+    const abandoned = texts("status: abandoned\nreason: x", "status: draft");
+    assert.throws(() => writeBody(ID, abandoned, "spec", "# New\n"), failure(`cannot write to ${ID}: it is abandoned`, "refused"));
+  });
+
+  test("writeBody with --fix on a done change keeps every status, date, and field", () => {
+    const spec = "status: done\napproved: 2026-11-01\nremote: https://example.com/a.git\nbranch: main\nharness-type: claude";
+    const done = texts(spec, approved(), approved("2026-11-02"));
+    assert.deepEqual(writeBody(ID, done, "spec", "# Fixed\n", "typo"), { spec: doc(spec, "# Fixed\n") });
+    assert.deepEqual(writeBody(ID, done, "tasks", "# Fixed\n", "typo"), { tasks: doc(approved("2026-11-02"), "# Fixed\n") });
+  });
+
   test("writeBody creates a task list only after the spec and plan are approved", () => {
     assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), { tasks: doc("status: draft", "# Tasks\n") });
     assert.throws(
@@ -620,6 +635,28 @@ describe("edits", () => {
     assert.deepEqual(abandon(ID, texts(approved(), approved()), "Not needed"), { spec: doc("status: abandoned\nreason: Not needed") });
     assert.throws(() => abandon(ID, texts(approved(), approved()), undefined), failure("--reason must be one non-empty line"));
     assert.throws(() => abandon(ID, texts(approved(), approved()), "two\nlines"), CommandError);
+  });
+
+  test("abandon refuses a done or abandoned change", () => {
+    assert.throws(
+      () => abandon(ID, texts("status: done\napproved: 2026-11-01", approved()), "Not needed"),
+      failure(`cannot abandon ${ID}: it is done`, "refused"),
+    );
+    assert.throws(
+      () => abandon(ID, texts("status: abandoned\nreason: x", "status: draft"), "Not needed"),
+      failure(`cannot abandon ${ID}: it is abandoned`, "refused"),
+    );
+  });
+
+  test("abandon removes the queue, target machine, and claim and keeps the remote and branch", () => {
+    const current = texts(
+      `${approved()}\nremote: https://example.com/a.git\nbranch: feat/x\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`,
+      approved(),
+      approved("2026-11-02"),
+    );
+    assert.deepEqual(abandon(ID, current, "Not needed"), {
+      spec: doc("status: abandoned\nremote: https://example.com/a.git\nbranch: feat/x\nreason: Not needed"),
+    });
   });
 
   test("recordFields sets only implementation fields and keeps status and approval", () => {

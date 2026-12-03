@@ -398,7 +398,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "abandon",
     usage: "<change-id> --reason <reason>",
-    summary: "Abandons a change with a reason.",
+    summary: "Abandons an open change with a reason and clears its queue and claim.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: optionsSchema({ reason: text("one line") }, ["reason"]),
     output: { type: "object", fields: WRITE_FIELDS },

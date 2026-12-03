@@ -2,6 +2,16 @@
 
 nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Read [the README](./README.md), [the constitution](./CONSTITUTION.md), and [the structure](./docs/structure.md) before contributing. The constitution's rules are mandatory; this guide holds the conventions.
 
+| Document | Holds |
+| --- | --- |
+| [README.md](./README.md) | What the Logbook is, setup, and the commands |
+| [CONSTITUTION.md](./CONSTITUTION.md) | The mandatory rules |
+| [CONTRIBUTING.md](./CONTRIBUTING.md) | Conventions, checks, versions, and commit messages |
+| [GLOSSARY.md](./GLOSSARY.md) | The terms |
+| [docs/structure.md](./docs/structure.md) | The layout, statuses, lifecycle, and commands |
+| [AGENTS.md](./AGENTS.md) | The entry point for coding agents |
+| [CLAUDE.md](./CLAUDE.md) | A symlink to `AGENTS.md` for Claude Code |
+
 ## Scope and change discipline
 
 - Keep changes small, focused, and easy to review.
@@ -95,8 +105,10 @@ On Windows, before cloning, turn on Developer Mode and run `git config --global 
 The skills in `.agents/skills/engineering/` are copies from nautilus-bridge, which is their source. Change them in the Bridge first, then copy the folder unchanged into the Logbook, in a change to the Logbook:
 
 ```bash
-rsync -a --delete "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .agents/skills/engineering/
+rsync -a --delete --exclude newspaper-code-structure "$NAUTILUS_HOME/nautilus-bridge/.agents/skills/engineering/" .agents/skills/engineering/
 ```
+
+The command leaves out `newspaper-code-structure` until the Logbook adopts it.
 
 `grill-me` and `grill-with-docs` are shortcuts for the change owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
@@ -136,7 +148,7 @@ Run the type check, the tests, and the logbook check with:
 npm run check
 ```
 
-`logbook check` validates change folder names, repository keys, change IDs, ticket fields, implementation fields, frontmatter, statuses, approval order, repository folder names, and all registered volumes. It fails for change folders outside volumes and for duplicate repository IDs across volumes. It gives a setup hint when no volume is registered. It warns when a volume is not a Git repository. A task list must be approved only after the specification and plan; a `draft` task list may follow a change after approval. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The implementation fields `remote`, `branch`, `merge-request`, `merge-request-status`, and `harness-type` are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
+`logbook check` validates change folder names, repository keys, change IDs, ticket fields, [implementation fields](./docs/structure.md#documents), prerequisites, the workflow fields `queued`, `claimed-by`, and `target-machine`, frontmatter, statuses, approval order, repository folder names, and all registered volumes. It fails for change folders outside volumes and for duplicate repository IDs across volumes. It gives a setup hint when no volume is registered. It warns when a volume is not a Git repository. A task list must be approved only after the specification and plan; a `draft` task list may follow a change after approval. A `ticket` is optional in `spec.md`. The check validates its form, but it does not contact a tracker. The [implementation fields](./docs/structure.md#documents) are optional in `spec.md` too. The check validates their form and pairing, but it does not contact a Git host. Prerequisites must name existing changes without a cycle, and the workflow fields must have valid values and appear only in `spec.md`. For skill, template, or documentation changes, check links and examples. Exercise the changed instructions when practical. Record the checks and results when requesting review. Explain any unrelated failures.
 
 ## Merge request checklist
 

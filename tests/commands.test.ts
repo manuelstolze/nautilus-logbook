@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { abandon } from "../src/commands/abandon.ts";
 import { check } from "../src/commands/check.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
@@ -9,6 +10,8 @@ import { record } from "../src/commands/record.ts";
 import { release } from "../src/commands/release.ts";
 import { show } from "../src/commands/show.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
+import { writeDocument } from "../src/commands/write.ts";
+import { exitCodeOf, LogbookError } from "../src/domain/errors.ts";
 import { failure } from "./helpers/errors.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
 import { documentText, MemoryStore } from "./fakes/memory-store.ts";
@@ -374,6 +377,76 @@ describe("prerequisites, queue, unqueue, and release", () => {
     assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): release NLO-0002 claim"]);
     await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot release NLO-0002: it is not claimed"));
     assert.equal(git.commits.length, 1);
+  });
+});
+
+describe("write and abandon on a finished change", () => {
+  const REPO = "nautilus-logbook";
+  const FOLDER = "NLO-0002-example";
+  const SPEC = `${REPO}/${FOLDER}/spec.md`;
+  const DONE = "status: done\napproved: 2026-11-01\nremote: https://example.com/x.git\nbranch: feat/x";
+  const ABANDONED = "status: abandoned\nreason: Not needed";
+
+  function setup(spec: string): { store: MemoryStore; git: FakeGit; ports: VolumePorts } {
+    const store = new MemoryStore().addChange(REPO, FOLDER, {
+      spec,
+      plan: "status: approved\napproved: 2026-11-01",
+      tasks: "status: approved\napproved: 2026-11-02",
+    });
+    const git = new FakeGit();
+    return { store, git, ports: oneVolume(store, git) };
+  }
+
+  /** Asserts that the error is a `refused` error with exit code 3 and the message. */
+  const refusedWith = (message: string) => (error: unknown) => {
+    assert.ok(error instanceof LogbookError);
+    assert.equal(error.code, "refused");
+    assert.equal(exitCodeOf(error.code), 3);
+    assert.equal(error.message, message);
+    return true;
+  };
+
+  test("write without --fix refuses a done or abandoned change and makes no commit", async () => {
+    for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
+      const { store, git, ports } = setup(spec);
+      await assert.rejects(
+        writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# New\n" }),
+        refusedWith(`cannot write to NLO-0002: it is ${status}`),
+      );
+      assert.equal(store.text(SPEC), documentText(spec));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
+  test("write --fix on a done change commits the new body and keeps every field", async () => {
+    const { store, git, ports } = setup(DONE);
+    const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# Fixed\n", fix: "typo" });
+    assert.equal(result.statuses.spec, "done");
+    assert.equal(store.text(SPEC), `---\n${DONE}\n---\n\n# Fixed\n`);
+    assert.equal(git.commits.length, 1);
+  });
+
+  test("abandon refuses a done or abandoned change and makes no commit", async () => {
+    for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
+      const { store, git, ports } = setup(spec);
+      await assert.rejects(
+        abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" }),
+        refusedWith(`cannot abandon NLO-0002: it is ${status}`),
+      );
+      assert.equal(store.text(SPEC), documentText(spec));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
+  test("abandon clears the queue, target machine, and claim in one commit", async () => {
+    const fields = "\nremote: https://example.com/x.git\nbranch: feat/x";
+    const { store, git, ports } = setup(`status: approved\napproved: 2026-11-01${fields}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`);
+    const result = await abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" });
+    assert.equal(result.statuses.spec, "abandoned");
+    assert.equal(store.text(SPEC), documentText(`status: abandoned${fields}\nreason: Not needed`));
+    assert.deepEqual(git.commits.map((commit) => commit.message), ["🚫 chore(logbook): abandon NLO-0002"]);
   });
 });
 
