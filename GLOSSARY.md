@@ -12,8 +12,22 @@ _Avoid_: Work, ticket, feature
 An independent set of recorded changes with its own history, named by the change owner, for example `work`. All changes of one target repository live in the same volume.
 _Avoid_: Shelf, store, space
 
+**Logbook root**:
+The folder of the Logbook's own repository, which holds the tool, the templates, and `local/volumes.toml`, the machine-local registry of volumes. Relative volume paths start there.
+
+**Sync**:
+Bringing a volume in line with its upstream, the remote branch its current branch follows: a pull that fast-forwards or rebases once, and a push that never forces. Write commands, reads after the sync interval, and `logbook sync` run it.
+_Avoid_: Mirror, replicate
+
+**Lock**:
+The marker a write or sync command holds in one volume so that no second command writes there at the same time. A second command waits up to 10 seconds.
+_Avoid_: Claim (for this marker)
+
+**Remote location**:
+The address of a change's documents on its volume's remote: the remote URL without credentials, a commit the remote has, and each document's path relative to the volume's root. `show --json` returns it as `remote_location`.
+
 **Change ID**:
-The repository key followed by a number that the Logbook counts per repository, for example `NBR-0001`. It is unique across the Logbook and never taken from a ticket.
+The repository key followed by a number that the Logbook counts per repository key, for example `NBR-0001`. It is unique across the Logbook and never taken from a ticket.
 _Avoid_: Change number, ticket number
 
 **Ticket**:
@@ -25,10 +39,10 @@ The repository a change modifies, identified by its repository ID.
 _Avoid_: Repository (unqualified), project, repo
 
 **Repository ID**:
-The lowercase kebab-case name that identifies a target repository, chosen when the change is created.
+The name that identifies a target repository, in lowercase kebab-case, for example `nautilus-bridge`. It is taken from Charts or, when Charts has none, chosen by the change owner.
 
 **Repository key**:
-The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It is taken from Charts or, when Charts has none, chosen by the change owner, and it never changes once a change uses it.
+The short uppercase code that starts every change ID of one target repository, for example `NBR` for the Bridge. It is chosen by the change owner, often the key that Charts lists, and it never changes once a change uses it.
 _Avoid_: Prefix, project key
 
 **Specification**:
@@ -47,7 +61,7 @@ The ordered tasks that implement a plan, recorded as `tasks.md`.
 _Avoid_: Todo list, backlog
 
 **Merge request**:
-A request on the target repository's host to merge a change's branch into its base, such as a GitLab merge request or a GitHub pull request. The implementation agent opens it as a draft once the checks pass and no code review finding is open. A merged merge request makes a recorded change done.
+A request on the target repository's host to merge a change's branch into its base, such as a GitLab merge request or a GitHub pull request. A merged merge request makes a recorded change done.
 _Avoid_: Pull request, PR, MR (in prose)
 
 ## People
@@ -56,21 +70,31 @@ _Avoid_: Pull request, PR, MR (in prose)
 The one person who drives a change and the only one who approves its documents.
 _Avoid_: Owner (unqualified), approver, user
 
+**Module owner**:
+The person who approves changes to a Nautilus module's constitution. Defined in the Bridge glossary.
+_Avoid_: Repository owner (for this role), owner (unqualified)
+
 ## Approval and status
 
 **Approval**:
 The change owner's explicit confirmation of a document. Agents draft and edit, but never approve.
 _Avoid_: Sign-off
 
+**Draft**:
+The status of a document that the change owner has not approved, or that went back to draft after a change to its meaning. Every change starts as a draft.
+
+**Approved**:
+The status of a document the change owner has approved, recorded with the date in `approved`. Only small fixes and the implementation and workflow fields keep it.
+
 **Small fix**:
 An edit to an approved document that keeps its meaning, such as a typo, wording, formatting, or a broken link, and so needs no new approval.
 
 **Done**:
-The final status of a change whose implementation is merged into the target repository.
+The final status of a change whose implementation is merged into the target repository. Only a small fix may still change its documents.
 _Avoid_: Finished, closed
 
 **Abandoned**:
-The final status of a change that will not be implemented, with a recorded reason.
+The final status of a change that will not be implemented, with a recorded reason. Only a small fix may still change its documents.
 _Avoid_: Cancelled, rejected
 
 ## Implementation and workflow state
@@ -89,7 +113,7 @@ The model the harness runs for a delegated change, chosen per harness type. The 
 The change owner's recorded choice that the change's delegation asks for an advisory review of its merge request.
 
 **Prerequisite**:
-A recorded change that must be done before another recorded change may be delegated or resumed. It is recorded only on the change it blocks, and it may belong to another target repository. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
+A recorded change that must be done before another recorded change may be delegated or resumed: it blocks delegation and resuming. It is recorded only on the change it blocks, and it may belong to another target repository. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
 _Avoid_: Dependency, blocker, linked change
 
 **Workflow fields**:
