@@ -76,7 +76,7 @@ logbook init private
 logbook volumes
 ```
 
-There is no default volume. A target repository stays in one volume. New repositories use `--volume <name>` when more than one volume is registered. Use `logbook init <name> <path>` to register an existing Git repository or clone. The optional path may be absolute or relative to the Logbook root.
+The [getting-started guide](./docs/getting-started.md) walks through volumes and a first change. There is no default volume. A target repository stays in one volume. New repositories use `--volume <name>` when more than one volume is registered. Use `logbook init <name> <path>` to register an existing Git repository or clone. The optional path may be absolute or relative to the Logbook root.
 
 Create a change with `logbook new <KEY> --repo <repository-id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]`. It fills the templates from `templates/`. The optional ticket is stored in `spec.md`; the Logbook checks its form only and does not contact a tracker. Write document text with `logbook write`, which reads the body from standard input, and record the change owner's approval with `logbook approve`. Each write command commits only in the volume that holds the change and syncs that volume with its remote. Do not edit documents or commit with Git in a volume yourself.
 
