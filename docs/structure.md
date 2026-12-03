@@ -56,7 +56,7 @@ nautilus-logbook/
 - `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. It is a folder inside that repository's volume. Any kebab-case name is valid, including tool folder names such as `docs`.
 - `<KEY>` is the repository key: 3 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits. Prefer 3 characters; use 4 or 5 only when no fitting 3-character key is free. The repository's key record names it; see [Key records](#key-records).
 - `repository.toml` is the repository's key record. It is the only file in a repository folder besides its change folders ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-volumes)).
-- `<KEY>-<NNNN>` is the change ID. The number is four digits and counts per key across every repository that holds or held the key: the next number is the highest number used with the key plus 1, starting at `0001`. Gaps stay free. A change ID is unique across the Logbook.
+- `<KEY>-<NNNN>` is the change ID the folder was created with. After a key change, the folder keeps this name, and the change's ID follows the repository's current key; see [Key changes and former IDs](#key-changes-and-former-ids). The number is four digits and counts per key across every repository that holds or held the key: the next number is the highest number used with the key plus 1, starting at `0001`. Gaps stay free. A change ID is unique across the Logbook.
 - `<slug>` is lowercase kebab-case and names the change, for example `commit-symbolic-links`.
 - A change folder holds only `spec.md`, `plan.md`, and `tasks.md`. Lasting knowledge found while preparing a change belongs in `nautilus-library`, and the specification can link to it. Reasons for the chosen approach belong in the specification or plan.
 
@@ -72,11 +72,24 @@ key = "NBR"
 first = 1
 ```
 
-- `logbook key add <KEY> --repo <id> [--volume <name>]` records the key of a repository that has no key record. Run it before the repository's first `new`. For a repository without a folder, it creates the folder with its key record. For a repository whose folder already holds changes, it accepts only the key those change folders use and starts the range at their lowest number. It refuses a key that does not match the key pattern, a key that a key record or change folder in any volume already holds, and a repository that already has a key record: changing a key is not supported yet.
+- `logbook key add <KEY> --repo <id> [--volume <name>]` records the key of a repository that has no key record. Run it before the repository's first `new`. For a repository without a folder, it creates the folder with its key record. For a repository whose folder already holds changes, it accepts only the key those change folders use and starts the range at their lowest number. It refuses a key that does not match the key pattern, a key that a key record or change folder in any volume already holds, and a repository that already has a key record, naming `logbook key change`. A former key of another repository needs `--reuse`; without it, `key add` refuses and names the former holder. With `--reuse`, the range starts at the highest number ever used with the key plus 1.
+- `logbook key change <KEY> --repo <id> [--reuse]` changes the current key of a repository with a key record; see [Key changes and former IDs](#key-changes-and-former-ids).
 - `logbook key list` lists the key records.
 - `new` and `next` need a key record: `new` and `next --repo` refuse a repository without one, naming `logbook key add`, and a key other than its current key; `next` without `--repo` refuses a key that no key record holds. `check` reports a repository folder without a key record.
-- `list`, `show`, and `volumes` take the key from the change folder names and work without key records.
+- `list`, `show`, and `volumes` work without key records: without one, a change's ID is its folder's key and number.
 - Existing volumes need a key record for each repository after the upgrade to 2.0.0. Until then, `check` fails and `new` and `next` refuse. Add the records with `logbook key add` for each repository, by hand or with the Bridge's migration script.
+
+### Key changes and former IDs
+
+`logbook key change <KEY> --repo <id> [--reuse]` changes a repository's current key ([ADR 0005](adr/0005-key-changes-keep-folders-and-numbers.md)). No reference to a change breaks:
+
+- **Frozen folders.** Change folders keep the key they were created with, so folder paths, links, and merge-request permalinks keep working. `path` in `list` and `show` is the frozen folder.
+- **Numbers stay.** The old key's open range closes at the highest number the repository used with it, and a range of the new key opens at the same first number. `demo` with `ABC-0001` and `ABC-0002` gets the ranges `ABC` 1–2 and `XYZ` 1 onward after `key change XYZ --repo demo`, and its next change is `XYZ-0003`. An open range with no change in it is dropped, which releases its key.
+- **Former IDs.** A change's ID follows the repository's current key: `XYZ-0001` for the folder `ABC-0001-…`. Its earlier IDs, here `ABC-0001`, are its former IDs, oldest first, in the `former_ids` field of `list` and `show`. Every command that takes a change ID, and every `prerequisites` entry, accepts a former ID and acts on the same change. `logbook prerequisites` records the current IDs.
+- **Prerequisites.** After the key change, every `prerequisites` entry in every registered volume that names a renamed change is rewritten to its current ID, with one commit per volume. The rewrite keeps every status, `approved` date, `queued`, and `target-machine`, also on `done` and `abandoned` changes ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)). A volume that cannot be rewritten or pushed is a warning that names it; its commit is removed, and its old IDs still resolve.
+- **Reuse.** Another repository takes a former key only with `--reuse`, on `key add` or `key change`; its numbers start after the highest number ever used with the key, so an old ID never names two changes. A repository takes its own former key back without `--reuse`.
+
+`key change` refuses, and commits nothing, a key that does not match the key pattern or equals the current key, a key that another repository holds as its current key, another repository's former key without `--reuse` (naming the holder), numbers that would overlap another repository's range of the new key, and any queued or claimed change of the repository. Change IDs in document prose, commit history, branch names, and recorded `branch` and `merge-request` values are not rewritten.
 
 ## Documents
 
@@ -163,7 +176,8 @@ stateDiagram-v2
         done and abandoned are final. write without
         --fix, abandon, prerequisites, queue, and
         claim refuse both.
-        write --fix and record still work.
+        write --fix, record, and the prerequisite
+        rewrite after a key change still work.
     end note
 ```
 
@@ -209,6 +223,8 @@ The implementation fields `remote`, `branch`, `merge-request`, `merge-request-st
 
 Prerequisites are part of the change's meaning. `logbook prerequisites` on an approved specification sets the documents back to `draft` like `write` without `--fix`: it removes the `approved` dates, sets an existing task list to `draft`, and removes `queued` and `target-machine`.
 
+One exception: after a key change, `logbook key change` rewrites prerequisites that name a renamed change to its current ID. The ID names the same change, so this keeps every status, `approved` date, and workflow field, also on a `done` or `abandoned` change ([rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves)).
+
 The Git history of the change's volume keeps every earlier version.
 
 ## Finishing a change
@@ -223,15 +239,15 @@ The statuses have these conditions:
 - `done` requires an approved specification, plan, and task list. The `approved` date stays. `logbook done <change-id>` sets it.
 - `abandoned` needs an open change, one that is `draft` or `approved`, and requires a `reason`. `logbook abandon <change-id> --reason "<one line>"` sets it, removes the `approved` date, and clears the queue and claim fields `queued`, `target-machine`, and `claimed-by` in the same commit. It keeps the implementation fields. It refuses a `done` or `abandoned` change.
 
-`done` and `abandoned` are final. Only a small fix with `write --fix` may still change their documents, and `record` may still set implementation fields.
+`done` and `abandoned` are final. Only a small fix with `write --fix` may still change their documents, `record` may still set implementation fields, and `key change` may still rewrite their prerequisites to current IDs.
 
 A claim stays after a change is done; it records which machine delegated it. `logbook release <change-id>` removes a claim, for example when a delegation is given up. It keeps `remote`, `branch`, and the merge request fields. Like `done` and `abandon`, agents run it only after the change owner confirms; the `logbook-status` skill covers it.
 
 ## The `logbook` service
 
-The `logbook` command, `bin/logbook.js`, is the entry point. It is plain JavaScript: it checks the running Node version against `engines` in `package.json` and fails with the error code `unsupported-runtime` below it, before it loads `scripts/logbook.ts`, which runs the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)). `init` registers a volume, and `volumes` lists the registered volumes. `list`, `show`, `next`, `check`, and `key list` read changes and key records across volumes. `key add`, `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write changes or sync volumes. Commands that take a change ID find it in any registered volume. Paths in `list --json` and `show --json` are relative to that change's volume. Without registered volumes, `list` and `show` behave as for an empty Logbook, `next` refuses every key because no key record holds it, and `check` gives the setup hint. It uses the Node.js standard library. Run a command with `logbook <command>` from any folder once the command is linked into `~/.local/bin` ([README](../README.md#setup)). Node runs the TypeScript files directly by stripping their types. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
+The `logbook` command, `bin/logbook.js`, is the entry point. It is plain JavaScript: it checks the running Node version against `engines` in `package.json` and fails with the error code `unsupported-runtime` below it, before it loads `scripts/logbook.ts`, which runs the code in `src/`. Its commands are the only interface to the change documents ([rule V of the constitution](../CONSTITUTION.md#v-the-logbook-is-reached-only-through-its-commands)). `init` registers a volume, and `volumes` lists the registered volumes. `list`, `show`, `next`, `check`, and `key list` read changes and key records across volumes. `key add`, `key change`, `new`, `write`, `approve`, `done`, `abandon`, `record`, `prerequisites`, `queue`, `unqueue`, `claim`, `release`, and `sync` write changes or sync volumes. Commands that take a change ID find it in any registered volume, by its current or a former ID. Paths in `list --json` and `show --json` are relative to that change's volume. Without registered volumes, `list` and `show` behave as for an empty Logbook, `next` refuses every key because no key record holds it, and `check` gives the setup hint. It uses the Node.js standard library. Run a command with `logbook <command>` from any folder once the command is linked into `~/.local/bin` ([README](../README.md#setup)). Node runs the TypeScript files directly by stripping their types. The project also uses TypeScript for type checks and the Node.js test runner for tests. Run `npm test` and `npm run typecheck` to verify changes.
 
-The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `volume`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, `harness_model`, `review_request`, `prerequisites`, `queued`, `claimed_by`, `target_machine`, `repository`, `number`, `slug`, `path`, and `documents`. Document paths are relative to the volume. `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, and `harness_model` come from `spec.md` and are `null` when absent. `review_request` is `true` only when `review-request: yes` is set, and is `false` otherwise. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, `claimed_by` is the claiming machine or `null`, and `target_machine` is the queued target or `null`. The `show` text output names a set harness model and review request. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
+The service prints compact text with one line per change by default. `--json` prints JSON for other modules. Each `list` and `show` record has `id`, `former_ids`, `volume`, `key`, `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, `harness_model`, `review_request`, `prerequisites`, `queued`, `claimed_by`, `target_machine`, `repository`, `number`, `slug`, `path`, and `documents`. Document paths are relative to the volume. `id` and `key` follow the repository's current key; `former_ids` lists the change's former IDs, oldest first, or is empty without a key change; `path` is the frozen folder. The text output adds `id=` and `former-ids=` after a frozen folder's path. `ticket`, `remote`, `branch`, `merge_request`, `merge_request_status`, `harness_type`, and `harness_model` come from `spec.md` and are `null` when absent. `review_request` is `true` only when `review-request: yes` is set, and is `false` otherwise. `prerequisites` lists `{ "id": "<change-id>", "status": "<specification status>" }` in the recorded order, with `status` `null` for an ID that no change has, or is an empty list. `queued` is `true` or `false`, `claimed_by` is the claiming machine or `null`, and `target_machine` is the queued target or `null`. The `show` text output names a set harness model and review request. Run `npm run check` to run the tests, the TypeScript type check, and `logbook check`.
 
 `show --json` also returns `remote_location`. It is `null` when the volume is not a Git repository, has no tracked upstream (the remote branch followed by the current branch), or its current commit is not in the upstream state recorded by the last fetch. This check does not fetch beyond the usual read sync. Otherwise, `remote_location` has `remote`, `commit`, and `paths`: `remote` is the volume's tracked remote URL, `commit` is the full hash of its current commit, and `paths` lists the `spec`, `plan`, and `tasks` document paths relative to the volume root. A missing document has a `null` path. HTTP and HTTPS user names and passwords are removed from `remote`; other URL forms stay unchanged. The Logbook does not turn the URL into a web link or contact the host. This `remote` is the volume's remote, while the existing `remote` field in the change record names the target repository's remote from its specification.
 
@@ -246,7 +262,8 @@ The service prints compact text with one line per change by default. `--json` pr
 | `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next change ID of a recorded key across all volumes: the highest number used with the key plus 1. With `--repo` and `--slug`, the key must be the repository's current key, and it also prints the volume-relative folder path. It does not create anything. |
 | `check` | Validate the Logbook. |
 | `show <change-id> --document <spec\|plan\|tasks>` | Print a document's text. With `--json`, return `id`, `volume`, `document`, `frontmatter`, and `body`: the text after the frontmatter is in `body`, and the frontmatter is a separate object. There is no `text` field. A missing document is an error. |
-| `key add <key> --repo <id> [--volume <name>]` | Record the key of a repository without a key record; see [Key records](#key-records). For a new repository, choose `--volume` when more than one volume is registered. With `--json`, return `repository`, `volume`, `key`, `ranges` (each with `key`, `first`, and `last` or `null`), `commit`, and `sync` when it pulled, pushed, or warned. |
+| `key add <key> --repo <id> [--volume <name>] [--reuse]` | Record the key of a repository without a key record; see [Key records](#key-records). `--reuse` takes a former key of another repository. For a new repository, choose `--volume` when more than one volume is registered. With `--json`, return `repository`, `volume`, `key`, `ranges` (each with `key`, `first`, and `last` or `null`), `commit`, and `sync` when it pulled, pushed, or warned. |
+| `key change <key> --repo <id> [--reuse]` | Change a repository's current key; see [Key changes and former IDs](#key-changes-and-former-ids). With `--json`, return `repository`, `volume`, `key`, `ranges`, `commit`, `rewritten` (the current IDs of the changes whose prerequisites were rewritten), `warnings` (the volumes that could not be rewritten), and `sync` when it pulled, pushed, or warned. |
 | `key list [--repo <id>] [--volume <name>]` | List the key records. With `--json`, return a list with `repository`, `volume`, `key`, and `ranges` for each record, each range with `key`, `first`, and `last` or `null`. A malformed key record is left out; `check` reports it. |
 | `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. The repository needs a key record whose current key is `<key>`; run `key add` first. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
 | `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
@@ -263,7 +280,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | `describe` | Describe the module, its error codes, and its commands. See [The `describe` format](#the-describe-format). |
 | `--version` | Print `logbook <version>`; with `--json`, print `{"module": "logbook", "version": "<version>"}`. |
 
-`show` accepts a change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
+`show` accepts a current or former change ID in the form `<KEY>-<NNNN>`. `next` accepts a valid repository key. `--repo` and `--slug` must be lowercase kebab-case and are given together or not at all:
 
 ```console
 $ logbook next NLO --repo nautilus-logbook --slug example --volume work
@@ -275,7 +292,8 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 `check` reports these errors and exits with code 3. Its report stays its output: text lines or `{"ok": false, "errors", "warnings"}`, not an error object.
 
 - Change folder names that do not match `<KEY>-<NNNN>-<slug>`, change IDs used by more than one folder, and change numbers below `0001`.
-- A repository folder without a key record, a malformed key record, a key with overlapping key ranges in two repositories, and a change folder whose key and number fall outside its repository's key ranges.
+- A repository folder without a key record, a malformed key record, a key with overlapping key ranges in two repositories, and a change folder whose key and number fall outside its repository's key ranges. A frozen folder passes when a range of its own key, current or former, holds its number.
+- A change ID, current or former, that resolves to more than one change through the key ranges.
 - A `ticket` value outside the form `^[A-Z][A-Z0-9]*-[0-9]+$`, or a `ticket` field in `plan.md` or `tasks.md`.
 - An implementation field in `plan.md` or `tasks.md`.
 - `remote` without `branch`, `merge-request` without `remote` or `branch`, `merge-request` without `merge-request-status`, or `merge-request-status` without `merge-request`. A `branch` without `remote` is valid.
@@ -285,8 +303,8 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 - A `branch` that contains spaces or `..`, starts with `-` or `/`, or ends with `/` or `.lock`.
 - A `harness-type` that is not a lowercase letter followed by lowercase letters, digits, or hyphens, with at most 32 characters.
 - A `harness-model` that is not one token of 1–100 non-whitespace, non-control characters, or the reserved value `none`; a `review-request` other than `yes`.
-- A `prerequisites` entry that is not a change ID of the form `<KEY>-<NNNN>`, an ID listed twice, the change's own ID, or an ID that no change in the Logbook has.
-- Prerequisites that form a cycle, where a change needs itself through other changes. The error names the changes in the cycle, for example `prerequisites form a cycle: NBR-0001 -> NBR-0002 -> NBR-0001`.
+- A `prerequisites` entry that is not a change ID of the form `<KEY>-<NNNN>`, an ID listed twice, the change's own ID, two IDs that name the same change, or an ID that no change in the Logbook has. Former IDs resolve to their changes.
+- Prerequisites that form a cycle, where a change needs itself through other changes, also when the cycle exists only through former IDs. The error names the changes in the cycle, for example `prerequisites form a cycle: NBR-0001 -> NBR-0002 -> NBR-0001`.
 - A `queued` value other than `yes`, a `claimed-by` or `target-machine` value that is not a machine name, or a `target-machine` without `queued: yes`.
 - A `prerequisites`, `queued`, `claimed-by`, or `target-machine` field in `plan.md` or `tasks.md`.
 - Repository folder names that are not lowercase kebab-case.
@@ -357,6 +375,7 @@ Each write command prints one line by default. With `--json`, a write command on
   | Command | Commit message |
   | --- | --- |
   | `key add` | `🔧 chore(logbook): record key <KEY> for <repository-id>` |
+  | `key change` | `🔧 chore(logbook): change key <OLD> to <NEW> for <repository-id>`, then in each volume with renamed prerequisites `📝 docs(logbook): rewrite prerequisites for <OLD> → <NEW>` |
   | `new` | `📝 docs(logbook): draft <change-id> spec and plan` |
   | `write` | `📝 docs(logbook): draft <change-id> <document>` |
   | `write --fix` | `✏️ fix(logbook): <what> in <change-id> <document>` |

@@ -43,6 +43,7 @@ The Bridge is the Logbook's main user. It writes the documents, records the chan
 - Every target repository's changes live in one volume. A new target repository needs `--volume` when more than one volume is registered. There is no default volume.
 - Each repository folder holds a key record, `repository.toml`, with the repository's current key and its key ranges. Record the key with `logbook key add` before the repository's first change; [docs/structure.md](docs/structure.md#key-records) describes the key record.
 - The change ID is the repository key followed by a four-digit number counted per key across every repository that holds or held it, for example `NBR-0013`. The next number is the highest one used with the key plus 1.
+- A repository's key can change with `logbook key change`. Change folders are frozen: they keep the key they were created with, and a change keeps its number. Its ID follows the current key, its former IDs still work in every command, and prerequisites are rewritten to current IDs; [docs/structure.md](docs/structure.md#key-changes-and-former-ids) describes key changes and `--reuse` for a former key.
 - The specification and plan are drafted and approved together. The task list follows once both are approved. Only the change owner approves.
 - The specification's status is the status of the whole change. `done` and `abandoned` are final; the [lifecycle](docs/structure.md#lifecycle) shows every status, the queue and claim, and the commands that move a change.
 - `templates/` holds one template per document. The Logbook ignores each volume, so it can be shared without change documents.
@@ -72,7 +73,8 @@ logbook list              # filters: --repo, --status, --volume
 logbook show <change-id> [--document spec|plan|tasks]
 logbook next <key> [--repo <id> --slug <slug>] [--volume <name>]
 logbook check
-logbook key add <key> --repo <id> [--volume <name>]   # before a repository's first change
+logbook key add <key> --repo <id> [--volume <name>] [--reuse]   # before a repository's first change
+logbook key change <key> --repo <id> [--reuse]   # change a repository's key
 logbook key list [--repo <id>] [--volume <name>]
 logbook new <key> --repo <id> --slug <slug> --title "<title>" [--ticket <ID>] [--volume <name>]
 logbook write <change-id> spec|plan|tasks [--fix "<what>"] < body.md
