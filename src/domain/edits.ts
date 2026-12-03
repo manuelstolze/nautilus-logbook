@@ -315,3 +315,20 @@ export function releaseChange(changeId: string, texts: ChangeTexts): NewTexts {
   if (documentFields(spec)["claimed-by"] === undefined) throw new CommandError(`cannot release ${changeId}: it is not claimed`, "refused");
   return { spec: joinDocument(removeField(spec, "claimed-by")) };
 }
+
+/**
+ * Rewrites the `prerequisites` entries that `mapping` names to their current
+ * change IDs after a key change. It changes no other field and keeps every
+ * status, approval, and workflow field, on any status, including done and
+ * abandoned: the rewritten IDs name the same changes (Rule I). Returns no
+ * text when no entry changes.
+ */
+export function rewritePrerequisites(changeId: string, texts: ChangeTexts, mapping: ReadonlyMap<string, string>): NewTexts {
+  const spec = parts(changeId, texts, "spec");
+  const value = documentFields(spec).prerequisites;
+  if (value === undefined) return {};
+  const entries = value.split(PREREQUISITE_SEPARATOR);
+  const rewritten = entries.map((id) => mapping.get(id) ?? id);
+  if (rewritten.every((id, index) => id === entries[index])) return {};
+  return { spec: joinDocument(setField(spec, "prerequisites", rewritten.join(PREREQUISITE_SEPARATOR))) };
+}

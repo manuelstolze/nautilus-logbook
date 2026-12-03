@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { check } from "../src/commands/check.ts";
 import { addKey } from "../src/commands/key-add.ts";
+import { changeRepositoryKey } from "../src/commands/key-change.ts";
 import { createChange } from "../src/commands/new.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
@@ -270,5 +271,31 @@ describe("key add across volumes", () => {
       failure("repository key 'ABC' is already held by work:demo", "refused"),
     );
     assert.equal(privateGit.commits.length, 0);
+  });
+});
+
+describe("prerequisite rewrite after a key change", () => {
+  test("reports a volume that cannot push as a warning, removes its commit, and keeps its old IDs resolving", async () => {
+    const { ports, privateStore, work, privateGit, workGit } = setup();
+    privateStore.setKeyRecord("demo", "ABC").addChange("demo", "ABC-0001-one");
+    work.setKeyRecord("tool", "TOL").addChange("tool", "TOL-0001-dependent", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: ABC-0001` });
+    const before = work.text("tool/TOL-0001-dependent/spec.md");
+    workGit.rejectPushes = 1;
+    workGit.conflict = true;
+    workGit.onUndo = () => void work.setDocument("tool", "TOL-0001-dependent", "spec", before!);
+
+    const result = await changeRepositoryKey(ports, DEFAULT_SYNC_SETTING, { key: "XYZ", repository: "demo" });
+    assert.deepEqual(result.rewritten, []);
+    assert.equal(result.warnings.length, 1);
+    assert.match(result.warnings[0], /^cannot rewrite the prerequisites in volume 'work': the prerequisites keep their former IDs: /);
+    assert.deepEqual(privateGit.commits.map(({ message }) => message), ["🔧 chore(logbook): change key ABC to XYZ for demo"]);
+    assert.deepEqual(workGit.commits, []);
+    assert.equal(work.text("tool/TOL-0001-dependent/spec.md"), before);
+
+    const dependent = (await show(ports, "TOL-0001")).record;
+    assert.deepEqual(dependent.prerequisites, [{ id: "ABC-0001", status: "draft" }]);
+    assert.equal(dependent.documents.spec.status, "approved");
+    assert.equal((await show(ports, "ABC-0001")).record.id, "XYZ-0001");
+    assert.deepEqual((await check(ports)).errors, []);
   });
 });

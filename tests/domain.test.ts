@@ -12,6 +12,7 @@ import {
   queueChange,
   recordFields,
   releaseChange,
+  rewritePrerequisites,
   setPrerequisites,
   unqueueChange,
   writeBody,
@@ -722,6 +723,25 @@ describe("check after a key change", () => {
       "volume 'private': demo/ABC-0002-two/spec.md: prerequisite 'XYZ-0002' is the change itself",
       "volume 'private': demo/ABC-0002-two/spec.md: prerequisites 'ABC-0001' and 'XYZ-0001' name the same change",
     ]);
+  });
+});
+
+describe("prerequisite rewrite", () => {
+  const mapping = new Map([["ABC-0001", "XYZ-0001"], ["ABC-0002", "XYZ-0002"]]);
+  const texts = (spec: string): ChangeTexts => ({ spec: `---\n${spec}\n---\n\n# Spec\n`, plan: null, tasks: null });
+
+  test("changes only the prerequisites field, on any status, and keeps approvals and workflow fields", () => {
+    const done = "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, OTH-0004, ABC-0002\nqueued: yes\ntarget-machine: laptop-1";
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts(done), mapping), {
+      spec: "---\nstatus: done\napproved: 2026-11-01\nprerequisites: XYZ-0001, OTH-0004, XYZ-0002\nqueued: yes\ntarget-machine: laptop-1\n---\n\n# Spec\n",
+    });
+    const abandoned = "status: abandoned\nreason: Gone.\nprerequisites: ABC-0002";
+    assert.match(rewritePrerequisites("DEP-0002", texts(abandoned), mapping).spec!, /^---\nstatus: abandoned\nreason: Gone\.\nprerequisites: XYZ-0002\n---/);
+  });
+
+  test("returns no text without prerequisites or without a renamed entry", () => {
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts("status: draft"), mapping), {});
+    assert.deepEqual(rewritePrerequisites("DEP-0001", texts("status: draft\nprerequisites: OTH-0001"), mapping), {});
   });
 });
 

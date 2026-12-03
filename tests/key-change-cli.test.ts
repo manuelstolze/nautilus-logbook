@@ -291,3 +291,39 @@ describe("key add --reuse", () => {
     });
   });
 });
+
+describe("prerequisite rewrite", () => {
+  test("rewrites approved and done dependents in every volume to current IDs and keeps their approvals", async () => {
+    await withLogbook(async (book) => {
+      const volume = await abcDemo(book);
+      await keyRecord(volume, "same", "SAM", [["SAM", 1]]);
+      await seed(volume, "same", "SAM-0001-draft", { spec: "status: draft\nprerequisites: ABC-0002" });
+      commitAll(volume);
+      const work = book.volumes.work;
+      await keyRecord(work, "tool", "TOL", [["TOL", 1]]);
+      await seed(work, "tool", "TOL-0001-approved", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: ABC-0001\nqueued: yes\ntarget-machine: laptop-1` });
+      await seed(work, "tool", "TOL-0002-done", { ...APPROVED, spec: "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, TOL-0001" });
+      await seed(work, "tool", "TOL-0003-other", { spec: "status: draft\nprerequisites: TOL-0001" });
+      commitAll(work);
+      const otherBefore = await read(work, "tool/TOL-0003-other/spec.md");
+
+      const result = json(book, ["key", "change", "XYZ", "--repo", "demo"]);
+      assert.deepEqual(result.rewritten, ["SAM-0001", "TOL-0001", "TOL-0002"]);
+      assert.deepEqual(result.warnings, []);
+      assert.equal(await read(work, "tool/TOL-0001-approved/spec.md"), "---\nstatus: approved\napproved: 2026-11-01\nprerequisites: XYZ-0001\nqueued: yes\ntarget-machine: laptop-1\n---\n\n# spec\n");
+      assert.equal(await read(work, "tool/TOL-0002-done/spec.md"), "---\nstatus: done\napproved: 2026-11-01\nprerequisites: XYZ-0001, TOL-0001\n---\n\n# spec\n");
+      assert.equal(await read(work, "tool/TOL-0003-other/spec.md"), otherBefore);
+      assert.match(await read(volume, "same/SAM-0001-draft/spec.md"), /^---\nstatus: draft\nprerequisites: XYZ-0002\n---/);
+      assert.deepEqual(subjects(work).slice(0, 2), ["📝 docs(logbook): rewrite prerequisites for ABC → XYZ", "seed"]);
+      assert.deepEqual(subjects(volume).slice(0, 2), ["📝 docs(logbook): rewrite prerequisites for ABC → XYZ", "🔧 chore(logbook): change key ABC to XYZ for demo"]);
+      assert.equal(git(work, "show", "--name-only", "--format=", "HEAD"), "tool/TOL-0001-approved/spec.md\ntool/TOL-0002-done/spec.md");
+
+      const approved = json(book, ["show", "TOL-0001"]);
+      assert.equal(approved.documents.spec.status, "approved");
+      assert.equal(approved.queued, true);
+      assert.deepEqual(approved.prerequisites, [{ id: "XYZ-0001", status: "draft" }]);
+      assert.equal(json(book, ["show", "TOL-0002"]).documents.spec.status, "done");
+      ok(logbook(book, ["check"]));
+    }, ["private", "work"]);
+  });
+});

@@ -59,3 +59,7 @@ export function keyRecordMessage(key: string, repository: string): string {
 export function keyChangeMessage(oldKey: string, newKey: string, repository: string): string {
   return `🔧 chore(logbook): change key ${oldKey} to ${newKey} for ${repository}`;
 }
+
+export function rewritePrerequisitesMessage(oldKey: string, newKey: string): string {
+  return `📝 docs(logbook): rewrite prerequisites for ${oldKey} → ${newKey}`;
+}
