@@ -77,6 +77,7 @@ describe("show", () => {
     assert.equal(result.exitCode, 0);
     assert.deepEqual(result.record, {
       id: "NLO-0001",
+      former_ids: [],
       volume: "private",
       key: "NLO",
       ticket: "NLO-7",

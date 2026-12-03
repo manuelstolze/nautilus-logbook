@@ -509,6 +509,7 @@ test("list filters by repository and status", async () => {
     assert.equal(records[0].path, "demo-repo/NBR-0002-approved");
     assert.equal(records[0].volume, "private");
     assert.equal(records[0].id, "NBR-0002");
+    assert.deepEqual(records[0].former_ids, []);
     assert.equal(records[0].key, "NBR");
     assert.equal(records[0].ticket, null);
     assert.equal(records[0].remote, null);
@@ -526,6 +527,7 @@ test("list filters by repository and status", async () => {
       "branch",
       "claimed_by",
       "documents",
+      "former_ids",
       "harness_model",
       "harness_type",
       "id",
@@ -559,6 +561,7 @@ test("show finds a change by ID and returns each document status and path", asyn
     };
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(record.id, "NCH-0007");
+    assert.deepEqual(record.former_ids, []);
     assert.equal(record.key, "NCH");
     assert.equal(record.ticket, null);
     assert.equal(record.remote, null);
@@ -581,6 +584,7 @@ test("show finds a change by ID and returns each document status and path", asyn
       "branch",
       "claimed_by",
       "documents",
+      "former_ids",
       "harness_model",
       "harness_type",
       "id",

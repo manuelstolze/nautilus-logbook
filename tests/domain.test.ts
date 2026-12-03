@@ -34,13 +34,18 @@ import {
   unqueueMessage,
 } from "../src/domain/messages.ts";
 import {
+  changeIdsOf,
   changePath,
   changeRecord,
+  currentIdOf,
+  findChange,
+  formerIdsOf,
   keyConflicts,
   nextChangeId,
   requireRecordedKey,
   requireRepositoryId,
   requireSlug,
+  resolveChangeId,
 } from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
@@ -571,6 +576,56 @@ describe("next change IDs", () => {
     for (const key of ["abc", "NB", "NBRIDG"]) {
       assert.throws(() => nextChangeId(snapshot({}), key), failure(`invalid repository key: ${key} (expected <KEY>)`));
     }
+  });
+});
+
+describe("current and former change IDs", () => {
+  const changed = (): Snapshot =>
+    recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+
+  test("derive the current ID from the current key and the former IDs from the other ranges, oldest first", () => {
+    const demo = changed().repositories[0];
+    assert.equal(currentIdOf(demo, "ABC", 1), "XYZ-0001");
+    assert.deepEqual(formerIdsOf(demo, "ABC", 1), ["ABC-0001"]);
+    assert.deepEqual(changeIdsOf(demo, demo.changes[2]), { current: "XYZ-0003", former: [] });
+    const twice = { ...demo, keyRecord: { key: "DEF", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1, last: 3 }, { key: "DEF", first: 1 }] } };
+    assert.deepEqual(changeIdsOf(twice, demo.changes[0]), { current: "DEF-0001", former: ["ABC-0001", "XYZ-0001"] });
+  });
+
+  test("keep the folder ID with no former IDs without a key change or a key record", () => {
+    const plain = recorded({ demo: [folder("ABC-0001-one")] }, { demo: openRecord("ABC") }).repositories[0];
+    assert.deepEqual(changeIdsOf(plain, plain.changes[0]), { current: "ABC-0001", former: [] });
+    const legacy = recorded({ demo: [folder("ABC-0001-one")] }, {}).repositories[0];
+    assert.deepEqual(changeIdsOf(legacy, legacy.changes[0]), { current: "ABC-0001", former: [] });
+  });
+
+  test("resolve a current and a former ID to the same change", () => {
+    const logbook = changed();
+    assert.equal(resolveChangeId(logbook, "ABC-0001").change.name, "ABC-0001-one");
+    assert.equal(resolveChangeId(logbook, "XYZ-0001").change.name, "ABC-0001-one");
+    const record = findChange(logbook, "ABC-0002");
+    assert.equal(record.id, "XYZ-0002");
+    assert.equal(record.key, "XYZ");
+    assert.deepEqual(record.former_ids, ["ABC-0002"]);
+    assert.equal(record.number, "0002");
+    assert.equal(record.path, "demo/ABC-0002-two");
+  });
+
+  test("throw change-not-found for an ID outside every range", () => {
+    assert.throws(() => resolveChangeId(changed(), "ABC-0003"), failure("change not found: ABC-0003"));
+    assert.throws(() => resolveChangeId(changed(), "ABC-0009"), failure("change not found: ABC-0009"));
+  });
+
+  test("count the numbers of frozen folders for the current key", () => {
+    assert.equal(nextChangeId(changed(), "XYZ", "demo"), "XYZ-0004");
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] },
+      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+    );
+    assert.equal(nextChangeId(logbook, "XYZ", "demo"), "XYZ-0003");
   });
 });
 

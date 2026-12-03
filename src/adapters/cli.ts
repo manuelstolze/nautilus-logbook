@@ -225,9 +225,10 @@ function optionsSchema(properties: Record<string, JsonSchema> = {}, required: st
 const text = (description: string): JsonSchema => ({ type: "string", description });
 
 const RECORD_FIELDS: Record<string, string> = {
-  id: "the change ID",
+  id: "the change ID under the repository's current key",
+  former_ids: "the change's former IDs under the repository's former keys, oldest first; empty without a key change",
   volume: "the volume that holds the change",
-  key: "the repository key",
+  key: "the repository's current key",
   ticket: "the ticket, or null",
   remote: "the target repository's remote, or null",
   branch: "the implementation branch, or null",
@@ -243,7 +244,7 @@ const RECORD_FIELDS: Record<string, string> = {
   repository: "the target repository ID",
   number: "the change number",
   slug: "the change slug",
-  path: "the change folder, relative to its volume",
+  path: "the change folder, relative to its volume; it keeps the key the change was created with",
   documents: "each document's status and path relative to the volume",
 };
 const WRITE_FIELDS: Record<string, string> = {
@@ -626,7 +627,9 @@ export function parseCommand(args: string[]): Command {
 }
 
 export function formatRecord(record: ChangeRecord, includePaths = false): string {
-  const label = `${record.repository}/${record.id}-${record.slug}`;
+  const label = record.former_ids.length === 0
+    ? record.path
+    : `${record.path} id=${record.id} former-ids=${record.former_ids.join(",")}`;
   const documents = DOCUMENTS.map((name) => {
     const document = record.documents[name];
     return includePaths

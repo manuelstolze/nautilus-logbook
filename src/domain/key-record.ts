@@ -129,3 +129,23 @@ export function rangesOverlap(a: KeyRange, b: KeyRange): boolean {
 export function rangeHolds(range: KeyRange, key: string, number: number): boolean {
   return range.key === key && range.first <= number && number <= (range.last ?? Infinity);
 }
+
+/** The IDs of one change number under a key record: its current key and its former keys, oldest first. */
+export type ChangeKeys = { current: string; former: string[] };
+
+/**
+ * The keys of change number `number` in a repository whose change folder uses
+ * `folderKey`. The current key is the record's current key when one of its
+ * ranges holds the number, else the latest key whose range holds it, else the
+ * folder's key. The former keys are the other keys whose ranges hold the
+ * number, in recorded order, with the folder's key first when no range holds
+ * it. Without a record, the folder's key is the only key.
+ */
+export function changeKeys(record: KeyRecord | undefined, folderKey: string, number: number): ChangeKeys {
+  if (record === undefined) return { current: folderKey, former: [] };
+  const holding = [...new Set(record.ranges.filter((range) => rangeHolds(range, range.key, number)).map((range) => range.key))];
+  const current = holding.includes(record.key) ? record.key : (holding.at(-1) ?? folderKey);
+  const former = holding.filter((key) => key !== current);
+  if (folderKey !== current && !holding.includes(folderKey)) former.unshift(folderKey);
+  return { current, former };
+}
