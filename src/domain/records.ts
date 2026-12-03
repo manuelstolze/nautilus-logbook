@@ -236,23 +236,6 @@ export function folderKeys(snapshot: Snapshot, repositoryId: string, volume: str
   return new Map([...keys].sort(([left], [right]) => (left < right ? -1 : 1)));
 }
 
-/** Refuses a key that already belongs to a different target repository. */
-export function requireRepositoryKey(snapshot: Snapshot, key: string, repositoryId: string): void {
-  const ownKeys = new Set(snapshot.repositories
-    .filter((repository) => repository.name === repositoryId)
-    .flatMap((repository) => repository.changes.map((change) => NUMBER_PREFIX.exec(change.name)?.[1])
-      .filter((usedKey): usedKey is string => usedKey !== undefined)));
-  if (ownKeys.size > 0 && !ownKeys.has(key)) {
-    throw new CommandError(`repository '${repositoryId}' already uses key '${[...ownKeys].sort()[0]}'`, "refused");
-  }
-  for (const repository of snapshot.repositories) {
-    if (repository.name === repositoryId) continue;
-    if (repository.changes.some((change) => NUMBER_PREFIX.exec(change.name)?.[1] === key)) {
-      throw new CommandError(`repository key '${key}' is already used by ${repository.volume}:${repository.name}`, "refused");
-    }
-  }
-}
-
 export function requireRepositoryId(repository: string): void {
   if (!REPOSITORY_ID.test(repository)) {
     throw new CommandError(`invalid repository ID: ${repository} (expected lowercase kebab-case)`, "usage");

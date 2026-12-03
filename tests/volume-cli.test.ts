@@ -119,6 +119,7 @@ test("new requires a volume for two unknown repositories and keeps known reposit
   assert.equal(ambiguous.status, 1, ambiguous.stdout + ambiguous.stderr);
   assert.match(ambiguous.stderr, /registered volumes: work, private/);
 
+  assert.equal((await run(root, ["key", "add", "HCF", "--repo", "herdr-config", "--volume", "private"])).status, 0);
   const first = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "first", "--title", "First", "--volume", "private", "--json"]);
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.equal(JSON.parse(first.stdout).volume, "private");
@@ -131,6 +132,7 @@ test("new requires a volume for two unknown repositories and keeps known reposit
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.equal(JSON.parse(second.stdout).volume, "private");
 
+  assert.equal((await run(root, ["key", "add", "PIC", "--repo", "pi-config", "--volume", "work"])).status, 0);
   const work = await run(root, ["new", "PIC", "--repo", "pi-config", "--slug", "first", "--title", "First", "--volume", "work", "--json"]);
   assert.equal(work.status, 0, work.stdout + work.stderr);
   assert.equal(JSON.parse(work.stdout).volume, "work");

@@ -1,7 +1,7 @@
 ## used key with a gap
 $ logbook "next" "NBR"
 --- stdout
-NBR-0003
+NBR-0005
 
 --- stderr
 
@@ -10,7 +10,7 @@ NBR-0003
 ## used key with a gap (--json)
 $ logbook "next" "NBR" "--json"
 --- stdout
-{"key":"NBR","next":"NBR-0003"}
+{"key":"NBR","next":"NBR-0005"}
 
 --- stderr
 
@@ -19,25 +19,25 @@ $ logbook "next" "NBR" "--json"
 ## new key
 $ logbook "next" "ZZZ"
 --- stdout
-ZZZ-0001
 
 --- stderr
+ERROR: no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>
 
---- exit: 0
+--- exit: 3
 
 ## new key (--json)
 $ logbook "next" "ZZZ" "--json"
 --- stdout
-{"key":"ZZZ","next":"ZZZ-0001"}
+{"error":{"code":"refused","message":"no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>","details":{}}}
 
 --- stderr
 
---- exit: 0
+--- exit: 3
 
 ## with repository and slug
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing"
 --- stdout
-NBR-0003 private:nautilus-bridge/NBR-0003-new-thing
+NBR-0005 private:nautilus-bridge/NBR-0005-new-thing
 
 --- stderr
 
@@ -46,7 +46,7 @@ NBR-0003 private:nautilus-bridge/NBR-0003-new-thing
 ## with repository and slug (--json)
 $ logbook "next" "NBR" "--repo" "nautilus-bridge" "--slug" "new-thing" "--json"
 --- stdout
-{"key":"NBR","next":"NBR-0003","volume":"private","path":"nautilus-bridge/NBR-0003-new-thing"}
+{"key":"NBR","next":"NBR-0005","volume":"private","path":"nautilus-bridge/NBR-0005-new-thing"}
 
 --- stderr
 
@@ -271,20 +271,20 @@ $ logbook "next" "NBR" "--repo" "--json"
 ## without volume
 $ logbook "next" "NBR"
 --- stdout
-NBR-0001
 
 --- stderr
+ERROR: no key record holds key 'NBR'; record it first with: logbook key add NBR --repo <repository-id>
 
---- exit: 0
+--- exit: 3
 
 ## without volume (--json)
 $ logbook "next" "NBR" "--json"
 --- stdout
-{"key":"NBR","next":"NBR-0001"}
+{"error":{"code":"refused","message":"no key record holds key 'NBR'; record it first with: logbook key add NBR --repo <repository-id>","details":{}}}
 
 --- stderr
 
---- exit: 0
+--- exit: 3
 
 ## key in other folders
 $ logbook "next" "NBR"

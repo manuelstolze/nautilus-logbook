@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmod, copyFile, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { git } from "./helpers/git.ts";
+import { git, keyRecordText } from "./helpers/git.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
@@ -39,6 +40,7 @@ async function createFixture(): Promise<Fixture> {
   git(volume, "init", "--quiet", "--initial-branch=main");
   git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
   await mkdir(join(volume, "demo-repo"));
+  await writeFile(join(volume, "demo-repo", "repository.toml"), keyRecordText("NBR"));
   await mkdir(join(root, "local"), { recursive: true });
   await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   return { root, script, outside: temp };
@@ -64,6 +66,10 @@ async function addChange(
   const folder = options.folder ?? "NBR-0001-first-change";
   const change = join(fixture.root, VOLUME_DIR, repository, folder);
   await mkdir(change, { recursive: true });
+  // A repository gets a key record with the key of its first change folder.
+  const key = /^([A-Z][A-Z0-9]{2,4})-[0-9]{4}-/.exec(folder)?.[1];
+  const record = join(fixture.root, VOLUME_DIR, repository, "repository.toml");
+  if (key !== undefined && !existsSync(record)) await writeFile(record, keyRecordText(key));
   await writeFile(join(change, "spec.md"), `---\n${options.spec ?? "status: draft"}\n---\n\n# Specification\n`);
   await writeFile(join(change, "plan.md"), `---\n${options.plan ?? "status: draft"}\n---\n\n# Plan\n`);
   if (options.tasks !== undefined) {
@@ -153,8 +159,8 @@ test("a Logbook without registered volumes behaves as empty", async () => {
     assert.deepEqual(JSON.parse(list.stdout), []);
 
     const next = runCli(fixture, ["next", "NLO"]);
-    assert.equal(next.status, 0, next.stdout + next.stderr);
-    assert.equal(next.stdout.trim(), "NLO-0001");
+    assert.equal(next.status, 3, next.stdout + next.stderr);
+    assert.match(next.stderr, /^ERROR: no key record holds key 'NLO'/);
 
     const show = runCli(fixture, ["show", "NLO-0001"]);
     assert.equal(show.status, 2, show.stdout + show.stderr);
@@ -240,13 +246,13 @@ test("valid Logbook ignores Nautilus environment variables", async () => {
 
 test("check accepts tool folder names as repository IDs inside changes", async () => {
   await withFixture(async (fixture) => {
-    await addChange(fixture, { repository: "docs", folder: "NBR-0001-x" });
+    await addChange(fixture, { repository: "docs", folder: "NDC-0001-x" });
     await addChange(fixture, { repository: "scripts", folder: "NSC-0001-x" });
     const result = runCli(fixture, ["check", "--json"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
     const records = JSON.parse(runCli(fixture, ["list", "--json"]).stdout) as Array<{ path: string }>;
-    assert.deepEqual(records.map(({ path }) => path), ["docs/NBR-0001-x", "scripts/NSC-0001-x"]);
+    assert.deepEqual(records.map(({ path }) => path), ["docs/NDC-0001-x", "scripts/NSC-0001-x"]);
   });
 });
 
@@ -281,7 +287,7 @@ test("check reports a repository folder name that is not kebab-case", async () =
 test("check accepts any kebab-case repository folder name", async () => {
   await withFixture(async (fixture) => {
     await addRepository(fixture, "unknown-repo");
-    await addChange(fixture, { repository: "unknown-repo" });
+    await addChange(fixture, { repository: "unknown-repo", folder: "UNK-0001-x" });
     const result = runCli(fixture, ["check"]);
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.equal(result.stdout.trim(), "OK: Logbook is valid");
@@ -431,16 +437,18 @@ test("done specification with approved plan and tasks passes", async () => {
   });
 });
 
-test("next returns the first free change ID for a used or new key", async () => {
+test("next returns the highest number plus 1 for a recorded key and refuses an unrecorded one", async () => {
   await withFixture(async (fixture) => {
-    const empty = runCli(fixture, ["next", "PFE"]);
-    assert.equal(empty.stdout.trim(), "PFE-0001");
+    const fresh = runCli(fixture, ["next", "NBR"]);
+    assert.equal(fresh.stdout.trim(), "NBR-0001");
+    const unrecorded = runCli(fixture, ["next", "PFE"]);
+    assert.equal(unrecorded.status, 3, unrecorded.stdout + unrecorded.stderr);
 
     await addChange(fixture, { folder: "NBR-0001-first" });
-    await addChange(fixture, { repository: "other-repo", folder: "NBR-0003-third" });
+    await addChange(fixture, { folder: "NBR-0003-third" });
     const gap = runCli(fixture, ["next", "NBR", "--json"]);
     assert.equal(gap.status, 0, gap.stdout + gap.stderr);
-    assert.deepEqual(JSON.parse(gap.stdout), { key: "NBR", next: "NBR-0002" });
+    assert.deepEqual(JSON.parse(gap.stdout), { key: "NBR", next: "NBR-0004" });
   });
 });
 
@@ -641,25 +649,25 @@ test("check rejects lowercase repository keys in change folders", async () => {
   });
 });
 
-test("check reports more than one key in a repository folder", async () => {
+test("check reports a change folder with a key outside its repository's key ranges", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { folder: "NBR-0001-first" });
     await addChange(fixture, { folder: "NBX-0002-second" });
     assert.ok(
       (await checkErrors(fixture)).some((error) =>
-        error.includes("repository folder 'demo-repo' uses more than one key"),
+        error.includes("change folder demo-repo/NBX-0002-second is outside the key ranges of repository 'demo-repo'"),
       ),
     );
   });
 });
 
-test("check reports a key used in more than one repository folder", async () => {
+test("check reports a key with overlapping key ranges in two repository folders", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { folder: "NBR-0001-first" });
     await addChange(fixture, { repository: "other-repo", folder: "NBR-0002-second" });
     assert.ok(
       (await checkErrors(fixture)).some((error) =>
-        error.includes("key 'NBR' is used in more than one repository"),
+        error.includes("key 'NBR' has overlapping key ranges in more than one repository: private:demo-repo, private:other-repo"),
       ),
     );
   });

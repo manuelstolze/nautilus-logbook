@@ -101,8 +101,9 @@ describe("volume selection", () => {
     );
   });
 
-  test("creates a new repository's change only in the selected volume", async () => {
+  test("creates a recorded repository's change only in its volume", async () => {
     const { ports, work, workGit, privateGit } = setup();
+    work.setKeyRecord("herdr-config", "HCF");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
       key: "HCF", repository: "herdr-config", slug: "example", title: "Example", volume: "work",
     });
@@ -118,7 +119,7 @@ describe("volume selection", () => {
 
   test("keeps a known repository in its volume and refuses a different choice", async () => {
     const { ports, privateStore } = setup();
-    privateStore.addChange("pi-config", "PIC-0001-first");
+    privateStore.setKeyRecord("pi-config", "PIC").addChange("pi-config", "PIC-0001-first");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "PIC", repository: "pi-config", slug: "next", title: "Next", volume: "work",
@@ -134,6 +135,7 @@ describe("volume selection", () => {
   test("uses the only registered volume and rejects an unknown one", async () => {
     const { ports, work } = setup();
     ports.volumes = [ports.volumes[0]];
+    work.setKeyRecord("nautilus-logbook", "NLO");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
       key: "NLO", repository: "nautilus-logbook", slug: "example", title: "Example",
     });
@@ -186,31 +188,33 @@ describe("combined volume snapshot", () => {
 
   test("checks repository IDs, keys, and change IDs across volumes", async () => {
     const { ports, work, privateStore } = setup();
-    work.addChange("same-repository", "NLO-0001-work");
+    work.setKeyRecord("same-repository", "NLO").addChange("same-repository", "NLO-0001-work");
     privateStore.addChange("same-repository", "NLO-0002-private");
-    privateStore.addChange("other-repository", "NLO-0003-same-key");
+    privateStore.setKeyRecord("other-repository", "NLO").addChange("other-repository", "NLO-0003-same-key");
     privateStore.addChange("duplicate-id", "NLO-0001-duplicate");
     const result = await check(ports);
     assert.equal(result.exitCode, 3);
     assert.ok(result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")));
-    assert.ok(result.errors.some((error) => error.includes("key 'NLO' is used in more than one repository")));
+    assert.ok(result.errors.some((error) => error.includes("key 'NLO' has overlapping key ranges in more than one repository: private:other-repository, work:same-repository")));
     assert.ok(result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")));
   });
 
-  test("does not assign a repository key already used in another volume", async () => {
-    const { ports, privateStore } = setup();
-    privateStore.addChange("other-repository", "HCF-0001-existing");
+  test("does not create a change with a key that another volume's repository holds", async () => {
+    const { ports, work, privateStore } = setup();
+    privateStore.setKeyRecord("other-repository", "HCF").addChange("other-repository", "HCF-0001-existing");
+    work.setKeyRecord("herdr-config", "HER");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
         key: "HCF", repository: "herdr-config", slug: "next", title: "Next", volume: "work",
       }),
-      /repository key 'HCF' is already used by private:other-repository/,
+      failure("repository 'herdr-config' uses key 'HER', not 'HCF'", "refused"),
     );
+    assert.deepEqual(work.written, []);
   });
 
   test("next chooses the repository's volume and returns a volume-relative path", async () => {
     const { ports, privateStore } = setup();
-    privateStore.addChange("pi-config", "PIC-0001-first");
+    privateStore.setKeyRecord("pi-config", "PIC").addChange("pi-config", "PIC-0001-first");
     assert.deepEqual(await next(ports, { key: "PIC", repository: "pi-config", slug: "next" }), {
       exitCode: 0,
       key: "PIC",

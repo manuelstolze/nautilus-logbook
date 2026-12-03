@@ -25,6 +25,8 @@ const APPROVED = { spec: "status: approved\napproved: 2026-11-01", plan: "status
 
 function sampleStore(): MemoryStore {
   return new MemoryStore()
+    .setKeyRecord("nautilus-bridge", "NBR")
+    .setKeyRecord("nautilus-logbook", "NLO")
     .addChange("nautilus-bridge", "NBR-0001-first-change", {
       ...APPROVED,
       tasks: "status: approved\napproved: 2026-11-02",
@@ -181,12 +183,20 @@ describe("show", () => {
 });
 
 describe("next", () => {
-  test("fills the first gap in the numbers", async () => {
-    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), { exitCode: 0, key: "NBR", next: "NBR-0002" });
+  test("gives the highest number plus 1 and skips the gap", async () => {
+    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), { exitCode: 0, key: "NBR", next: "NBR-0004" });
   });
 
-  test("starts a new key at 0001", async () => {
-    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NCH" }), { exitCode: 0, key: "NCH", next: "NCH-0001" });
+  test("starts a recorded key without changes at 0001", async () => {
+    const store = sampleStore().setKeyRecord("nautilus-charts", "NCH");
+    assert.deepEqual(await next(oneVolume(store, new FakeGit()), { key: "NCH" }), { exitCode: 0, key: "NCH", next: "NCH-0001" });
+  });
+
+  test("refuses a key that no key record holds", async () => {
+    await assert.rejects(
+      next(oneVolume(sampleStore(), new FakeGit()), { key: "ZZZ" }),
+      failure("no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>", "refused"),
+    );
   });
 
   test("returns the change folder path with a repository and slug", async () => {

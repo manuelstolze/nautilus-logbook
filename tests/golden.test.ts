@@ -447,6 +447,7 @@ const CASES: Record<string, Case[]> = {
   ],
 };
 CASES.check = CASES.check.map(withKeyRecords);
+CASES.next = CASES.next.map(withKeyRecords);
 
 function normalize(text: string, paths: string[]): string {
   let result = text;
