@@ -254,3 +254,40 @@ describe("key change", () => {
     });
   });
 });
+
+describe("key add --reuse", () => {
+  test("takes a former key after its highest number, and both former and reused IDs resolve to their own repositories", async () => {
+    await withLogbook(async (book) => {
+      const volume = await abcDemo(book);
+      ok(logbook(book, ["key", "change", "XYZ", "--repo", "demo"]));
+      const before = subjects(volume);
+      const refused = logbook(book, ["key", "add", "ABC", "--repo", "other", "--json"]);
+      assert.equal(refused.status, 3);
+      assert.deepEqual(JSON.parse(refused.stdout).error, {
+        code: "refused",
+        message: "repository key 'ABC' is a former key of private:demo; take it again with --reuse",
+        details: {},
+      });
+      assert.deepEqual(subjects(volume), before);
+
+      assert.deepEqual(json(book, ["key", "add", "ABC", "--repo", "other", "--reuse"]).ranges, [{ key: "ABC", first: 3, last: null }]);
+      assert.match(ok(logbook(book, newIn("ABC", "other", "reused"))).stdout, /^ABC-0003 volume=private /);
+      const reused = json(book, ["show", "ABC-0003"]);
+      assert.equal(reused.repository, "other");
+      assert.deepEqual(reused.former_ids, []);
+      const former = json(book, ["show", "ABC-0001"]);
+      assert.equal(former.repository, "demo");
+      assert.equal(former.id, "XYZ-0001");
+      ok(logbook(book, ["check"]));
+    });
+  });
+
+  test("refuses another repository's current key even with --reuse and names it", async () => {
+    await withLogbook(async (book) => {
+      await abcDemo(book);
+      const result = logbook(book, ["key", "add", "ABC", "--repo", "other", "--reuse"]);
+      assert.equal(result.status, 3);
+      assert.equal(result.stderr, "ERROR: repository key 'ABC' is already held by private:demo\n");
+    });
+  });
+});

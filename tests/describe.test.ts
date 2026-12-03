@@ -79,8 +79,8 @@ describe("describe", () => {
     }).commands;
     const add = commands.find(({ name }) => name === "key add")!;
     const list = commands.find(({ name }) => name === "key list")!;
-    assert.equal(add.usage, "<key> --repo <id> [--volume <name>]");
-    assert.deepEqual(Object.keys(add.options.properties), ["repo", "volume"]);
+    assert.equal(add.usage, "<key> --repo <id> [--volume <name>] [--reuse]");
+    assert.deepEqual(Object.keys(add.options.properties), ["repo", "volume", "reuse"]);
     assert.deepEqual(add.options.required, ["repo"]);
     assert.deepEqual(Object.keys(add.output.fields), ["repository", "volume", "key", "ranges", "commit", "sync"]);
     assert.equal(list.usage, "[--repo <id>] [--volume <name>]");
@@ -89,7 +89,7 @@ describe("describe", () => {
     assert.deepEqual(Object.keys(list.output.fields), ["repository", "volume", "key", "ranges"]);
     assert.match(list.output.fields.ranges, /key, first change number, and last change number or null/);
     const help = run(["--help"]).stdout;
-    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
+    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\] \[--reuse\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
     assert.equal(run(["key", "list", "--help"]).stdout, help);
   });
 

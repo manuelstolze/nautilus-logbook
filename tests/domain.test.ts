@@ -18,7 +18,7 @@ import {
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
-import { changeKey, parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
+import { changeKey, keyHolders, parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
@@ -40,7 +40,6 @@ import {
   currentIdOf,
   findChange,
   formerIdsOf,
-  keyConflicts,
   nextChangeId,
   requireRecordedKey,
   requireRepositoryId,
@@ -700,13 +699,14 @@ describe("recorded keys", () => {
     assert.throws(() => requireRecordedKey(logbook, "ABD", "demo"), failure("repository 'demo' uses key 'ABC', not 'ABD'"));
   });
 
-  test("keyConflicts finds a key held by a record or used by folders in any volume", () => {
-    const logbook = recorded({ demo: [] }, { demo: openRecord("ABC") }, "work");
+  test("keyHolders finds a key held by a record or used by folders in any volume, and a former key", () => {
+    const logbook = recorded({ demo: [], old: [] }, { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 2 }, { key: "NEW", first: 1 }] } }, "work");
     logbook.repositories.push({ volume: "private", name: "legacy", changes: [folder("OLD-0002-x")] });
-    assert.deepEqual(keyConflicts(logbook, "ABC", "other"), ["work:demo"]);
-    assert.deepEqual(keyConflicts(logbook, "OLD", "other"), ["private:legacy"]);
-    assert.deepEqual(keyConflicts(logbook, "ABC", "demo"), []);
-    assert.deepEqual(keyConflicts(logbook, "NEW", "other"), []);
+    assert.deepEqual(keyHolders(logbook, "ABC", "other"), { current: ["work:demo"], former: [] });
+    assert.deepEqual(keyHolders(logbook, "OLD", "other"), { current: ["private:legacy"], former: [] });
+    assert.deepEqual(keyHolders(logbook, "FRM", "other"), { current: [], former: ["work:old"] });
+    assert.deepEqual(keyHolders(logbook, "ABC", "demo"), { current: [], former: [] });
+    assert.deepEqual(keyHolders(logbook, "ZZZ", "other"), { current: [], former: [] });
   });
 });
 

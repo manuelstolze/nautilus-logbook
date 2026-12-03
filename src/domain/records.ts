@@ -229,14 +229,6 @@ function place(repository: RepositoryFolder): string {
   return `${repository.volume}:${repository.name}`;
 }
 
-/** The numbers of the change folders that use this key in one repository folder. */
-function folderNumbers(repository: RepositoryFolder, key: string): number[] {
-  return repository.changes.flatMap((change) => {
-    const match = NUMBER_PREFIX.exec(change.name);
-    return match?.[1] === key ? [Number(match[2])] : [];
-  });
-}
-
 /**
  * The numbers of the changes in one repository folder that have an ID with this
  * key, current or former: a frozen folder counts for every key its number had.
@@ -302,18 +294,6 @@ export function requireRecordedKey(snapshot: Snapshot, key: string, repositoryId
     throw new CommandError(`repository '${repositoryId}' uses key '${recorded.keyRecord.key}', not '${key}'`, "refused");
   }
   return recorded.keyRecord;
-}
-
-/**
- * The repositories other than `repositoryId`, as `<volume>:<repository-id>`,
- * whose key record holds `key` in a key range or whose change folders use it.
- */
-export function keyConflicts(snapshot: Snapshot, key: string, repositoryId: string): string[] {
-  return snapshot.repositories
-    .filter((repository) => repository.name !== repositoryId)
-    .filter((repository) =>
-      repository.keyRecord?.ranges.some((range) => range.key === key) || folderNumbers(repository, key).length > 0)
-    .map(place);
 }
 
 /** The keys that the change folders of a repository use, sorted, and the lowest number of each. */

@@ -21,7 +21,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -54,7 +54,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -87,7 +87,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -120,7 +120,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -153,7 +153,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -186,7 +186,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -219,7 +219,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync
@@ -252,7 +252,7 @@ Commands:
   unqueue <change-id>
   claim <change-id> --machine <name> [--remote <url>] [--branch <name>]
   release <change-id>
-  key add <key> --repo <id> [--volume <name>]
+  key add <key> --repo <id> [--volume <name>] [--reuse]
   key change <key> --repo <id> [--reuse]
   key list [--repo <id>] [--volume <name>]
   sync

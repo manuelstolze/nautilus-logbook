@@ -152,19 +152,26 @@ export function parseNewOptions(args: string[]): NewOptions {
   return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
 }
 
-export function parseKeyAddOptions(args: string[]): KeyAddOptions {
-  const { values, rest } = positionals(args);
-  if (values.length !== 1) throw new CommandError("key add requires a key", "usage");
-  const options = parseOptions("key add", rest, ["repo", "volume"]);
-  if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
-  return { key: values[0], repository: options.repo, ...(options.volume === undefined ? {} : { volume: options.volume }) };
-}
 
 /** Removes a flag without a value, such as `--reuse`, from the arguments and tells whether it was there. */
 function takeFlag(args: string[], flag: string): { found: boolean; rest: string[] } {
   const rest = args.filter((argument) => argument !== flag);
   if (args.length - rest.length > 1) throw new CommandError(`${flag} given twice`, "usage");
   return { found: rest.length !== args.length, rest };
+}
+
+export function parseKeyAddOptions(args: string[]): KeyAddOptions {
+  const reuse = takeFlag(args, "--reuse");
+  const { values, rest } = positionals(reuse.rest);
+  if (values.length !== 1) throw new CommandError("key add requires a key", "usage");
+  const options = parseOptions("key add", rest, ["repo", "volume"]);
+  if (options.repo === undefined) throw new CommandError("key add needs --repo", "usage");
+  return {
+    key: values[0],
+    repository: options.repo,
+    ...(options.volume === undefined ? {} : { volume: options.volume }),
+    ...(reuse.found ? { reuse: true } : {}),
+  };
 }
 
 export function parseKeyChangeOptions(args: string[]): KeyChangeOptions {
@@ -561,12 +568,13 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "key add",
-    usage: "<key> --repo <id> [--volume <name>]",
-    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1.",
+    usage: "<key> --repo <id> [--volume <name>] [--reuse]",
+    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1; a former key, taken with --reuse, starts after its highest number.",
     arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
     options: optionsSchema({
       repo: text("the target repository ID"),
       volume: text("the volume for a new target repository"),
+      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
     }, ["repo"]),
     output: {
       type: "object",
