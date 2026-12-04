@@ -44,3 +44,29 @@ describe("oversized tasks", () => {
     assert.deepEqual(taskWarnings(taskOfLength(800), ""), []);
   });
 });
+
+describe("repeated plan passages", () => {
+  const plan = Array.from({ length: 30 }, (_, index) => `word${index}`);
+  const task = (list: string[]) => `- [ ] **T2 — Outcome.**\n  - Covers: ${list.join(" ")}`;
+
+  test("warns for 20 copied words with the passage start", () => {
+    const copied = plan.slice(5, 25);
+    assert.deepEqual(taskWarnings(task(["new", ...copied]), plan.join(" ")), [
+      'tasks.md: T2 repeats the plan word for word: "word5 word6 word7 word8 word9 word10 word11 word12…"',
+    ]);
+  });
+
+  test("does not warn for 19 copied words", () => {
+    assert.deepEqual(taskWarnings(task(plan.slice(0, 19)), plan.join(" ")), []);
+  });
+
+  test("does not warn for 20 words with one changed", () => {
+    const changed = plan.slice(0, 20);
+    changed[10] = "other";
+    assert.deepEqual(taskWarnings(task(changed), plan.join(" ")), []);
+  });
+
+  test("does not warn for an empty plan", () => {
+    assert.deepEqual(taskWarnings(task(plan.slice(0, 25)), ""), []);
+  });
+});
