@@ -32,7 +32,11 @@ export type VolumeWritePlan = {
   verify?: RebaseCheck;
 };
 /** What a write command on a change changes. */
-export type WritePlan = VolumeWritePlan & { changeId: string };
+export type WritePlan = VolumeWritePlan & {
+  changeId: string;
+  /** Advice for the author; it never changes the write. */
+  warnings?: string[];
+};
 /** The outcome of a write in one volume, with the snapshot after it. */
 export type VolumeWriteResult = {
   volume: string;
@@ -56,6 +60,8 @@ export type WriteResult = {
   commit: string | null;
   /** What the sync did, or null when the command did not sync. */
   sync: SyncReport | null;
+  /** Advice about the written documents, empty when there is none. */
+  warnings: string[];
 };
 
 /** How strictly a write syncs. By default it warns and works locally when the remote cannot be reached. */
@@ -139,9 +145,11 @@ export async function runWrite(
   options: WriteFlowOptions = {},
 ): Promise<WriteResult> {
   let changeId = "";
+  let warnings: string[] = [];
   const result = await runVolumeWrite(ports, setting, async (snapshot) => {
     const plan = await edit(snapshot);
     changeId = plan.changeId;
+    warnings = plan.warnings ?? [];
     return plan;
   }, options);
   const record = findChange(result.after, changeId);
@@ -150,7 +158,7 @@ export async function runWrite(
     if (record.documents[kind].status !== "missing") statuses[kind] = record.documents[kind].status;
   }
   const documents = DOCUMENTS.filter((kind) => result.paths.some((path) => path.endsWith(`/${kind}.md`)));
-  return { exitCode: 0, changeId, volume: result.volume, documents, statuses, commit: result.commit, sync: result.sync };
+  return { exitCode: 0, changeId, volume: result.volume, documents, statuses, commit: result.commit, sync: result.sync, warnings };
 }
 
 /**
