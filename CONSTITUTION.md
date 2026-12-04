@@ -1,24 +1,26 @@
 <!--
 Sync Impact Report
 
-4.7.0 (2026-12-04)
-- Version: 4.6.0 → 4.7.0
-- Changed rules: VII added. Every change follows docs/conventions.md, the
-  shared skill layout and command-line contract, and a change that
-  departs from it changes that document first, in the Bridge
-  (nautilus-bridge ADR 0039). The preamble keeps CONTRIBUTING.md for the
-  other conventions, such as branch names, commit messages, and checks,
-  and points to rule VII for the shared conventions. No other rule
-  changes. Module-owner approval came through the change owner's
-  approval of the NLO-0033 specification.
-- Affected guidance: docs/constitution-history.md, docs/conventions.md,
-  CONTRIBUTING.md, and docs/structure.md.
+4.8.0 (2026-12-04)
+- Version: 4.7.0 → 4.8.0
+- Changed rules: VIII added. The Logbook's documentation never mentions
+  another Nautilus module's documentation and restates in its own words
+  what it needs (ADR 0006). VII no longer starts a change to
+  docs/conventions.md in another module or copies it unchanged: the
+  Logbook's copy is its own, and a change to it may start in any module
+  and follows in every other module's copy (ADR 0006). I, III, and V cite
+  ADR 0007 for the module boundary instead of another module's ADRs; their
+  meaning does not change. Module-owner approval came through the change
+  owner's approval of the NLO-0034 specification.
+- Affected guidance: docs/constitution-history.md, docs/adr/README.md,
+  ADR 0006, ADR 0007, docs/conventions.md, CONTRIBUTING.md, GLOSSARY.md,
+  README.md, docs/structure.md, and the logbook-status skill.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.7.0
+Version 4.8.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Other conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md). The shared skill layout and command-line contract are in the shared conventions that [rule VII](#vii-every-change-follows-the-shared-conventions) binds every change to.
 
@@ -26,7 +28,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 ### I. Only the change owner approves
 
-Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (nautilus-bridge ADR 0010).
+Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (ADR 0007).
 
 Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
 
@@ -40,7 +42,7 @@ Change documents live in a volume at `<repository-id>/<KEY>-<NNNN>-<slug>/`. A v
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, harness models, and machine names. It does not know which harness types or harness models exist, and it never contacts a ticket tracker (nautilus-bridge ADR 0002 and ADR 0003).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, harness models, and machine names. It does not know which harness types or harness models exist, and it never contacts a ticket tracker (ADR 0007).
 
 ### IV. The Logbook stays within its responsibilities
 
@@ -65,7 +67,7 @@ Work that belongs to another module goes to that module.
 
 ### V. The Logbook is reached only through its commands
 
-Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (nautilus-bridge ADR 0006). A remote location — the URL of a volume's remote without credentials, a commit that the remote has, and a document's path relative to the volume's root — is an address on that remote, not a path into the Logbook's store, and `show --json` may return it.
+Other modules reach the Logbook's data only through its commands, with text in and out: arguments, standard input, and `--json`. Its output carries content, never a path into its own store. Paths to the change owner's repositories are data, not store paths (ADR 0007). A remote location — the URL of a volume's remote without credentials, a commit that the remote has, and a document's path relative to the volume's root — is an address on that remote, not a path into the Logbook's store, and `show --json` may return it.
 
 Its commands cover creating changes, reading and writing document text, approvals, statuses, and implementation fields. `list --json` and `show --json` keep returning document paths until a later Logbook change removes them.
 
@@ -75,7 +77,11 @@ The Logbook uses lean hexagonal architecture (ADR 0001). The core, in `src/domai
 
 ### VII. Every change follows the shared conventions
 
-Every change to this repository follows the [shared Nautilus conventions](docs/conventions.md): the skill layout and the command-line contract. A change that departs from them changes `docs/conventions.md` first, in the Bridge, and the other modules copy it unchanged in their own changes (nautilus-bridge ADR 0039). The conventions' content stays in that document; this rule holds only the obligation.
+Every change to this repository follows the [shared Nautilus conventions](docs/conventions.md): the skill layout and the command-line contract. A change that departs from them changes `docs/conventions.md` first. The Logbook's copy is its own: a change to it may start in any module and follows in every other module's copy (ADR 0006). The conventions' content stays in that document; this rule holds only the obligation.
+
+### VIII. The documentation is self-contained
+
+The Logbook's documentation never mentions another Nautilus module's documentation. That covers links, file paths into another module (source and state paths too), plain-text citations of another module's ADRs by number, and pointers to its README, glossary, skills, or other documents. The Logbook restates in its own words what it needs. It may name another module, its commands, and its skills, and may link to a repository's root. Existing ADRs and constitution history entries stay as written. Logbook change documents are not covered (ADR 0006).
 
 ## Governance
 

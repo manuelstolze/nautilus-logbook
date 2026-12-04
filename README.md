@@ -60,7 +60,7 @@ ticket: ABC-12345
 
 ## Use
 
-Ask an agent, for example Pi or Claude, from the Bridge to specify, plan, and draft tasks for a change; see the [Bridge README](https://github.com/manuelstolze/nautilus-bridge#use). The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, the `logbook-status` skill handles these requests:
+Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://github.com/manuelstolze/nautilus-bridge) to specify, plan, and draft tasks for a change: name the target repository and say what should change. The agent writes the specification, plan, and task list with `logbook` commands and asks you to approve each one. The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, the `logbook-status` skill handles these requests:
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 

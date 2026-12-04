@@ -20,8 +20,10 @@ When a changed decision affects a constitution rule, change the rule through the
 
 Each ADR with its status, as its frontmatter holds it:
 
-- [ADR 0001: The Logbook uses lean hexagonal architecture](0001-hexagonal-architecture.md) (partly superseded by ADR 0002). [nautilus-bridge ADR 0014](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0014-the-bridge-applies-the-shared-style-at-its-boundaries.md) describes how the Bridge applies the shared style.
+- [ADR 0001: The Logbook uses lean hexagonal architecture](0001-hexagonal-architecture.md) (partly superseded by ADR 0002).
 - [ADR 0002: Change documents live in independent volumes](0002-changes-live-in-independent-volumes.md) (accepted)
 - [ADR 0003: Reads push and rebase](0003-reads-push-and-rebase.md) (accepted)
 - [ADR 0004: Repository keys live in a key record](0004-repository-keys-live-in-a-key-record.md) (accepted)
 - [ADR 0005: Key changes keep folders and numbers](0005-key-changes-keep-folders-and-numbers.md) (accepted)
+- [ADR 0006: Documentation is self-contained](0006-documentation-is-self-contained.md) (accepted)
+- [ADR 0007: The Logbook is a boundary module](0007-the-logbook-is-a-boundary-module.md) (accepted)
