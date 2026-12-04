@@ -266,7 +266,7 @@ The service prints compact text with one line per change by default. `--json` pr
 | `key change <key> --repo <id> [--reuse]` | Change a repository's current key; see [Key changes and former IDs](#key-changes-and-former-ids). With `--json`, return `repository`, `volume`, `key`, `ranges`, `commit`, `rewritten` (the current IDs of the changes whose prerequisites were rewritten), `warnings` (the volumes that could not be rewritten), and `sync` when it pulled, pushed, or warned. |
 | `key list [--repo <id>] [--volume <name>]` | List the key records. With `--json`, return a list with `repository`, `volume`, `key`, and `ranges` for each record, each range with `key`, `first`, and `last` or `null`. A malformed key record is left out; `check` reports it. |
 | `new <key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]` | Create the next change in its repository's volume. The repository needs a key record whose current key is `<key>`; run `key add` first. It creates `spec.md` and `plan.md` as `draft`. It never creates `tasks.md`. |
-| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. |
+| `write <change-id> <spec\|plan\|tasks> [--fix <what>]` | Replace a document's body with standard input: everything after the frontmatter, starting with the title heading. See [Changes after approval](#changes-after-approval). Without `--fix`, it refuses a `done` or `abandoned` change. Writing `tasks` creates `tasks.md` once the specification and plan are approved. With `--json`, return `id`, `volume`, `documents`, `statuses`, `commit`, `warnings`, and `sync` when it pulled, pushed, or warned; see [Task list warnings](#task-list-warnings). |
 | `approve <change-id> spec plan` or `approve <change-id> tasks` | Set the documents to `approved` with today's date. Running it states that the change owner approved; the command cannot check that. |
 | `done <change-id>` | Set the specification to `done`. See [Finishing a change](#finishing-a-change). |
 | `abandon <change-id> --reason <one line>` | Set the specification of an open change to `abandoned` with the reason, and clear its queue and claim. It refuses a `done` or `abandoned` change. See [Finishing a change](#finishing-a-change). |
@@ -321,6 +321,15 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
 Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), which only the change owner runs.
+
+### Task list warnings
+
+Writing `tasks` also warns about each task that is too long or repeats the plan. A task is a list item whose bold text starts with `T` and a number, such as `**T1 — …**` or `**T01** — …`, with its sub-bullets and continuation lines up to the next task or heading.
+
+- A task longer than 800 characters: the warning names the task ID, its length, and the limit.
+- A task with a passage of 20 or more consecutive words that also appears word for word in the change's plan: the warning names the task ID and the start of the first repeated passage. Words are split on whitespace and compared exactly.
+
+The warnings never block or change a write: documents, statuses, approval dates, the commit, and the exit code stay as they would be without them, also with `--fix`. With `--json`, they are the `warnings` array of strings of the result, empty when there are none; text output prints each as a `WARNING:` line on standard error. These warnings are separate from `check`, which never validates task lines; its output does not change. Writes of a specification or plan return an empty `warnings` array.
 
 ### Errors and exit codes
 

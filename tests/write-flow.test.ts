@@ -54,6 +54,7 @@ describe("write flow", () => {
       statuses: { spec: "draft", plan: "draft" },
       commit: "commit-1",
       sync: { pulled: false, pushed: true, warnings: [] },
+      warnings: [],
     });
   });
 

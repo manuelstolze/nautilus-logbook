@@ -438,6 +438,38 @@ describe("write and abandon on a finished change", () => {
     assert.equal(git.commits.length, 1);
   });
 
+  describe("task list warnings", () => {
+    const TASKS = `${REPO}/${FOLDER}/tasks.md`;
+    const APPROVED_SPEC = "status: approved\napproved: 2026-11-01";
+    const LONG = `- [ ] **T1 — Outcome.**\n  - Covers: ${"x".repeat(800)}\n`;
+
+    test("a warning write keeps the usual result, and spec and plan writes have none", async () => {
+      const { store, git, ports } = setup(APPROVED_SPEC);
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: LONG });
+      assert.deepEqual(result.warnings.length, 1);
+      assert.match(result.warnings[0], /^tasks\.md: T1 has \d+ characters, over the limit of 800$/);
+      assert.deepEqual(result.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
+      assert.equal(git.commits.length, 1);
+      assert.match(store.text(TASKS) ?? "", /x{800}/);
+      const spec = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# Spec\n" });
+      assert.deepEqual(spec.warnings, []);
+    });
+
+    test("with --fix the warning does not change the approval", async () => {
+      const { store, ports } = setup(APPROVED_SPEC);
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: LONG, fix: "trim" });
+      assert.equal(result.warnings.length, 1);
+      assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+      assert.match(store.text(TASKS) ?? "", /approved: 2026-11-02/);
+    });
+
+    test("a clean task list has no warnings", async () => {
+      const { ports } = setup(APPROVED_SPEC);
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: "- [ ] **T1 — Short.**\n" });
+      assert.deepEqual(result.warnings, []);
+    });
+  });
+
   test("abandon refuses a done or abandoned change and makes no commit", async () => {
     for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
       const { store, git, ports } = setup(spec);
