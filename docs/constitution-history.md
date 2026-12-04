@@ -5,6 +5,14 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.6.0 (2026-12-03)
+- Version: 4.5.0 → 4.6.0
+- Changed rules: I adds that rewriting a prerequisite to the same change's
+  current ID after a key change keeps every approval and is allowed on done
+  and abandoned changes (NLO-0031).
+- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and ADR 0005.
+- Open follow-up: none.
+
 4.5.0 (2026-12-03)
 - Version: 4.4.0 → 4.5.0
 - Changed rules: II names the key record, `repository.toml`, as the only file
