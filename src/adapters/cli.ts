@@ -279,6 +279,7 @@ const WRITE_FIELDS: Record<string, string> = {
   statuses: "the status of each document after the command",
   commit: "the new commit, or null when nothing changed",
   sync: "what the sync pulled, pushed, or warned about, when anything",
+  warnings: "advice about the written documents, such as oversized or repeated tasks in a task list; empty when there is none",
 };
 const KEY_RECORD_FIELDS: Record<string, string> = {
   repository: "the target repository ID",
@@ -732,12 +733,12 @@ function syncJson(report: SyncReport | null): { sync?: SyncReport } {
 }
 
 export function renderWrite(output: Output, json: boolean, result: WriteResult): number {
-  const { changeId, volume, documents, statuses, commit, sync } = result;
+  const { changeId, volume, documents, statuses, commit, sync, warnings } = result;
   if (json) {
-    writeJson(output, { id: changeId, volume, documents, statuses, commit, ...syncJson(sync) });
+    writeJson(output, { id: changeId, volume, documents, statuses, commit, ...syncJson(sync), warnings });
     return result.exitCode;
   }
-  renderSyncWarnings(output, sync?.warnings ?? []);
+  renderSyncWarnings(output, [...(sync?.warnings ?? []), ...warnings]);
   const words = [changeId, `volume=${volume}`, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (sync?.pulled) words.push("pulled");

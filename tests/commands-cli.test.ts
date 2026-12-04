@@ -104,6 +104,7 @@ describe("new", () => {
         documents: ["spec", "plan"],
         statuses: { spec: "draft", plan: "draft" },
         commit: git(book.changes, "rev-parse", "HEAD"),
+        warnings: [],
       });
     });
   });
@@ -419,6 +420,7 @@ describe("write", () => {
         documents: [],
         statuses: { spec: "draft", plan: "draft" },
         commit: null,
+        warnings: [],
       });
       assert.equal(subjects(book.changes).length, 3);
     });
@@ -468,6 +470,23 @@ describe("approve, done, abandon, and record", () => {
       assert.equal(await read(book, "tasks"), `---\nstatus: approved\napproved: ${today()}\n---\n\n${TASKS_BODY}`);
       assert.equal(subjects(book.changes)[0], "📝 docs(logbook): approve NLO-0001 tasks");
       fails(logbook(book, ["approve", "NLO-0001", "tasks"]), 3, "cannot approve NLO-0001 tasks: its status is approved, not draft");
+    });
+  });
+
+  test("a task-list write returns warnings in JSON and prints WARNING lines on standard error", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const long = `# Tasks: Example\n\n- [ ] **T1 — Long.**\n  - Covers: ${"x".repeat(800)}\n`;
+      const clean = JSON.parse(ok(logbook(book, ["write", "NLO-0001", "tasks", "--json"], { input: TASKS_BODY })).stdout);
+      assert.deepEqual(clean.warnings, []);
+      const text = ok(logbook(book, ["write", "NLO-0001", "tasks"], { input: long }));
+      assert.match(text.stderr, /^WARNING: tasks\.md: T1 has \d+ characters, over the limit of 800\n$/);
+      assert.match(text.stdout, /^NLO-0001 volume=private /);
+      const json = JSON.parse(ok(logbook(book, ["write", "NLO-0001", "tasks", "--json", "--fix", "again"], { input: long })).stdout);
+      assert.equal(json.warnings.length, 1);
+      assert.match(json.warnings[0], /^tasks\.md: T1 has \d+ characters, over the limit of 800$/);
+      const check = ok(logbook(book, ["check"]));
+      assert.doesNotMatch(check.stdout + check.stderr, /characters/);
     });
   });
 
@@ -598,6 +617,7 @@ describe("prerequisites, queue, unqueue, claim, and release", () => {
         statuses: { spec: "approved", plan: "approved", tasks: "approved" },
         commit: "string",
         volume: "private",
+        warnings: [],
       });
       assert.equal(subjects(book.changes)[0], "🔧 chore(logbook): queue NLO-0001 for laptop-1");
       assert.match(await read(book, "spec"), /\nqueued: yes\ntarget-machine: laptop-1\n---/);

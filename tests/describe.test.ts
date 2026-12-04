@@ -114,6 +114,14 @@ describe("describe", () => {
     }
   });
 
+  test("lists the warnings field for every write command", () => {
+    const described = run(["describe", "--json"]);
+    const commands = (JSON.parse(described.stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> }).commands;
+    const write = commands.find(({ name }) => name === "write")!;
+    assert.match(write.output.fields.warnings, /oversized or repeated tasks/);
+    assert.deepEqual(Object.keys(write.output.fields).slice(-2), ["sync", "warnings"]);
+  });
+
   test("refuses arguments", () => {
     const result = run(["describe", "extra", "--json"]);
     assert.equal(result.status, 1);
