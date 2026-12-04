@@ -12,11 +12,21 @@ nautilus-logbook holds the specifications, plans, and task lists of Nautilus. Re
 
 ## Shared conventions
 
-The skill layout and the command-line contract follow [the shared conventions](./docs/conventions.md), as [rule VII](./CONSTITUTION.md#vii-every-change-follows-the-shared-conventions) of the constitution requires. `docs/conventions.md` is copied unchanged from the Bridge: change it in the Bridge first, then copy it into the Logbook in a change to the Logbook. Do not edit the copy. All other rules are in this guide, aligned with the Bridge's `CONTRIBUTING.md`.
+The skill layout and the command-line contract follow [the shared conventions](./docs/conventions.md), as [rule VII](./CONSTITUTION.md#vii-every-change-follows-the-shared-conventions) of the constitution requires. The Logbook owns its copy of `docs/conventions.md`: a change to it may start in any module, and the same change follows in every other module's copy, in that module's own change ([ADR 0006](./docs/adr/0006-documentation-is-self-contained.md)). All other rules are in this guide, aligned with the other modules' contributing rules.
 
 ## Tooling
 
-The Logbook uses the [shared Nautilus toolchain](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/overview.md#toolchain). All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+The Logbook uses the shared Nautilus toolchain:
+
+| Tool | Version |
+| --- | --- |
+| Node | `>=26` |
+| `typescript` | `^7.0.2` |
+| `@types/node` | `^26.6.6` |
+
+Every Nautilus module uses the same versions. A toolchain change may start in any module, and the same change follows in every other module, in that module's own change.
+
+All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
 
 Keep production code under `src/`, the entry point and the `tag-version` script in `scripts/`, and tests under `tests/`.
 
@@ -32,7 +42,7 @@ Every Nautilus module has these files at its root.
 | `CLAUDE.md` | A symbolic link to `AGENTS.md` |
 | `CONSTITUTION.md` | The module's mandatory rules, including the rule that binds every change to `docs/conventions.md` |
 | `GLOSSARY.md` | The module's terms |
-| `docs/conventions.md` | The [shared conventions](./docs/conventions.md), copied unchanged from the Bridge |
+| `docs/conventions.md` | The module's own copy of the [shared conventions](./docs/conventions.md) |
 | `LICENSE` | The MIT license |
 | `SECURITY.md` | The security policy, copied unchanged from Charts |
 | `CODE_OF_CONDUCT.md` | The code of conduct, copied unchanged from Charts |
@@ -55,7 +65,7 @@ After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.ym
 
 ## Branches and merge requests
 
-Use a branch for changes that will be shared for review, in this format ([Bridge ADR 0016](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/adr/0016-commits-and-branches-use-the-ticket-as-their-scope.md)):
+Use a branch for changes that will be shared for review, in this format. The scope ties the branch and its commits to the ticket or change they serve, so a reader finds the change for any commit without another lookup:
 
 ```text
 <type>/<scope>_<short-description>
@@ -113,7 +123,7 @@ The scope is the branch scope. For a recorded change, it is the change's scope f
 🐛 fix(D6Y-0): check the approved plan
 ```
 
-Keep each commit focused. Keep the header at 72 characters or fewer, including the emoji and scope, and body lines at 72 characters or fewer. Use a command in the subject, such as `add` or `fix`, and do not end it with a period. Explain why in the body when the subject does not make it clear. A commit made without delegation needs no `Task:` trailer. See the Bridge's [docs/delegate.md](https://github.com/manuelstolze/nautilus-bridge/blob/main/docs/delegate.md#delegation-prompt) for delegated commit rules.
+Keep each commit focused. Keep the header at 72 characters or fewer, including the emoji and scope, and body lines at 72 characters or fewer. Use a command in the subject, such as `add` or `fix`, and do not end it with a period. Explain why in the body when the subject does not make it clear. A commit made without delegation needs no `Task:` trailer. A delegated commit, made by an agent that implements a recorded change, ends with one `Task: <task-id>` trailer per task it touches, such as `Task: T03`; when the scope differs from the change ID, a `Change: <change-id>` trailer follows the `Task:` trailers.
 
 These rules cover commits in this repository. Commits that the Logbook's commands make in a volume follow [docs/structure.md](./docs/structure.md). A version bump is its own commit, `🔧 chore(<scope>): bump version to <x.y.z>`, as [Versions](#versions) sets out.
 
@@ -134,7 +144,7 @@ Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-chang
 
 ## Skills
 
-The skill layout and the copy commands for the engineering skills are in the [shared skill layout](./docs/conventions.md#skill-layout). On Windows, before cloning, turn on Developer Mode and run `git config --global core.symlinks true`. Otherwise, Git checks out the links in `.claude/skills/` as text files.
+The skill layout is in the [shared skill layout](./docs/conventions.md#skill-layout). The Logbook owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to one may start in any module, and the same change follows in every other module's copy. On Windows, before cloning, turn on Developer Mode and run `git config --global core.symlinks true`. Otherwise, Git checks out the links in `.claude/skills/` as text files.
 
 `grill-me` and `grill-with-docs` are shortcuts for the change owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
@@ -148,7 +158,7 @@ Each fact has one home. Other documents link to the home instead of copying it.
 | [CONSTITUTION.md](./CONSTITUTION.md) | The mandatory rules |
 | [CONTRIBUTING.md](./CONTRIBUTING.md) | Change discipline, tooling, repository files, versions, branches and merge requests, commit messages, change documents, skills, checks and testing, and this map |
 | [GLOSSARY.md](./GLOSSARY.md) | The terms |
-| [docs/conventions.md](./docs/conventions.md) | The shared skill layout and command-line contract, copied unchanged from the Bridge |
+| [docs/conventions.md](./docs/conventions.md) | The shared skill layout and command-line contract, in the Logbook's own copy |
 | [docs/structure.md](./docs/structure.md) | The layout, statuses, lifecycle, commands, and the Logbook's own error codes |
 | [docs/constitution-history.md](./docs/constitution-history.md) | Earlier Sync Impact Reports of the constitution |
 | [AGENTS.md](./AGENTS.md) | The entry point for coding agents |
