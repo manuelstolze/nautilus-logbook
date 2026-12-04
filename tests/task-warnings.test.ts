@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { parseTasks } from "../src/domain/task-warnings.ts";
+import { parseTasks, taskWarnings } from "../src/domain/task-warnings.ts";
 
 describe("parseTasks", () => {
   test("splits both bold forms with their sub-bullets and ends at a heading", () => {
@@ -27,5 +27,20 @@ describe("parseTasks", () => {
     assert.match(tasks[0].text, /Covers: R1, AC1\n.*Plan: D1\n.*Files: `a.ts`\n.*Check: `npm test`$/);
     assert.match(tasks[1].text, /^- \[x\] \*\*T01\*\* — Second outcome\n.*Covers: R2\n.*Check/);
     assert.doesNotMatch(tasks[1].text, /Verification|AC \| Check/);
+  });
+});
+
+function taskOfLength(length: number): string {
+  const head = "- [ ] **T1 — Outcome.**\n  - Covers: ";
+  return `${head}${"x".repeat(length - head.length)}`;
+}
+
+describe("oversized tasks", () => {
+  test("warns at 801 characters with the ID, length, and limit", () => {
+    assert.deepEqual(taskWarnings(taskOfLength(801), ""), ["tasks.md: T1 has 801 characters, over the limit of 800"]);
+  });
+
+  test("does not warn at exactly 800 characters", () => {
+    assert.deepEqual(taskWarnings(taskOfLength(800), ""), []);
   });
 });
