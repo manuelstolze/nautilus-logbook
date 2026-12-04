@@ -85,7 +85,7 @@ The one person who drives a change and the only one who approves its documents.
 _Avoid_: Owner (unqualified), approver, user
 
 **Module owner**:
-The person who approves changes to a Nautilus module's constitution. Defined in the Bridge glossary.
+The person who approves changes to a Nautilus module's constitution, the module's mandatory rules. For the Logbook, the module owner approves every change to `CONSTITUTION.md`.
 _Avoid_: Repository owner (for this role), owner (unqualified)
 
 ## Approval and status
