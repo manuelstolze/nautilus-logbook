@@ -1,20 +1,26 @@
 <!--
 Sync Impact Report
 
-4.6.0 (2026-12-03)
-- Version: 4.5.0 → 4.6.0
-- Changed rules: I adds that rewriting a prerequisite to the same change's
-  current ID after a key change keeps every approval and is allowed on done
-  and abandoned changes (NLO-0031).
-- Affected guidance: GLOSSARY.md, README.md, docs/structure.md, and ADR 0005.
+4.7.0 (2026-12-04)
+- Version: 4.6.0 → 4.7.0
+- Changed rules: VII added. Every change follows docs/conventions.md, the
+  shared skill layout and command-line contract, and a change that
+  departs from it changes that document first, in the Bridge
+  (nautilus-bridge ADR 0039). The preamble keeps CONTRIBUTING.md for the
+  other conventions, such as branch names, commit messages, and checks,
+  and points to rule VII for the shared conventions. No other rule
+  changes. Module-owner approval came through the change owner's
+  approval of the NLO-0033 specification.
+- Affected guidance: docs/constitution-history.md, docs/conventions.md,
+  CONTRIBUTING.md, and docs/structure.md.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.6.0
+Version 4.7.0
 
-These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md).
+These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Other conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md). The shared skill layout and command-line contract are in the shared conventions that [rule VII](#vii-every-change-follows-the-shared-conventions) binds every change to.
 
 ## Rules
 
@@ -66,6 +72,10 @@ Its commands cover creating changes, reading and writing document text, approval
 ### VI. The core does no I/O
 
 The Logbook uses lean hexagonal architecture (ADR 0001). The core, in `src/domain/` and `src/commands/`, imports only other core files and does not use `console` or `process`. Files and Git are reached only through ports that the core defines, implemented by adapters in `src/adapters/`. The CLI adapter renders the data that use cases return; the core never writes output. Add a port only at a real boundary. `scripts/logbook.ts` wires the adapters to the commands. A test enforces this rule.
+
+### VII. Every change follows the shared conventions
+
+Every change to this repository follows the [shared Nautilus conventions](docs/conventions.md): the skill layout and the command-line contract. A change that departs from them changes `docs/conventions.md` first, in the Bridge, and the other modules copy it unchanged in their own changes (nautilus-bridge ADR 0039). The conventions' content stays in that document; this rule holds only the obligation.
 
 ## Governance
 
