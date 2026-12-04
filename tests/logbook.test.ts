@@ -899,26 +899,32 @@ test("JSON works before or after a command", async () => {
   });
 });
 
+/** Returns the Logbook's version from its `package.json`. */
+async function readVersion(): Promise<string> {
+  const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
+  return manifest.version;
+}
+
 test("--version prints the module and the version from package.json", async () => {
+  const version = await readVersion();
   await withFixture(async (fixture) => {
     const text = runCli(fixture, ["--version"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.equal(text.stdout, "logbook 2.2.0\n");
+    assert.equal(text.stdout, `logbook ${version}\n`);
     const json = runCli(fixture, ["--version", "--json"]);
     assert.equal(json.status, 0, json.stdout + json.stderr);
-    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version: "2.2.0" });
-    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "2.2.0");
+    assert.deepEqual(JSON.parse(json.stdout), { module: "logbook", version });
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, version);
 
     const manifest = join(fixture.root, "package.json");
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace('"version": "2.2.0"', '"version": "1.2.3"'));
-    assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 1.2.3\n");
-    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "1.2.3");
+    await writeFile(manifest, (await readFile(manifest, "utf8")).replace(/"version": "[^"]+"/, '"version": "0.0.1-test"'));
+    assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 0.0.1-test\n");
+    assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "0.0.1-test");
   });
 });
 
-test("package.json starts the Logbook at version 2.2.0", async () => {
-  const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { version: string };
-  assert.equal(manifest.version, "2.2.0");
+test("package.json gives the Logbook a major.minor.patch version", async () => {
+  assert.match(await readVersion(), /^\d+\.\d+\.\d+$/);
 });
 
 /** Runs the `logbook` command through a symbolic link, from a folder outside the Logbook. */
