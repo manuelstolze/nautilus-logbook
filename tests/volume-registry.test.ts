@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -15,33 +15,37 @@ afterEach(async () => {
   if (temporary) await rm(temporary, { recursive: true, force: true });
 });
 
+/** A temporary folder that holds a Logbook root, `logbook/`, and room for volumes beside it. */
 async function root(): Promise<string> {
   temporary = await mkdtemp(join(tmpdir(), "logbook-volumes-"));
-  return temporary;
+  const logbook = join(temporary, "logbook");
+  await mkdir(logbook);
+  return logbook;
 }
 
-test("registers the default volume and ignores its local registry", async () => {
+test("registers a volume at the given absolute path and ignores its local registry", async () => {
   const path = await root();
-  const volume = await new VolumeRegistryFile(path).register("work");
-  assert.deepEqual(volume, { name: "work", path: join(path, "local/volumes/work") });
+  const volume = await new VolumeRegistryFile(path).register("work", join(temporary, "work"));
+  assert.deepEqual(volume, { name: "work", path: join(temporary, "work") });
   assert.deepEqual(await new VolumeRegistryFile(path).list(), [volume]);
+  assert.equal(await readFile(join(path, "local", "volumes.toml"), "utf8"), `[volumes]\nwork = ${JSON.stringify(join(temporary, "work"))}\n`);
   assert.equal(execFileSync("git", ["check-ignore", "local/volumes.toml"], {
     cwd: PROJECT_ROOT,
     encoding: "utf8",
   }).trim(), "local/volumes.toml");
 });
 
-test("resolves relative paths from the Logbook root and keeps absolute paths", async () => {
+test("has no default volume location", async () => {
   const path = await root();
   const registry = new VolumeRegistryFile(path);
-  assert.equal((await registry.register("work", "../shared-volume")).path, resolve(path, "../shared-volume"));
-  const absolute = join(path, "absolute");
-  assert.equal((await registry.register("private", absolute)).path, absolute);
+  await assert.rejects(registry.register("work", undefined as unknown as string));
+  assert.deepEqual(await readdir(path), []);
+  assert.deepEqual(await registry.list(), []);
 });
 
 test("registers an existing Git repository without changing its history or files", async () => {
   const path = await root();
-  const volumePath = join(path, "existing");
+  const volumePath = join(temporary, "existing");
   await mkdir(volumePath);
   await writeFile(join(volumePath, "keep.txt"), "keep\n");
   git(volumePath, "init", "--quiet", "--initial-branch=main");
@@ -58,15 +62,15 @@ test("registers an existing Git repository without changing its history or files
 test("refuses invalid names, duplicate names, and a path used by another volume", async () => {
   const path = await root();
   const registry = new VolumeRegistryFile(path);
-  await assert.rejects(registry.register("Bad_Name"), { code: "usage", message: /invalid volume name/ });
-  const first = await registry.register("work");
-  await assert.rejects(registry.register("work"), { code: "refused", message: /already registered/ });
+  await assert.rejects(registry.register("Bad_Name", join(temporary, "bad")), { code: "usage", message: /invalid volume name/ });
+  const first = await registry.register("work", join(temporary, "work"));
+  await assert.rejects(registry.register("work", join(temporary, "other")), { code: "refused", message: /already registered/ });
   await assert.rejects(registry.register("private", first.path), /already registered as volume "work"/);
 });
 
 test("does not replace files in an existing volume folder", async () => {
   const path = await root();
-  const volumePath = join(path, "folder");
+  const volumePath = join(temporary, "folder");
   await mkdir(volumePath);
   await writeFile(join(volumePath, "data.txt"), "original\n");
   await new VolumeRegistryFile(path).register("work", volumePath);
@@ -74,8 +78,8 @@ test("does not replace files in an existing volume folder", async () => {
 });
 
 test("initializes a Git repository without making a commit", async () => {
-  const path = await root();
-  const volumePath = join(path, "volume");
+  await root();
+  const volumePath = join(temporary, "volume");
   await mkdir(volumePath);
   const gitAdapter = new GitCli(volumePath);
   await gitAdapter.init();

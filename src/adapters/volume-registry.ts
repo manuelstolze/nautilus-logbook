@@ -82,13 +82,14 @@ export class VolumeRegistryFile implements VolumeRegistry {
     return parseRegistry(text);
   }
 
-  async register(name: string, path?: string): Promise<VolumeRegistration> {
+  /** Registers a volume at `path`, which the caller has already resolved to an absolute path. */
+  async register(name: string, path: string): Promise<VolumeRegistration> {
     if (!NAME.test(name)) throw new CommandError("invalid volume name: use lowercase kebab-case", "usage");
     const entries = await this.list();
     if (entries.some((entry) => entry.name === name)) {
       throw new CommandError(`volume name ${JSON.stringify(name)} is already registered`, "refused");
     }
-    const target = resolve(this.root, path ?? `local/volumes/${name}`);
+    const target = resolve(path);
     if (entries.some((entry) => entry.path === target)) {
       const existing = entries.find((entry) => entry.path === target)!;
       throw new CommandError(`path is already registered as volume ${JSON.stringify(existing.name)}`, "refused");

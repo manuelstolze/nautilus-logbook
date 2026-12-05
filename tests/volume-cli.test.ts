@@ -78,6 +78,18 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
   assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
 });
 
+test("init resolves a relative path against the current directory and stores it absolute", async () => {
+  const root = await fixture();
+  const current = join(outside, "current");
+  await mkdir(current);
+  const result = spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), "init", "work", "../data/work"], { cwd: current, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const volume = resolve(current, "../data/work");
+  assert.equal(volume, join(outside, "data", "work"));
+  assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
+  assert.equal(await readFile(join(root, "local", "volumes.toml"), "utf8"), `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
+});
+
 test("volumes reports off from local data without contacting the remote", async () => {
   const root = await fixture();
   const remote = await bareRemote(outside);
