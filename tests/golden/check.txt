@@ -165,7 +165,7 @@ $ logbook "check" "--json"
 ## without volume
 $ logbook "check"
 --- stdout
-WARNING: no volumes are registered. Create one with: logbook init <name>
+WARNING: no volumes are registered. Create one with: logbook init <name> <path>
 OK: Logbook is valid
 
 --- stderr
@@ -175,7 +175,7 @@ OK: Logbook is valid
 ## without volume (--json)
 $ logbook "check" "--json"
 --- stdout
-{"ok":true,"errors":[],"warnings":["no volumes are registered. Create one with: logbook init <name>"]}
+{"ok":true,"errors":[],"warnings":["no volumes are registered. Create one with: logbook init <name> <path>"]}
 
 --- stderr
 

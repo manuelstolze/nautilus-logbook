@@ -67,7 +67,7 @@ Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://githu
 Or run the `logbook` command from any folder once [Setup](#setup) has linked it:
 
 ```bash
-logbook init <name> [<path>]
+logbook init <name> <path>
 logbook volumes [--json]
 logbook list              # filters: --repo, --status, --volume
 logbook show <change-id> [--document spec|plan|tasks]
@@ -96,7 +96,7 @@ Use `logbook record <change-id> --harness-model <id>` to record the harness mode
 
 Use `logbook queue <change-id> --machine <name>` to record a target machine in `target-machine`. That machine's watcher alone may delegate the change. Without `--machine`, `queue` clears any earlier target.
 
-`logbook init work` creates and registers a `work` volume. Use `logbook init <name> [<path>]` to choose another folder. `logbook volumes` lists registered volumes without their paths. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` and `key list` or to choose a volume for `key add`, `new`, and `next`. `new` and `next` need the repository's key record; after upgrading to 2.0.0, add one with `logbook key add` for each repository of an existing volume, or `check` fails. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. The only exceptions are two recipes that the change owner runs: [resolving a diverged volume](docs/structure.md#resolving-a-diverged-volume) after sync warns about a conflicting rebase, and [moving a repository to another volume](docs/structure.md#moving-a-repository-to-another-volume). [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
+`logbook init work ~/logbook/example` creates and registers a `work` volume at that example path. `init` always needs `<name>` and `<path>`; a relative path resolves against the current directory, and a volume must not lie inside the Logbook root. `logbook volumes` lists registered volumes without their paths and flags any volume inside the Logbook root. `--ticket <ID>` is optional. It stores a ticket reference in `spec.md`; the Logbook checks its form and does not contact a tracker. List prints one line per change. Add `--json` when another tool reads a result. With `--json`, a failure prints `{"error": {"code", "message", "details"}}` and exits with 1 for a usage error, 2 for not found, 3 for a refusal, and 4 for an external failure; [docs/structure.md](docs/structure.md#errors-and-exit-codes) lists the codes. Use `--volume <name>` to filter `list` and `key list` or to choose a volume for `key add`, `new`, and `next`. `new` and `next` need the repository's key record; after upgrading to 2.0.0, add one with `logbook key add` for each repository of an existing volume, or `check` fails. The commands are the only way to change documents: each write command checks the result, commits only the documents it changed in the change's volume, and syncs that volume with its remote. Do not edit the files or commit with Git in a volume yourself. The only exceptions are two recipes that the change owner runs: [resolving a diverged volume](docs/structure.md#resolving-a-diverged-volume) after sync warns about a conflicting rebase, and [moving a repository to another volume](docs/structure.md#moving-a-repository-to-another-volume). [docs/structure.md](docs/structure.md#the-logbook-service) describes each command.
 
 ## Requirements
 
@@ -116,19 +116,19 @@ npm ci
 mkdir -p ~/.local/bin
 ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
 logbook --version
-logbook init private
+logbook init private ~/logbook/private   # example path, outside the Logbook root
 npm run check
 ```
 
 The link puts the `logbook` command on `PATH` when `~/.local/bin` is on it, whichever Node version nvm has active; do not use `npm link`. Link it once per machine. The command runs with plain Node and works from any folder.
 
-There is no default volume. Register a volume for each target repository group, for example `logbook init work` and `logbook init private`. You can pass an absolute path or a path relative to the Logbook root. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, writes pull and push their volume. By default, reads sync each volume at most once per 30 seconds: they fast-forward, or rebase and check diverged local commits before pushing. A dirty volume is not rebased or pushed. A held lock skips sync without a warning; other failures leave the local state visible and produce a warning. The Logbook never force-pushes. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns read syncing off. `logbook sync` syncs every volume at once.
+There is no default volume. Register a volume for each target repository group with `logbook init <name> <path>`, for example `logbook init work ~/logbook/example` and `logbook init private ~/logbook/private`; these paths are examples. The path is required. A relative path resolves against the current directory, and the registry stores the absolute path. A volume must not lie inside the Logbook root: `init` refuses such a path. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, writes pull and push their volume. By default, reads sync each volume at most once per 30 seconds: they fast-forward, or rebase and check diverged local commits before pushing. A dirty volume is not rebased or pushed. A held lock skips sync without a warning; other failures leave the local state visible and produce a warning. The Logbook never force-pushes. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns read syncing off. `logbook sync` syncs every volume at once.
 
 To set up another machine, clone each volume from its remote into a local folder, register it, and check the Logbook:
 
 ```bash
-git clone <remote> local/volumes/<name>
-logbook init <name> local/volumes/<name>
+git clone <remote> ~/logbook/<name>   # example path, outside the Logbook root
+logbook init <name> ~/logbook/<name>
 logbook check
 ```
 

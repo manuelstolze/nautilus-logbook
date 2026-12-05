@@ -12,7 +12,7 @@ You need:
 - **Git** on `PATH`.
 - **Optionally, an empty Git remote for the volume**, for example a new repository on your Git host with no README and no first commit. Without a remote, the volume works locally but does not sync between machines. Do not put credentials in the remote URL; use your usual Git credential setup.
 
-The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. The Logbook source repository ignores everything under `local/`, so volumes and the volume registry (`local/volumes.toml`) stay on your machine. See [docs/structure.md](structure.md) for the layout.
+The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. You choose where each volume lives: any folder outside the Logbook root, the folder you cloned. The Logbook source repository ignores everything under `local/`, so the volume registry (`local/volumes.toml`) stays on your machine. See [docs/structure.md](structure.md) for the layout.
 
 ## Set up the Logbook
 
@@ -34,20 +34,20 @@ Run the commands below from the Logbook root, the folder you cloned.
 Before you register a volume, `npm run check` still succeeds. It warns that no volume exists, and that is not an error:
 
 ```text
-WARNING: no volumes are registered. Create one with: logbook init <name>
+WARNING: no volumes are registered. Create one with: logbook init <name> <path>
 OK: Logbook is valid
 ```
 
 ## First machine
 
-1. Create the volume. Clone the empty remote into `local/volumes/work`, then register that folder:
+1. Create the volume. `logbook init <name> <path>` always needs a path. A relative path resolves against the current directory, and a volume must not lie inside the Logbook root. This guide uses `~/logbook/example` as an example path; choose any folder outside the Logbook root. Clone the empty remote into that folder, then register it:
 
    ```bash
-   git clone https://example.com/logbook-work.git local/volumes/work
-   logbook init work local/volumes/work
+   git clone https://example.com/logbook-work.git ~/logbook/example
+   logbook init work ~/logbook/example
    ```
 
-   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work`. Logbook then creates the Git repository `local/volumes/work` itself.
+   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work ~/logbook/example`. Logbook then creates the folder and its Git repository itself.
 
 2. Record the key of the repository the change targets. The repository ID, `shop-storefront` here, is the name of that repository, and `ABC` is its key:
 
@@ -106,9 +106,11 @@ On every further machine, clone the volume from its remote instead of creating i
 1. Clone the volume and register it:
 
    ```bash
-   git clone https://example.com/logbook-work.git local/volumes/work
-   logbook init work local/volumes/work
+   git clone https://example.com/logbook-work.git ~/logbook/example
+   logbook init work ~/logbook/example
    ```
+
+   The path is an example, as on the first machine; any folder outside the Logbook root works.
 
 2. Check the result:
 

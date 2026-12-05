@@ -52,7 +52,7 @@ const APPROVED = {
 describe("volume summary", () => {
   test("reports each cached sync state without fetching", async () => {
     const names = ["synced", "ahead", "behind", "diverged", "off", "none"];
-    const registrations = names.map((name) => ({ name, path: `/${name}` }));
+    const registrations = names.map((name) => ({ name, path: `/${name}`, insideRoot: name === "synced" }));
     const stores = new Map(names.map((name) => [name, new MemoryStore(name)]));
     const gits = new Map(names.map((name) => [name, new FakeGit()]));
     const configure = (name: string, local: string[], tracking: string[], fetchAge: number | null) => {
@@ -82,6 +82,8 @@ describe("volume summary", () => {
       ["off", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 4 }],
       ["none", { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null }],
     ]);
+
+    assert.deepEqual(active.volumes.map(({ name, inside_logbook_root }) => [name, inside_logbook_root]), names.map((name) => [name, name === "synced"]));
 
     const disabled = await listVolumes({ registry, setting: { type: "off" }, openVolume });
     assert.equal(disabled.volumes.find(({ name }) => name === "off")?.sync.state, "off");

@@ -17,12 +17,7 @@ New here? [Getting started](getting-started.md) takes you from `git clone` to a 
 ```
 nautilus-logbook/
 ├── local/                  # ignored, machine-local volume registry
-│   ├── volumes.toml
-│   └── volumes/             # default location for volume repositories
-│       └── <name>/          # own Git repository
-│           └── <repository-id>/
-│               ├── repository.toml   # key record: current key and key ranges
-│               └── <KEY>-<NNNN>-<slug>/
+│   └── volumes.toml
 ├── brand/                  # logos for the README
 ├── templates/
 │   ├── spec.md
@@ -51,7 +46,16 @@ nautilus-logbook/
 └── tsconfig.json
 ```
 
-- `local/volumes.toml` registers each volume by name on this machine. A volume can use the default `local/volumes/<name>/` folder, or any absolute or Logbook-root-relative path.
+- `local/volumes.toml` registers each volume by name and absolute path on this machine. The change owner chooses where each volume lives; a volume must not lie inside the Logbook root.
+- A volume holds its change documents in this layout. For example, a volume at `~/logbook/example` (an example path, outside the Logbook root):
+
+  ```
+  ~/logbook/example/           # own Git repository
+  └── <repository-id>/
+      ├── repository.toml      # key record: current key and key ranges
+      └── <KEY>-<NNNN>-<slug>/
+  ```
+
 - A volume is an independent Git repository. The Logbook commits each change there and keeps each volume's history and remote separate.
 - `<repository-id>` is lowercase kebab-case and names the target repository, for example `nautilus-bridge`. It is a folder inside that repository's volume. Any kebab-case name is valid, including tool folder names such as `docs`.
 - `<KEY>` is the repository key: 3 to 5 characters, starting with an uppercase letter and followed by uppercase letters or digits. Prefer 3 characters; use 4 or 5 only when no fitting 3-character key is free. The repository's key record names it; see [Key records](#key-records).
@@ -255,8 +259,8 @@ The service prints compact text with one line per change by default. `--json` pr
 
 | Command | Purpose |
 | --- | --- |
-| `init <name> [<path>]` | Register a volume. Without a path, create `local/volumes/<name>/`. With `--json`, return `name`, the registered volume. |
-| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, return a list with `name`, `repositories`, `changes`, `is_git_repository`, `has_upstream`, and `sync` for each volume: `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. This uses local data and makes no network call. |
+| `init <name> <path>` | Register a volume at `<path>`, creating the folder and a Git repository in it when needed. The path is required. A relative path resolves against the current directory, and the registry stores the absolute path. A volume must not lie inside the Logbook root: `init` refuses the root itself and any path inside it, also through `..` or a symbolic link. A missing path or a path inside the root is a `usage` error, and nothing is created or registered. With `--json`, return `name`, the registered volume. |
+| `volumes` | List volume names, repository and change counts, Git status, and upstream status. It does not show paths. With `--json`, return a list with `name`, `repositories`, `changes`, `is_git_repository`, `has_upstream`, `sync`, and `inside_logbook_root` for each volume: `sync: { state, ahead, behind, last_fetch_seconds_ago }`. The state is `synced`, `ahead`, `behind`, `diverged`, `off`, or `none`; ahead and behind are `null` without an upstream, as is the fetch age when there was no fetch or upstream. `inside_logbook_root` is `true` when the volume's path is the Logbook root or lies inside it, after resolving `..` and symbolic links; the text output then prints `WARNING: volume <name> lies inside the Logbook root; a volume must lie outside it`. Such a volume still works with every command. This uses local data and makes no network call. |
 | `list` | List changes. Filters: `--repo`, `--status`, `--volume`. |
 | `show <change-id>` | Show a change by its change ID, with each document's status and path. |
 | `next <key> [--repo <id> --slug <slug>] [--volume <name>]` | Print the next change ID of a recorded key across all volumes: the highest number used with the key plus 1. With `--repo` and `--slug`, the key must be the repository's current key, and it also prints the volume-relative folder path. It does not create anything. |
@@ -317,7 +321,7 @@ $ logbook --json next NLO --repo nautilus-logbook --slug example --volume work
 
 `check` also reports these warnings. With warnings only, it passes and exits with code 0. Text output prints `WARNING:` lines, and `--json` lists them in `warnings`.
 
-- No volume is registered. The warning names `logbook init <name>`. So `npm run check` passes with only this warning on a fresh clone.
+- No volume is registered. The warning names `logbook init <name> <path>`. So `npm run check` passes with only this warning on a fresh clone.
 - A registered volume is missing or is not a Git repository. The warning names the volume.
 
 Agents create change folders with `logbook new` and change documents only with the write commands, never by editing files or running Git in a volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), which only the change owner runs.
@@ -409,7 +413,7 @@ A volume diverges when its local commits and its remote both have commits the ot
 
 This recipe and [Moving a repository to another volume](#moving-a-repository-to-another-volume) are the only exceptions to "no Git in a volume". Only the change owner runs them, never an agent. Agents stop and name the volume and the warning to the change owner.
 
-1. Find the volume's path in `local/volumes.toml` of the Logbook root, or use `local/volumes/<name>/`. Make sure no `logbook` command is running.
+1. Find the volume's path in `local/volumes.toml` of the Logbook root. Make sure no `logbook` command is running.
 2. Run `git -C <volume> status`. If a rebase is still in progress, run `git -C <volume> rebase --abort`.
 3. Run `git -C <volume> fetch`, then `git -C <volume> log --oneline --left-right HEAD...@{upstream}` to see the local commits (`<`) and the remote commits (`>`).
 4. Run `git -C <volume> rebase @{upstream}`. For each conflicting document, keep the text both sides meant, run `git -C <volume> add <document>`, and run `git -C <volume> rebase --continue`. To give up instead, run `git -C <volume> rebase --abort`.
@@ -460,14 +464,14 @@ The Logbook is a Git repository with a remote that holds the tool: scripts, temp
 
 Change documents live in one of any number of registered volumes. Each volume is an independent Git repository with its own history and optional remote. The change owner chooses the name and remote. All changes of one target repository stay in the same volume. There is no default volume ([rule II of the constitution](../CONSTITUTION.md#ii-change-documents-live-only-in-volumes)).
 
-Register a volume from the Logbook root:
+Register a volume with a name and a path. The path below is an example; choose any folder outside the Logbook root:
 
 ```bash
-logbook init work
+logbook init work ~/logbook/example
 logbook volumes
 ```
 
-Without a path, `init` creates `local/volumes/<name>/`. Pass an absolute path or a path relative to the Logbook root to register an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), run by the change owner. A change cannot move between volumes; see the second recipe.
+`init` always needs the path. A relative path resolves against the current directory, and the registry stores the absolute path. A volume must not lie inside the Logbook root: `init` refuses the root itself and any path inside it, also through `..` or a symbolic link. `init` creates the folder and a Git repository in it when needed, or registers an existing Git repository or a clone. The commands do not show volume paths. Use `logbook sync` to sync every registered volume. Do not commit change documents with Git yourself; write commands commit in the change's volume. The only exceptions are [Resolving a diverged volume](#resolving-a-diverged-volume) and [Moving a repository to another volume](#moving-a-repository-to-another-volume), run by the change owner. A change cannot move between volumes; see the second recipe.
 ## Not in version 1
 
 - Beads or any other task tracking.

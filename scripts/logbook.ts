@@ -80,7 +80,9 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     const command = parseCommand(args);
     if (command.name === "describe") return renderDescribe(output, json, moduleInfo());
     if (command.name === "init") {
-      return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, command.path));
+      // A relative path resolves against the current directory, as with Git and shell tools.
+      const path = resolve(process.cwd(), command.path);
+      return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path));
     }
     if (command.name === "volumes") {
       const setting = parseSyncSetting(process.env.NAUTILUS_LOGBOOK_SYNC_INTERVAL);

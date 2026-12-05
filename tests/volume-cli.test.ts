@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -32,21 +32,37 @@ function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   });
 }
 
+test("init without a path fails with usage and changes nothing", async () => {
+  const root = await fixture();
+  const before = await readdir(outside, { recursive: true });
+  for (const args of [["init", "work"], ["init", "work", "--json"]]) {
+    const result = await run(root, args);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    if (args.includes("--json")) {
+      const { error } = JSON.parse(result.stdout);
+      assert.equal(error.code, "usage");
+      assert.match(error.message, /<path>/);
+    } else assert.match(result.stderr, /^ERROR: init requires <name> <path>/);
+  }
+  await assert.rejects(stat(join(root, "local", "volumes.toml")), { code: "ENOENT" });
+  assert.deepEqual(await readdir(outside, { recursive: true }), before);
+});
+
 test("init creates an uncommitted volume and volumes lists it without a path", async () => {
   const root = await fixture();
-  const created = await run(root, ["init", "work", "--json"]);
+  const volume = join(outside, "work");
+  const created = await run(root, ["init", "work", volume, "--json"]);
   assert.equal(created.status, 0, created.stdout + created.stderr);
   assert.deepEqual(JSON.parse(created.stdout), { name: "work" });
-  const invalid = await run(root, ["init", "Bad_Name"]);
+  const invalid = await run(root, ["init", "Bad_Name", join(outside, "bad")]);
   assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
-  const duplicate = await run(root, ["init", "work"]);
+  const duplicate = await run(root, ["init", "work", join(outside, "other")]);
   assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
 
-  const volume = join(root, "local", "volumes", "work");
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
   assert.throws(() => git(volume, "rev-parse", "HEAD"));
   const registered = await readFile(join(root, "local", "volumes.toml"), "utf8");
-  assert.match(registered, /work = ".*local\/volumes\/work"/);
+  assert.equal(registered, `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
 
   const listed = await run(root, ["volumes", "--json"]);
   assert.equal(listed.status, 0, listed.stdout + listed.stderr);
@@ -57,9 +73,22 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
     is_git_repository: true,
     has_upstream: false,
     sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+    inside_logbook_root: false,
   }]);
   assert.ok(!listed.stdout.includes(volume));
   assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
+});
+
+test("init resolves a relative path against the current directory and stores it absolute", async () => {
+  const root = await fixture();
+  const current = join(outside, "current");
+  await mkdir(current);
+  const result = spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), "init", "work", "../data/work"], { cwd: current, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const volume = resolve(current, "../data/work");
+  assert.equal(volume, join(outside, "data", "work"));
+  assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
+  assert.equal(await readFile(join(root, "local", "volumes.toml"), "utf8"), `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
 });
 
 test("volumes reports off from local data without contacting the remote", async () => {
@@ -107,13 +136,47 @@ test("init registers an existing Git repository without changing its history", a
     is_git_repository: true,
     has_upstream: false,
     sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+    inside_logbook_root: false,
   }]);
+});
+
+test("volumes flags a registered volume inside the Logbook root and still serves it", async () => {
+  const root = await fixture();
+  const inside = join(root, "nested", "inside");
+  await mkdir(inside, { recursive: true });
+  git(inside, "init", "--quiet", "--initial-branch=main");
+  assert.equal((await run(root, ["init", "outside", join(outside, "outside")])).status, 0);
+  await writeFile(
+    join(root, "local", "volumes.toml"),
+    `${await readFile(join(root, "local", "volumes.toml"), "utf8")}inside = ${JSON.stringify(inside)}\n`,
+  );
+
+  const listed = await run(root, ["volumes", "--json"]);
+  assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+  const none = { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null };
+  assert.deepEqual(JSON.parse(listed.stdout), [
+    { name: "outside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: false },
+    { name: "inside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: true },
+  ]);
+  assert.equal((await run(root, ["volumes"])).stdout, [
+    "outside repositories=0 changes=0 git=yes upstream=no",
+    "inside repositories=0 changes=0 git=yes upstream=no",
+    "WARNING: volume inside lies inside the Logbook root; a volume must lie outside it",
+    "",
+  ].join("\n"));
+
+  assert.equal((await run(root, ["key", "add", "INS", "--repo", "inside-repo", "--volume", "inside"])).status, 0);
+  const created = await run(root, ["new", "INS", "--repo", "inside-repo", "--slug", "first", "--title", "First", "--json"]);
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  assert.equal(JSON.parse(created.stdout).volume, "inside");
+  const records = JSON.parse((await run(root, ["list", "--volume", "inside", "--json"])).stdout) as Array<{ id: string }>;
+  assert.deepEqual(records.map(({ id }) => id), ["INS-0001"]);
 });
 
 test("new requires a volume for two unknown repositories and keeps known repositories in place", async () => {
   const root = await fixture();
-  await run(root, ["init", "work"]);
-  await run(root, ["init", "private"]);
+  await run(root, ["init", "work", join(outside, "work")]);
+  await run(root, ["init", "private", join(outside, "private")]);
 
   const ambiguous = await run(root, ["new", "PIC", "--repo", "pi-config", "--slug", "first", "--title", "First"]);
   assert.equal(ambiguous.status, 1, ambiguous.stdout + ambiguous.stderr);

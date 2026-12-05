@@ -13,7 +13,7 @@ An independent set of recorded changes with its own history, named by the change
 _Avoid_: Shelf, store, space
 
 **Logbook root**:
-The folder of the Logbook's own repository, which holds the tool, the templates, and `local/volumes.toml`, the machine-local registry of volumes. Relative volume paths start there.
+The folder of the Logbook's own repository, which holds the tool, the templates, and `local/volumes.toml`, the machine-local registry of volumes. No volume lies inside it: `logbook init` refuses such a path, and `logbook volumes` flags a registered one.
 
 **Sync**:
 Bringing a volume in line with its upstream, the remote branch its current branch follows: a pull that fast-forwards or rebases once, and a push that never forces. Write commands, reads after the sync interval, and `logbook sync` run it.

@@ -55,7 +55,7 @@ describe("describe", () => {
   test("prints the module and a prose list of commands without --json", () => {
     const result = run(["describe"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^logbook \S+\nCommands:\n  init <name> \[<path>\]\n      Registers a volume/);
+    assert.match(result.stdout, /^logbook \S+\nCommands:\n  init <name> <path>\n      Registers a volume/);
     assert.match(result.stdout, /\nError codes:\n  usage \(exit 1\): /);
   });
 
@@ -120,6 +120,25 @@ describe("describe", () => {
     const write = commands.find(({ name }) => name === "write")!;
     assert.match(write.output.fields.warnings, /oversized or repeated tasks/);
     assert.deepEqual(Object.keys(write.output.fields).slice(-2), ["sync", "warnings"]);
+  });
+
+  test("lists init with two required arguments, name and path", () => {
+    const described = run(["describe", "--json"]);
+    assert.equal(described.status, 0, described.stderr);
+    const commands = (JSON.parse(described.stdout) as {
+      commands: Array<{ name: string; usage: string; arguments: { prefixItems: Array<{ title: string }>; minItems: number; maxItems: number } }>;
+    }).commands;
+    const init = commands.find(({ name }) => name === "init")!;
+    assert.equal(init.usage, "<name> <path>");
+    assert.deepEqual(init.arguments.prefixItems.map(({ title }) => title), ["name", "path"]);
+    assert.equal(init.arguments.minItems, 2);
+    assert.equal(init.arguments.maxItems, 2);
+  });
+
+  test("lists the inside_logbook_root field of volumes", () => {
+    const { commands } = JSON.parse(run(["describe", "--json"]).stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> };
+    const volumes = commands.find(({ name }) => name === "volumes")!;
+    assert.match(volumes.output.fields.inside_logbook_root, /the Logbook root or lies inside it/);
   });
 
   test("refuses arguments", () => {

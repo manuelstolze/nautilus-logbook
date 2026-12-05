@@ -53,7 +53,7 @@ export type Command =
   | { name: "unqueue" | "release"; changeId: string }
   | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" }
-  | { name: "init"; volumeName: string; path?: string }
+  | { name: "init"; volumeName: string; path: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
   | ({ name: "key change" } & KeyChangeOptions)
@@ -306,15 +306,18 @@ function changeOnly(name: "done" | "queue" | "unqueue" | "release"): (args: stri
 export const COMMANDS: CommandSpec[] = [
   {
     name: "init",
-    usage: "<name> [<path>]",
+    usage: "<name> <path>",
     summary: "Registers a volume and initializes Git in it when needed.",
-    arguments: positionalSchema([{ ...text("the volume name, lowercase kebab-case"), title: "name" }], [{ ...text("the volume folder"), title: "path" }]),
+    arguments: positionalSchema([
+      { ...text("the volume name, lowercase kebab-case"), title: "name" },
+      { ...text("the volume folder outside the Logbook root; a relative path resolves against the current directory"), title: "path" },
+    ]),
     options: optionsSchema(),
     output: { type: "object", fields: { name: "the registered volume" } },
     errors: ["usage", "refused", "external"],
     parse: (args) => {
-      if (args.length < 1 || args.length > 2 || args[0].startsWith("--")) throw new CommandError("init requires <name> [<path>]", "usage");
-      return { name: "init", volumeName: args[0], ...(args[1] === undefined ? {} : { path: args[1] }) };
+      if (args.length !== 2 || args.some((arg) => arg.startsWith("--"))) throw new CommandError("init requires <name> <path>", "usage");
+      return { name: "init", volumeName: args[0], path: args[1] };
     },
   },
   {
@@ -332,6 +335,7 @@ export const COMMANDS: CommandSpec[] = [
         is_git_repository: "whether the volume is a Git repository",
         has_upstream: "whether the volume has an upstream",
         sync: "the sync state, ahead and behind counts, and seconds since the last fetch",
+        inside_logbook_root: "whether the volume's path is the Logbook root or lies inside it, which the rule forbids",
       },
     },
     errors: READ_ERRORS,
@@ -826,6 +830,9 @@ export function renderVolumes(output: Output, json: boolean, result: ListVolumes
   else if (result.volumes.length === 0) output.stdout("No volumes registered.\n");
   else for (const volume of result.volumes) {
     output.stdout(`${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`);
+  }
+  if (!json) for (const volume of result.volumes.filter((entry) => entry.inside_logbook_root)) {
+    output.stdout(`WARNING: volume ${volume.name} lies inside the Logbook root; a volume must lie outside it\n`);
   }
   return result.exitCode;
 }
