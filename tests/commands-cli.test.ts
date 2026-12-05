@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
+import { COMMANDS, type CommandSpec, type JsonSchema } from "../src/adapters/cli.ts";
+import { CommandError } from "../src/domain/errors.ts";
 import { bareRemote, git, keyRecordText, subjects } from "./helpers/git.ts";
 
 // The write commands end to end: the CLI runs as a process in a temporary
@@ -1167,3 +1169,79 @@ describe("specific error codes", () => {
     });
   });
 });
+
+// The parser reads the same COMMANDS table as describe: each parse hook
+// accepts exactly the options its entry lists, so the two cannot drift.
+describe("parse hooks and the COMMANDS table", () => {
+  for (const spec of COMMANDS) {
+    test(`${spec.name} accepts every option its entry lists`, () => {
+      assert.doesNotThrow(() => spec.parse([...positionalArgs(spec), ...optionArgs(spec, listedOptions(spec))]));
+    });
+
+    test(`${spec.name} rejects every option its entry does not list`, () => {
+      const listed = new Set(listedOptions(spec));
+      const unlisted = [...ALL_OPTIONS].filter(([name]) => !listed.has(name));
+      for (const [name, schema] of unlisted) {
+        const args = [...positionalArgs(spec), ...optionArgs(spec, listedOptions(spec)), ...optionArg(name, schema)];
+        assert.throws(() => spec.parse(args), (error: unknown) => error instanceof CommandError && error.code === "usage", `${spec.name} --${name}`);
+      }
+    });
+  }
+});
+
+/** Every option any command lists, with its schema, and one that none lists. */
+const ALL_OPTIONS = new Map<string, JsonSchema>([
+  ...COMMANDS.flatMap((spec) => Object.entries((spec.options.properties ?? {}) as Record<string, JsonSchema>)),
+  ["unlisted", {}],
+]);
+
+/** Sample values of options that have neither an enum nor a boolean type. */
+const OPTION_SAMPLES: Record<string, string> = {
+  repo: "nautilus-logbook",
+  volume: "private",
+  slug: "sample",
+  title: "Sample",
+  ticket: "D6Y-1234",
+  fix: "typo",
+  reason: "not needed",
+  remote: "git@example.test:sample.git",
+  branch: "feat/sample",
+  "merge-request": "https://example.test/sample/1",
+  "harness-type": "claude",
+  "harness-model": "sonnet",
+  machine: "desk-1",
+  unlisted: "value",
+};
+
+/** Sample values of positional arguments, by their title. */
+const POSITIONAL_SAMPLES: Record<string, string> = {
+  "change-id": "NLO-0001",
+  key: "NLO",
+  document: "spec",
+  name: "work",
+  path: "/tmp/work",
+};
+
+function listedOptions(spec: CommandSpec): string[] {
+  return Object.keys((spec.options.properties ?? {}) as Record<string, JsonSchema>);
+}
+
+/** The required positional arguments of a command, as samples. */
+function positionalArgs(spec: CommandSpec): string[] {
+  const items = (spec.arguments.prefixItems ?? []) as JsonSchema[];
+  return items.slice(0, spec.arguments.minItems as number).map((item) => POSITIONAL_SAMPLES[item.title as string]!);
+}
+
+function optionArgs(spec: CommandSpec, names: string[]): string[] {
+  const properties = (spec.options.properties ?? {}) as Record<string, JsonSchema>;
+  return names.flatMap((name) => optionArg(name, properties[name] ?? {}));
+}
+
+/** One option with a valid sample value, or the flag alone for a boolean option. */
+function optionArg(name: string, schema: JsonSchema): string[] {
+  if (schema.type === "boolean") return [`--${name}`];
+  const value = Array.isArray(schema.enum) ? String(schema.enum[0]) : OPTION_SAMPLES[name];
+  assert.ok(value !== undefined, `no sample value for --${name}`);
+  if (typeof schema.pattern === "string") assert.match(value, new RegExp(schema.pattern), `sample for --${name}`);
+  return [`--${name}`, value];
+}
