@@ -19,7 +19,7 @@ import { documentFrontmatter, type FrontmatterResult } from "./frontmatter.ts";
 import { changeKeys, type KeyRecord } from "./key-record.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, Snapshot } from "./snapshot.ts";
 
-export type ListFilters = { repository?: string; status?: string; volume?: string };
+export type ListFilters = { repository?: string | undefined; status?: string | undefined; volume?: string | undefined };
 
 function documentStatus(document: DocumentRead, frontmatter: FrontmatterResult): string {
   if (document.type === "missing") return "missing";

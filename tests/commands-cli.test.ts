@@ -59,7 +59,7 @@ async function withLogbook(run: (logbook: Logbook, outside: string) => Promise<v
   }
 }
 
-function logbook(book: Logbook, args: string[], options: { input?: string; env?: NodeJS.ProcessEnv } = {}): Run {
+function logbook(book: Logbook, args: string[], options: { input?: string | undefined; env?: NodeJS.ProcessEnv } = {}): Run {
   const env = { ...process.env, ...options.env };
   if (!options.env || !("NAUTILUS_LOGBOOK_SYNC_INTERVAL" in options.env)) delete env.NAUTILUS_LOGBOOK_SYNC_INTERVAL;
   const result = spawnSync(process.execPath, [join(book.root, "scripts", "logbook.ts"), ...args], {
