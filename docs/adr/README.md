@@ -27,3 +27,4 @@ Each ADR with its status, as its frontmatter holds it:
 - [ADR 0005: Key changes keep folders and numbers](0005-key-changes-keep-folders-and-numbers.md) (accepted)
 - [ADR 0006: Documentation is self-contained](0006-documentation-is-self-contained.md) (accepted)
 - [ADR 0007: The Logbook is a boundary module](0007-the-logbook-is-a-boundary-module.md) (accepted)
+- [ADR 0008: Oxlint checks the Logbook with type-aware rules](0008-oxlint-type-aware-linting.md) (accepted)
