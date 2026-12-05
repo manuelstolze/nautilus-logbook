@@ -173,11 +173,11 @@ test("a Logbook without registered volumes behaves as empty", async () => {
     assert.deepEqual(output.errors, []);
     assert.equal(output.warnings.length, 1);
     assert.match(output.warnings[0], /no volumes are registered/);
-    assert.ok(output.warnings[0].includes("logbook init <name>"), output.warnings[0]);
+    assert.ok(output.warnings[0].includes("logbook init <name> <path>"), output.warnings[0]);
 
     const text = runCli(fixture, ["check"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.match(text.stdout, /^WARNING: no volumes are registered\. Create one with: logbook init <name>\nOK: Logbook is valid\n$/);
+    assert.match(text.stdout, /^WARNING: no volumes are registered\. Create one with: logbook init <name> <path>\nOK: Logbook is valid\n$/);
   });
 });
 

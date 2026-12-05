@@ -30,7 +30,7 @@ import type { DocumentRead, Snapshot } from "./snapshot.ts";
 
 export type CheckFindings = { errors: string[]; warnings: string[] };
 
-export const SETUP_HINT = "Create one with: logbook init <name>";
+export const SETUP_HINT = "Create one with: logbook init <name> <path>";
 
 /**
  * Validates one document's frontmatter and adds the errors. Returns its fields,
