@@ -1,6 +1,6 @@
 {
   "name": "nautilus-logbook",
-  "version": "2.3.0",
+  "version": "2.3.1",
   "private": true,
   "license": "MIT",
   "bin": {
@@ -14,10 +14,16 @@
     "logbook": "node scripts/logbook.ts",
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm test && npm run logbook -- check"
+    "format": "prettier --write \"**/*.{ts,js,mjs,json}\"",
+    "format:check": "prettier --check \"**/*.{ts,js,mjs,json}\"",
+    "lint": "oxlint --type-aware .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run logbook -- check"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
+    "prettier": "^3.10.2",
     "typescript": "^7.0.2"
   }
 }

@@ -3,7 +3,7 @@ import type { KeyRange } from "../domain/key-record.ts";
 import type { VolumePorts } from "./ports.ts";
 import { loadSnapshot } from "./volume-set.ts";
 
-export type KeyListFilters = { repository?: string; volume?: string };
+export type KeyListFilters = { repository?: string | undefined; volume?: string | undefined };
 export type KeyListEntry = { repository: string; volume: string; key: string; ranges: KeyRange[] };
 export type KeyListResult = { exitCode: 0; records: KeyListEntry[] };
 

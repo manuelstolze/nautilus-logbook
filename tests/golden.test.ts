@@ -92,13 +92,21 @@ async function makeFixture(): Promise<Fixture> {
 async function recordKeys(root: string, keys: Record<string, string | { key: string; first: number }>): Promise<void> {
   for (const [repository, value] of Object.entries(keys)) {
     const { key, first } = typeof value === "string" ? { key: value, first: 1 } : value;
-    await write(root, `volume/${repository}/repository.toml`, `key = "${key}"\n\n[[ranges]]\nkey = "${key}"\nfirst = ${first}\n`);
+    await write(
+      root,
+      `volume/${repository}/repository.toml`,
+      `key = "${key}"\n\n[[ranges]]\nkey = "${key}"\nfirst = ${first}\n`,
+    );
   }
 }
 
 /** Changes the key of nautilus-bridge from NBR to NBX, as `key change` writes it; its folders keep NBR. */
 function renameBridgeKey(root: string): Promise<void> {
-  return write(root, "volume/nautilus-bridge/repository.toml", 'key = "NBX"\n\n[[ranges]]\nkey = "NBR"\nfirst = 1\nlast = 4\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\n');
+  return write(
+    root,
+    "volume/nautilus-bridge/repository.toml",
+    'key = "NBX"\n\n[[ranges]]\nkey = "NBR"\nfirst = 1\nlast = 4\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\n',
+  );
 }
 
 /** The fixture's own repositories with their keys. */
@@ -123,7 +131,11 @@ const removeVolume = async ({ root }: Fixture) => {
 const CASES: Record<string, Case[]> = {
   list: [
     { name: "all changes", argv: ["list"] },
-    { name: "after a key change", argv: ["list", "--repo", "nautilus-bridge"], setup: ({ root }) => renameBridgeKey(root) },
+    {
+      name: "after a key change",
+      argv: ["list", "--repo", "nautilus-bridge"],
+      setup: ({ root }) => renameBridgeKey(root),
+    },
     { name: "repository filter", argv: ["list", "--repo", "nautilus-logbook"] },
     { name: "status filter", argv: ["list", "--status", "approved"] },
     { name: "done status filter", argv: ["list", "--status", "done"] },
@@ -143,7 +155,10 @@ const CASES: Record<string, Case[]> = {
         git(volume, "init", "--quiet", "--initial-branch=main");
         git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
         await mkdir(join(fixture.root, "local"), { recursive: true });
-        await writeFile(join(fixture.root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
+        await writeFile(
+          join(fixture.root, "local", "volumes.toml"),
+          `[volumes]\nprivate = ${JSON.stringify(volume)}\n`,
+        );
       },
     },
     {
@@ -176,7 +191,8 @@ const CASES: Record<string, Case[]> = {
     {
       name: "change ID used twice",
       argv: ["show", "NBR-0001"],
-      setup: ({ root }) => change(root, "volume/nautilus-charts/NBR-0001-copy", { spec: "status: draft", plan: "status: draft" }),
+      setup: ({ root }) =>
+        change(root, "volume/nautilus-charts/NBR-0001-copy", { spec: "status: draft", plan: "status: draft" }),
     },
     { name: "without change ID", argv: ["show"] },
     { name: "with two change IDs", argv: ["show", "NBR-0001", "NBR-0002"] },
@@ -194,7 +210,11 @@ const CASES: Record<string, Case[]> = {
       name: "change with an unreadable specification",
       argv: ["show", "NBR-0002"],
       setup: ({ root }) =>
-        write(root, "volume/nautilus-bridge/NBR-0002-second-change/spec.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xff, 0x0a])),
+        write(
+          root,
+          "volume/nautilus-bridge/NBR-0002-second-change/spec.md",
+          new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xff, 0x0a]),
+        ),
     },
   ],
   next: [
@@ -206,7 +226,10 @@ const CASES: Record<string, Case[]> = {
     { name: "only slug", argv: ["next", "NBR", "--slug", "new-thing"] },
     { name: "invalid key", argv: ["next", "nbr"] },
     { name: "two-character key", argv: ["next", "NB"] },
-    { name: "invalid key with repository and slug", argv: ["next", "N", "--repo", "nautilus-bridge", "--slug", "new-thing"] },
+    {
+      name: "invalid key with repository and slug",
+      argv: ["next", "N", "--repo", "nautilus-bridge", "--slug", "new-thing"],
+    },
     { name: "invalid repository ID", argv: ["next", "NBR", "--repo", "Nautilus_Bridge", "--slug", "new-thing"] },
     { name: "invalid slug", argv: ["next", "NBR", "--repo", "nautilus-bridge", "--slug", "New-Thing"] },
     { name: "without key", argv: ["next"] },
@@ -218,7 +241,10 @@ const CASES: Record<string, Case[]> = {
       name: "key in other folders",
       argv: ["next", "NBR"],
       setup: async ({ root }) => {
-        await change(root, "volume/nautilus-charts/NBR-0003-elsewhere", { spec: "status: draft", plan: "status: draft" });
+        await change(root, "volume/nautilus-charts/NBR-0003-elsewhere", {
+          spec: "status: draft",
+          plan: "status: draft",
+        });
         await mkdir(mapVolumePath(root, "volume/nautilus-bridge/NBR-0005-bad_slug"), { recursive: true });
         await mkdir(join(root, "nautilus-bridge/NBR-0006-old-layout"), { recursive: true });
       },
@@ -234,7 +260,8 @@ const CASES: Record<string, Case[]> = {
     {
       name: "malformed key record",
       argv: ["check"],
-      setup: ({ root }) => write(root, "volume/nautilus-logbook/repository.toml", 'key = "NLO"\n[[ranges]]\nkey = "NLO"\n'),
+      setup: ({ root }) =>
+        write(root, "volume/nautilus-logbook/repository.toml", 'key = "NLO"\n[[ranges]]\nkey = "NLO"\n'),
     },
     {
       name: "overlapping key ranges in two repositories",
@@ -251,31 +278,54 @@ const CASES: Record<string, Case[]> = {
       argv: ["check"],
       setup: ({ root }) => recordKeys(root, { "nautilus-bridge": { key: "NBR", first: 3 } }),
     },
-    { name: "former change IDs after a key change", argv: ["check"], setup: async ({ root }) => {
-      await renameBridgeKey(root);
-      await change(root, "volume/nautilus-logbook/NLO-0001-abandoned-change", {
-        spec: "status: abandoned\nreason: Replaced by another change.\nprerequisites: NBX-0002, NBR-0004",
-        plan: "status: draft",
-      });
-    } },
-    { name: "folder outside every range after a key change", argv: ["check"], setup: async ({ root }) => {
-      await renameBridgeKey(root);
-      await change(root, "volume/nautilus-bridge/NBR-0009-late", { spec: "status: draft", plan: "status: draft" });
-    } },
-    { name: "change ID resolving to two changes", argv: ["check"], setup: async ({ root }) => {
-      await renameBridgeKey(root);
-      await write(root, "volume/nautilus-charts/repository.toml", 'key = "NCH"\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\nlast = 1\n\n[[ranges]]\nkey = "NCH"\nfirst = 1\n');
-      await change(root, "volume/nautilus-charts/NBX-0001-charts", { spec: "status: draft", plan: "status: draft" });
-    } },
-    { name: "prerequisite cycle through former IDs", argv: ["check"], setup: async ({ root }) => {
-      await renameBridgeKey(root);
-      await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
-        spec: "status: approved\napproved: 2026-11-01\nprerequisites: NBR-0002",
-        plan: "status: approved\napproved: 2026-11-01",
-        tasks: "status: approved\napproved: 2026-11-02",
-      });
-      await change(root, "volume/nautilus-bridge/NBR-0002-second-change", { spec: "status: draft\nprerequisites: NBX-0001", plan: "status: draft" });
-    } },
+    {
+      name: "former change IDs after a key change",
+      argv: ["check"],
+      setup: async ({ root }) => {
+        await renameBridgeKey(root);
+        await change(root, "volume/nautilus-logbook/NLO-0001-abandoned-change", {
+          spec: "status: abandoned\nreason: Replaced by another change.\nprerequisites: NBX-0002, NBR-0004",
+          plan: "status: draft",
+        });
+      },
+    },
+    {
+      name: "folder outside every range after a key change",
+      argv: ["check"],
+      setup: async ({ root }) => {
+        await renameBridgeKey(root);
+        await change(root, "volume/nautilus-bridge/NBR-0009-late", { spec: "status: draft", plan: "status: draft" });
+      },
+    },
+    {
+      name: "change ID resolving to two changes",
+      argv: ["check"],
+      setup: async ({ root }) => {
+        await renameBridgeKey(root);
+        await write(
+          root,
+          "volume/nautilus-charts/repository.toml",
+          'key = "NCH"\n\n[[ranges]]\nkey = "NBX"\nfirst = 1\nlast = 1\n\n[[ranges]]\nkey = "NCH"\nfirst = 1\n',
+        );
+        await change(root, "volume/nautilus-charts/NBX-0001-charts", { spec: "status: draft", plan: "status: draft" });
+      },
+    },
+    {
+      name: "prerequisite cycle through former IDs",
+      argv: ["check"],
+      setup: async ({ root }) => {
+        await renameBridgeKey(root);
+        await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
+          spec: "status: approved\napproved: 2026-11-01\nprerequisites: NBR-0002",
+          plan: "status: approved\napproved: 2026-11-01",
+          tasks: "status: approved\napproved: 2026-11-02",
+        });
+        await change(root, "volume/nautilus-bridge/NBR-0002-second-change", {
+          spec: "status: draft\nprerequisites: NBX-0001",
+          plan: "status: draft",
+        });
+      },
+    },
     { name: "without volume", argv: ["check"], setup: removeVolume },
     {
       name: "volume without .git",
@@ -319,7 +369,11 @@ const CASES: Record<string, Case[]> = {
           `${second}/spec.md`,
           "---\nstatus: draft\n\nno colon here\nBad_Key: value\nempty:\nstatus: approved\nowner: someone\n---\n",
         );
-        await write(root, `${second}/plan.md`, "---\nstatus: draft\nticket: NCH-1\nremote: https://example.com/x.git\n---\n");
+        await write(
+          root,
+          `${second}/plan.md`,
+          "---\nstatus: draft\nticket: NCH-1\nremote: https://example.com/x.git\n---\n",
+        );
         await write(root, `${second}/tasks.md`, "---\nstatus: draft\nbranch: main\nreason: none\n---\n");
       },
     },
@@ -331,7 +385,10 @@ const CASES: Record<string, Case[]> = {
         const base = "volume/nautilus-charts";
         await change(root, `${base}/NCH-0001-invalid-statuses`, { spec: "status: finished", plan: "status: done" });
         await change(root, `${base}/NCH-0002-missing-status`, { spec: "ticket: NCH-2", plan: "approved: 2026-11-01" });
-        await change(root, `${base}/NCH-0003-approved-without-date`, { spec: "status: approved", plan: "status: approved" });
+        await change(root, `${base}/NCH-0003-approved-without-date`, {
+          spec: "status: approved",
+          plan: "status: approved",
+        });
         await change(root, `${base}/NCH-0004-draft-with-date`, {
           spec: "status: draft\napproved: 2026-11-01",
           plan: "status: draft\napproved: 2026-11-01",
@@ -371,7 +428,10 @@ const CASES: Record<string, Case[]> = {
           spec: "status: draft\nreason: not needed",
           plan: "status: draft",
         });
-        await change(root, `${base}/NCH-0013-invalid-ticket`, { spec: "status: draft\nticket: abc-12", plan: "status: draft" });
+        await change(root, `${base}/NCH-0013-invalid-ticket`, {
+          spec: "status: draft\nticket: abc-12",
+          plan: "status: draft",
+        });
         await change(root, `${base}/NCH-0014-ticket-in-plan`, {
           spec: "status: draft\nticket: ABC-12",
           plan: "status: draft\nticket: ABC-12",
@@ -456,7 +516,11 @@ const CASES: Record<string, Case[]> = {
       name: "document that is not valid UTF-8",
       argv: ["check"],
       setup: ({ root }) =>
-        write(root, "volume/nautilus-bridge/NBR-0002-second-change/plan.md", new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xc3, 0x28, 0x0a])),
+        write(
+          root,
+          "volume/nautilus-bridge/NBR-0002-second-change/plan.md",
+          new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xc3, 0x28, 0x0a]),
+        ),
     },
     {
       name: "warning with errors",
@@ -561,11 +625,16 @@ describe("reads without key records", () => {
     const fixture = await makeFixture();
     try {
       const volume = join(fixture.root, VOLUME_DIR);
-      for (const repository of ["nautilus-bridge", "nautilus-logbook"]) assert.equal(existsSync(join(volume, repository, "repository.toml")), false);
+      for (const repository of ["nautilus-bridge", "nautilus-logbook"])
+        assert.equal(existsSync(join(volume, repository, "repository.toml")), false);
       const listed = await runCli(fixture, ["list", "--json"]);
       assert.equal(listed.status, 0, listed.stderr);
       assert.deepEqual(
-        JSON.parse(listed.stdout).map(({ id, key, repository }: { id: string; key: string; repository: string }) => ({ id, key, repository })),
+        JSON.parse(listed.stdout).map(({ id, key, repository }: { id: string; key: string; repository: string }) => ({
+          id,
+          key,
+          repository,
+        })),
         [
           { id: "NBR-0001", key: "NBR", repository: "nautilus-bridge" },
           { id: "NBR-0002", key: "NBR", repository: "nautilus-bridge" },
@@ -575,12 +644,22 @@ describe("reads without key records", () => {
       );
       const shown = await runCli(fixture, ["show", "NLO-0001", "--json"]);
       assert.equal(shown.status, 0, shown.stderr);
-      assert.deepEqual({ id: JSON.parse(shown.stdout).id, key: JSON.parse(shown.stdout).key }, { id: "NLO-0001", key: "NLO" });
+      assert.deepEqual(
+        { id: JSON.parse(shown.stdout).id, key: JSON.parse(shown.stdout).key },
+        { id: "NLO-0001", key: "NLO" },
+      );
       const volumes = await runCli(fixture, ["volumes", "--json"]);
       assert.equal(volumes.status, 0, volumes.stderr);
-      assert.deepEqual(JSON.parse(volumes.stdout).map(({ name, repositories, changes }: { name: string; repositories: number; changes: number }) => ({ name, repositories, changes })), [
-        { name: "private", repositories: 2, changes: 4 },
-      ]);
+      assert.deepEqual(
+        JSON.parse(volumes.stdout).map(
+          ({ name, repositories, changes }: { name: string; repositories: number; changes: number }) => ({
+            name,
+            repositories,
+            changes,
+          }),
+        ),
+        [{ name: "private", repositories: 2, changes: 4 }],
+      );
     } finally {
       await rm(fixture.outside, { recursive: true, force: true });
     }

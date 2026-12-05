@@ -36,7 +36,9 @@ describe("Node version check", () => {
   });
 
   test("takes the minimum from engines in package.json, which this Node meets", async () => {
-    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as { engines: { node: string } };
+    const manifest = JSON.parse(await readFile(join(PROJECT_ROOT, "package.json"), "utf8")) as {
+      engines: { node: string };
+    };
     assert.equal(enginesRange(), manifest.engines.node);
     assert.equal(minimumNodeVersion(enginesRange()), "26.0.0");
     assert.equal(runtimeError(process.versions.node, enginesRange()), null);

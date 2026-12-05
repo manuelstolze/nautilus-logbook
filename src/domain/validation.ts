@@ -145,7 +145,9 @@ export function validateImplementationFields(label: string, values: Frontmatter,
     remote !== undefined &&
     (/[?#]/.test(remote) || ![HTTPS_URL, SSH_URL, SCP_REMOTE].some((form) => form.test(remote)))
   ) {
-    errors.push(`${label}: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment`);
+    errors.push(
+      `${label}: remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment`,
+    );
   }
   if (mergeRequest !== undefined && !HTTPS_URL.test(mergeRequest)) {
     errors.push(`${label}: merge-request must be an https:// URL without user information`);
@@ -185,11 +187,18 @@ export function validateWorkflowFields(label: string, values: Frontmatter, error
 }
 
 /** Validates the form of the prerequisites of one change: change IDs, each once, and not the change's own ID. */
-export function validatePrerequisites(label: string, changeId: string | undefined, values: Frontmatter, errors: string[]): void {
+export function validatePrerequisites(
+  label: string,
+  changeId: string | undefined,
+  values: Frontmatter,
+  errors: string[],
+): void {
   const seen = new Set<string>();
   for (const entry of prerequisiteEntries(values.prerequisites)) {
     if (!CHANGE_ID.test(entry)) {
-      errors.push(`${label}: prerequisite '${entry}' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`);
+      errors.push(
+        `${label}: prerequisite '${entry}' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`,
+      );
     } else if (seen.has(entry)) {
       errors.push(`${label}: prerequisite '${entry}' is listed twice`);
     } else if (entry === changeId) {
@@ -307,7 +316,11 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     if (repository.keyRecordError !== undefined) {
       errors.push(label(`invalid key record ${repositoryName}/${KEY_RECORD_FILE}: ${repository.keyRecordError}`));
     } else if (record === undefined) {
-      errors.push(label(`repository folder '${repositoryName}' has no key record; add one with: logbook key add <KEY> --repo ${repositoryName}`));
+      errors.push(
+        label(
+          `repository folder '${repositoryName}' has no key record; add one with: logbook key add <KEY> --repo ${repositoryName}`,
+        ),
+      );
     }
     for (const range of record?.ranges ?? []) {
       const ranges = rangesByKey.get(range.key) ?? [];
@@ -321,11 +334,14 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       const match = CHANGE_NAME.exec(change.name);
       let changeId: string | undefined;
       if (!match?.groups?.key || !match.groups.number) {
-        errors.push(`${label(`invalid change folder name: ${changePath} (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)`)}`);
+        errors.push(
+          `${label(`invalid change folder name: ${changePath} (expected <KEY>-<NNNN>-<lowercase-kebab-case-slug>)`)}`,
+        );
       } else {
         const key = match.groups.key;
         const number = match.groups.number;
-        if (Number(number) === 0) errors.push(`${label(`invalid change folder number in ${changePath}: numbering starts at 0001`)}`);
+        if (Number(number) === 0)
+          errors.push(`${label(`invalid change folder number in ${changePath}: numbering starts at 0001`)}`);
         else if (record !== undefined && !record.ranges.some((range) => rangeHolds(range, key, Number(number)))) {
           errors.push(label(`change folder ${changePath} is outside the key ranges of repository '${repositoryName}'`));
         }
@@ -341,7 +357,10 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       }
       for (const entry of change.entries) {
         if (!ALLOWED_FILES.has(entry.name)) errors.push(`${label(`unexpected entry in ${changePath}: ${entry.name}`)}`);
-        else if (!entry.isFile) errors.push(`${label(`document path is not a file: ${entryLabel(repositoryName, change.name, entry.name)}`)}`);
+        else if (!entry.isFile)
+          errors.push(
+            `${label(`document path is not a file: ${entryLabel(repositoryName, change.name, entry.name)}`)}`,
+          );
       }
 
       for (const required of REQUIRED_DOCUMENTS) {
@@ -355,9 +374,8 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         const document = change.documents[kind];
         const documentPath = documentLabel(repositoryName, change.name, kind);
         const findings: string[] = [];
-        metadata[kind] = document.type === "missing"
-          ? null
-          : validateDocument(documentPath, kind, document, findings, changeId);
+        metadata[kind] =
+          document.type === "missing" ? null : validateDocument(documentPath, kind, document, findings, changeId);
         errors.push(...findings.map((finding) => label(finding)));
       }
       const currentId = changeIdsOf(repository, change)?.current;
@@ -367,7 +385,10 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         );
         const specPath = documentLabel(repositoryName, change.name, "spec");
         const known = prerequisitesByChangeId.get(currentId);
-        prerequisitesByChangeId.set(currentId, { label: known?.label ?? label(specPath), ids: [...(known?.ids ?? []), ...ids] });
+        prerequisitesByChangeId.set(currentId, {
+          label: known?.label ?? label(specPath),
+          ids: [...(known?.ids ?? []), ...ids],
+        });
       }
 
       const specStatus = metadata.spec?.status;
@@ -376,7 +397,8 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       if (specStatus && STATUSES.spec.has(specStatus as never) && specStatus !== "abandoned") {
         const specIsApproved = specStatus === "approved" || specStatus === "done";
         const planIsApproved = planStatus === "approved";
-        if (specIsApproved !== planIsApproved) errors.push(`${label(`specification and plan approval states differ in ${changePath}`)}`);
+        if (specIsApproved !== planIsApproved)
+          errors.push(`${label(`specification and plan approval states differ in ${changePath}`)}`);
         else if (specIsApproved && metadata.plan !== null && metadata.spec?.approved !== metadata.plan.approved) {
           errors.push(`${label(`specification and plan approval dates differ in ${changePath}`)}`);
         }
@@ -386,7 +408,8 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
         tasksStatus !== "draft" &&
         specStatus !== "abandoned" &&
         ((specStatus !== "approved" && specStatus !== "done") || planStatus !== "approved")
-      ) errors.push(`${label(`task list requires an approved specification and plan in ${changePath}`)}`);
+      )
+        errors.push(`${label(`task list requires an approved specification and plan in ${changePath}`)}`);
       if (specStatus === "done" && tasksStatus !== "approved") {
         errors.push(`${label(`done specification requires an approved task list in ${changePath}`)}`);
       }
@@ -394,24 +417,32 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   }
 
   for (const [repository, volumes] of repositoryIds) {
-    if (volumes.size > 1) errors.push(`repository '${repository}' has folders in more than one volume: ${[...volumes].sort().join(", ")}`);
+    if (volumes.size > 1)
+      errors.push(`repository '${repository}' has folders in more than one volume: ${[...volumes].sort().join(", ")}`);
   }
   for (const [key, ranges] of [...rangesByKey.entries()].sort(([left], [right]) => left.localeCompare(right))) {
     const overlapping = new Set<string>();
     for (const [index, one] of ranges.entries()) {
       for (const other of ranges.slice(index + 1)) {
-        if (one.place !== other.place && rangesOverlap(one.range, other.range)) overlapping.add(one.place).add(other.place);
+        if (one.place !== other.place && rangesOverlap(one.range, other.range))
+          overlapping.add(one.place).add(other.place);
       }
     }
     if (overlapping.size > 0) {
       const volumes = [...new Set([...overlapping].map((place) => place.split(":", 1)[0]))].sort();
-      errors.push(`volume ${volumes.join(", ")}: key '${key}' has overlapping key ranges in more than one repository: ${[...overlapping].sort().join(", ")}`);
+      errors.push(
+        `volume ${volumes.join(", ")}: key '${key}' has overlapping key ranges in more than one repository: ${[...overlapping].sort().join(", ")}`,
+      );
     }
   }
-  for (const [changeId, folders] of [...foldersByChangeId.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+  for (const [changeId, folders] of [...foldersByChangeId.entries()].sort(([left], [right]) =>
+    left.localeCompare(right),
+  )) {
     if (folders.length > 1) {
       const volumes = [...new Set(folders.map((folder) => folder.slice(0, folder.indexOf(":"))))].sort();
-      errors.push(`volume ${volumes.join(", ")}: change ID '${changeId}' is used by more than one change folder: ${folders.join(", ")}`);
+      errors.push(
+        `volume ${volumes.join(", ")}: change ID '${changeId}' is used by more than one change folder: ${folders.join(", ")}`,
+      );
     }
   }
 
@@ -420,12 +451,16 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
   const currentIds = new Map<string, string>();
   const volumeByChange = new Map<string, string[]>();
   for (const [id, locations] of [...index.entries()].sort(([left], [right]) => left.localeCompare(right))) {
-    const places = locations.map(({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`);
+    const places = locations.map(
+      ({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`,
+    );
     if (locations.length > 1) {
       // A folder ID used twice is reported above.
       if ((foldersByChangeId.get(id)?.length ?? 0) > 1) continue;
       const volumes = [...new Set(locations.map(({ repository }) => repository.volume))].sort();
-      errors.push(`volume ${volumes.join(", ")}: change ID '${id}' resolves to more than one change through key ranges: ${places.join(", ")}`);
+      errors.push(
+        `volume ${volumes.join(", ")}: change ID '${id}' resolves to more than one change through key ranges: ${places.join(", ")}`,
+      );
       continue;
     }
     const { repository, change } = locations[0];
@@ -448,7 +483,8 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
       const target = currentIds.get(id);
       if (target === undefined) continue;
       if (target === changeId) errors.push(`${label}: prerequisite '${id}' is the change itself`);
-      else if (named.has(target)) errors.push(`${label}: prerequisites '${named.get(target)}' and '${id}' name the same change`);
+      else if (named.has(target))
+        errors.push(`${label}: prerequisites '${named.get(target)}' and '${id}' name the same change`);
       else {
         named.set(target, id);
         targets.push(target);

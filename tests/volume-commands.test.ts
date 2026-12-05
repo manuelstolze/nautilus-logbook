@@ -70,20 +70,28 @@ describe("volume summary", () => {
 
     const registry: VolumeRegistry = {
       list: async () => registrations,
-      register: async (): Promise<VolumeRegistration> => { throw new Error("not used"); },
+      register: async (): Promise<VolumeRegistration> => {
+        throw new Error("not used");
+      },
     };
     const openVolume = (name: string) => ({ store: stores.get(name)!, git: gits.get(name)! });
     const active = await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume });
-    assert.deepEqual(active.volumes.map(({ name, sync }) => [name, sync]), [
-      ["synced", { state: "synced", ahead: 0, behind: 0, last_fetch_seconds_ago: 0 }],
-      ["ahead", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 1 }],
-      ["behind", { state: "behind", ahead: 0, behind: 1, last_fetch_seconds_ago: null }],
-      ["diverged", { state: "diverged", ahead: 1, behind: 1, last_fetch_seconds_ago: 12 }],
-      ["off", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 4 }],
-      ["none", { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null }],
-    ]);
+    assert.deepEqual(
+      active.volumes.map(({ name, sync }) => [name, sync]),
+      [
+        ["synced", { state: "synced", ahead: 0, behind: 0, last_fetch_seconds_ago: 0 }],
+        ["ahead", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 1 }],
+        ["behind", { state: "behind", ahead: 0, behind: 1, last_fetch_seconds_ago: null }],
+        ["diverged", { state: "diverged", ahead: 1, behind: 1, last_fetch_seconds_ago: 12 }],
+        ["off", { state: "ahead", ahead: 1, behind: 0, last_fetch_seconds_ago: 4 }],
+        ["none", { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null }],
+      ],
+    );
 
-    assert.deepEqual(active.volumes.map(({ name, inside_logbook_root }) => [name, inside_logbook_root]), names.map((name) => [name, name === "synced"]));
+    assert.deepEqual(
+      active.volumes.map(({ name, inside_logbook_root }) => [name, inside_logbook_root]),
+      names.map((name) => [name, name === "synced"]),
+    );
 
     const disabled = await listVolumes({ registry, setting: { type: "off" }, openVolume });
     assert.equal(disabled.volumes.find(({ name }) => name === "off")?.sync.state, "off");
@@ -99,7 +107,12 @@ describe("volume selection", () => {
   test("requires an explicit volume when there is more than one", async () => {
     const { ports } = setup();
     await assert.rejects(
-      createChange(ports, DEFAULT_SYNC_SETTING, { key: "HCF", repository: "herdr-config", slug: "example", title: "Example" }),
+      createChange(ports, DEFAULT_SYNC_SETTING, {
+        key: "HCF",
+        repository: "herdr-config",
+        slug: "example",
+        title: "Example",
+      }),
       failure("choose a volume with --volume; registered volumes: work, private"),
     );
   });
@@ -108,13 +121,14 @@ describe("volume selection", () => {
     const { ports, work, workGit, privateGit } = setup();
     work.setKeyRecord("herdr-config", "HCF");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
-      key: "HCF", repository: "herdr-config", slug: "example", title: "Example", volume: "work",
+      key: "HCF",
+      repository: "herdr-config",
+      slug: "example",
+      title: "Example",
+      volume: "work",
     });
     assert.equal(result.volume, "work");
-    assert.deepEqual(work.written, [
-      "herdr-config/HCF-0001-example/spec.md",
-      "herdr-config/HCF-0001-example/plan.md",
-    ]);
+    assert.deepEqual(work.written, ["herdr-config/HCF-0001-example/spec.md", "herdr-config/HCF-0001-example/plan.md"]);
     assert.equal(workGit.commits.length, 1);
     assert.equal(privateGit.commits.length, 0);
     assert.deepEqual(privateGit.calls, []);
@@ -125,12 +139,19 @@ describe("volume selection", () => {
     privateStore.setKeyRecord("pi-config", "PIC").addChange("pi-config", "PIC-0001-first");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
-        key: "PIC", repository: "pi-config", slug: "next", title: "Next", volume: "work",
+        key: "PIC",
+        repository: "pi-config",
+        slug: "next",
+        title: "Next",
+        volume: "work",
       }),
       failure("repository 'pi-config' belongs to volume 'private', not 'work'"),
     );
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
-      key: "PIC", repository: "pi-config", slug: "next", title: "Next",
+      key: "PIC",
+      repository: "pi-config",
+      slug: "next",
+      title: "Next",
     });
     assert.equal(result.volume, "private");
   });
@@ -140,13 +161,20 @@ describe("volume selection", () => {
     ports.volumes = [ports.volumes[0]];
     work.setKeyRecord("nautilus-logbook", "NLO");
     const result = await createChange(ports, DEFAULT_SYNC_SETTING, {
-      key: "NLO", repository: "nautilus-logbook", slug: "example", title: "Example",
+      key: "NLO",
+      repository: "nautilus-logbook",
+      slug: "example",
+      title: "Example",
     });
     assert.equal(result.volume, "work");
     assert.equal(work.written.length, 2);
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
-        key: "NLO", repository: "nautilus-logbook", slug: "other", title: "Other", volume: "missing",
+        key: "NLO",
+        repository: "nautilus-logbook",
+        slug: "other",
+        title: "Other",
+        volume: "missing",
       }),
       failure("unknown volume 'missing'"),
     );
@@ -159,13 +187,32 @@ describe("combined volume snapshot", () => {
     work.addChange("nautilus-bridge", "NBR-0001-work");
     privateStore.addChange("nautilus-logbook", "NLO-0001-private");
     const all = await list(ports);
-    assert.deepEqual(all.records.map(({ id, volume, path, documents }) => ({
-      id, volume, path, specPath: documents.spec.path,
-    })), [
-      { id: "NLO-0001", volume: "private", path: "nautilus-logbook/NLO-0001-private", specPath: "nautilus-logbook/NLO-0001-private/spec.md" },
-      { id: "NBR-0001", volume: "work", path: "nautilus-bridge/NBR-0001-work", specPath: "nautilus-bridge/NBR-0001-work/spec.md" },
-    ]);
-    assert.deepEqual((await list(ports, { volume: "work" })).records.map(({ id }) => [id]), [["NBR-0001"]]);
+    assert.deepEqual(
+      all.records.map(({ id, volume, path, documents }) => ({
+        id,
+        volume,
+        path,
+        specPath: documents.spec.path,
+      })),
+      [
+        {
+          id: "NLO-0001",
+          volume: "private",
+          path: "nautilus-logbook/NLO-0001-private",
+          specPath: "nautilus-logbook/NLO-0001-private/spec.md",
+        },
+        {
+          id: "NBR-0001",
+          volume: "work",
+          path: "nautilus-bridge/NBR-0001-work",
+          specPath: "nautilus-bridge/NBR-0001-work/spec.md",
+        },
+      ],
+    );
+    assert.deepEqual(
+      (await list(ports, { volume: "work" })).records.map(({ id }) => [id]),
+      [["NBR-0001"]],
+    );
     await assert.rejects(list(ports, { volume: "missing" }), /unknown volume 'missing'/);
   });
 
@@ -176,13 +223,17 @@ describe("combined volume snapshot", () => {
     assert.equal((await show(ports, "NLO-0001")).record.volume, "private");
     assert.equal((await show(ports, "NBR-0001")).record.volume, "work");
     const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
-      changeId: "NLO-0001", document: "spec", body: "# Updated\n",
+      changeId: "NLO-0001",
+      document: "spec",
+      body: "# Updated\n",
     });
     assert.equal(result.volume, "private");
     assert.equal(workGit.commits.length, 0);
     assert.equal(privateGit.commits.length, 1);
     const workResult = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
-      changeId: "NBR-0001", document: "spec", body: "# Work update\n",
+      changeId: "NBR-0001",
+      document: "spec",
+      body: "# Work update\n",
     });
     assert.equal(workResult.volume, "work");
     assert.equal(workGit.commits.length, 1);
@@ -197,9 +248,19 @@ describe("combined volume snapshot", () => {
     privateStore.addChange("duplicate-id", "NLO-0001-duplicate");
     const result = await check(ports);
     assert.equal(result.exitCode, 3);
-    assert.ok(result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")));
-    assert.ok(result.errors.some((error) => error.includes("key 'NLO' has overlapping key ranges in more than one repository: private:other-repository, work:same-repository")));
-    assert.ok(result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")));
+    assert.ok(
+      result.errors.some((error) => error.includes("repository 'same-repository' has folders in more than one volume")),
+    );
+    assert.ok(
+      result.errors.some((error) =>
+        error.includes(
+          "key 'NLO' has overlapping key ranges in more than one repository: private:other-repository, work:same-repository",
+        ),
+      ),
+    );
+    assert.ok(
+      result.errors.some((error) => error.includes("change ID 'NLO-0001' is used by more than one change folder")),
+    );
   });
 
   test("does not create a change with a key that another volume's repository holds", async () => {
@@ -208,7 +269,11 @@ describe("combined volume snapshot", () => {
     work.setKeyRecord("herdr-config", "HER");
     await assert.rejects(
       createChange(ports, DEFAULT_SYNC_SETTING, {
-        key: "HCF", repository: "herdr-config", slug: "next", title: "Next", volume: "work",
+        key: "HCF",
+        repository: "herdr-config",
+        slug: "next",
+        title: "Next",
+        volume: "work",
       }),
       failure("repository 'herdr-config' uses key 'HER', not 'HCF'", "refused"),
     );
@@ -241,10 +306,13 @@ describe("sync by volume", () => {
     const { ports, workGit, privateGit } = setup();
     workGit.unreachable = true;
     const result = await sync(ports, DEFAULT_SYNC_SETTING);
-    assert.deepEqual(result.volumes.map(({ volume, outcome }) => [volume, outcome]), [
-      ["work", "failed"],
-      ["private", "nothing to do"],
-    ]);
+    assert.deepEqual(
+      result.volumes.map(({ volume, outcome }) => [volume, outcome]),
+      [
+        ["work", "failed"],
+        ["private", "nothing to do"],
+      ],
+    );
     assert.match(result.warnings[0], /volume 'work'/);
     assert.ok(privateGit.calls.includes("push"));
   });
@@ -280,7 +348,9 @@ describe("prerequisite rewrite after a key change", () => {
   test("reports a volume that cannot push as a warning, removes its commit, and keeps its old IDs resolving", async () => {
     const { ports, privateStore, work, privateGit, workGit } = setup();
     privateStore.setKeyRecord("demo", "ABC").addChange("demo", "ABC-0001-one");
-    work.setKeyRecord("tool", "TOL").addChange("tool", "TOL-0001-dependent", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: ABC-0001` });
+    work
+      .setKeyRecord("tool", "TOL")
+      .addChange("tool", "TOL-0001-dependent", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: ABC-0001` });
     const before = work.text("tool/TOL-0001-dependent/spec.md");
     workGit.rejectPushes = 1;
     workGit.conflict = true;
@@ -289,8 +359,14 @@ describe("prerequisite rewrite after a key change", () => {
     const result = await changeRepositoryKey(ports, DEFAULT_SYNC_SETTING, { key: "XYZ", repository: "demo" });
     assert.deepEqual(result.rewritten, []);
     assert.equal(result.warnings.length, 1);
-    assert.match(result.warnings[0], /^cannot rewrite the prerequisites in volume 'work': the prerequisites keep their former IDs: /);
-    assert.deepEqual(privateGit.commits.map(({ message }) => message), ["🔧 chore(logbook): change key ABC to XYZ for demo"]);
+    assert.match(
+      result.warnings[0],
+      /^cannot rewrite the prerequisites in volume 'work': the prerequisites keep their former IDs: /,
+    );
+    assert.deepEqual(
+      privateGit.commits.map(({ message }) => message),
+      ["🔧 chore(logbook): change key ABC to XYZ for demo"],
+    );
     assert.deepEqual(workGit.commits, []);
     assert.equal(work.text("tool/TOL-0001-dependent/spec.md"), before);
 

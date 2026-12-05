@@ -26,17 +26,18 @@ export async function show(ports: VolumePorts, changeId: string): Promise<ShowRe
     const document = record.documents[kind];
     return document.status === "missing" ? null : document.path;
   };
-  const remote_location = publishedHead === null
-    ? null
-    : {
-        remote: stripRemoteCredentials(publishedHead.remote),
-        commit: publishedHead.commit,
-        paths: {
-          spec: documentPath("spec"),
-          plan: documentPath("plan"),
-          tasks: documentPath("tasks"),
-        },
-      };
+  const remote_location =
+    publishedHead === null
+      ? null
+      : {
+          remote: stripRemoteCredentials(publishedHead.remote),
+          commit: publishedHead.commit,
+          paths: {
+            spec: documentPath("spec"),
+            plan: documentPath("plan"),
+            tasks: documentPath("tasks"),
+          },
+        };
   return { exitCode: 0, record, remote_location };
 }
 
@@ -50,5 +51,13 @@ export async function showDocument(
   const text = texts[document];
   if (text === null) throw new CommandError(`${record.id} has no ${document}`, "not-found");
   const parts = splitDocument(record.documents[document].path, text);
-  return { exitCode: 0, changeId: record.id, volume: record.volume, document, text, frontmatter: { ...documentFields(parts) }, body: parts.body };
+  return {
+    exitCode: 0,
+    changeId: record.id,
+    volume: record.volume,
+    document,
+    text,
+    frontmatter: { ...documentFields(parts) },
+    body: parts.body,
+  };
 }

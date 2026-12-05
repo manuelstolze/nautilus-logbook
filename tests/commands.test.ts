@@ -51,17 +51,29 @@ describe("list", () => {
   test("filters by repository and by status", async () => {
     const store = sampleStore();
     const byRepository = await list(oneVolume(store), { repository: "nautilus-logbook" });
-    assert.deepEqual(byRepository.records.map((record) => record.id), ["NLO-0001"]);
+    assert.deepEqual(
+      byRepository.records.map((record) => record.id),
+      ["NLO-0001"],
+    );
     const byStatus = await list(oneVolume(store), { status: "draft" });
-    assert.deepEqual(byStatus.records.map((record) => record.id), ["NBR-0003"]);
+    assert.deepEqual(
+      byStatus.records.map((record) => record.id),
+      ["NBR-0003"],
+    );
     const missingTasks = await list(oneVolume(store), { repository: "nautilus-bridge", status: "missing" });
-    assert.deepEqual(missingTasks.records.map((record) => record.id), ["NBR-0003"]);
+    assert.deepEqual(
+      missingTasks.records.map((record) => record.id),
+      ["NBR-0003"],
+    );
   });
 
   test("skips folders that are not change folders", async () => {
     const store = sampleStore().addChange("nautilus-bridge", "notes");
     const result = await list(oneVolume(store));
-    assert.deepEqual(result.records.map((record) => record.id), ["NBR-0001", "NBR-0003", "NLO-0001"]);
+    assert.deepEqual(
+      result.records.map((record) => record.id),
+      ["NBR-0001", "NBR-0003", "NLO-0001"],
+    );
   });
 
   test("an empty Logbook without changes/ has no changes", async () => {
@@ -168,7 +180,10 @@ describe("show", () => {
   });
 
   test("rejects an unknown change", async () => {
-    await assert.rejects(show(oneVolume(sampleStore(), new FakeGit()), "NBR-0002"), failure("change not found: NBR-0002"));
+    await assert.rejects(
+      show(oneVolume(sampleStore(), new FakeGit()), "NBR-0002"),
+      failure("change not found: NBR-0002"),
+    );
   });
 
   test("rejects a change ID used twice", async () => {
@@ -185,23 +200,38 @@ describe("show", () => {
 
 describe("next", () => {
   test("gives the highest number plus 1 and skips the gap", async () => {
-    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), { exitCode: 0, key: "NBR", next: "NBR-0004" });
+    assert.deepEqual(await next(oneVolume(sampleStore(), new FakeGit()), { key: "NBR" }), {
+      exitCode: 0,
+      key: "NBR",
+      next: "NBR-0004",
+    });
   });
 
   test("starts a recorded key without changes at 0001", async () => {
     const store = sampleStore().setKeyRecord("nautilus-charts", "NCH");
-    assert.deepEqual(await next(oneVolume(store, new FakeGit()), { key: "NCH" }), { exitCode: 0, key: "NCH", next: "NCH-0001" });
+    assert.deepEqual(await next(oneVolume(store, new FakeGit()), { key: "NCH" }), {
+      exitCode: 0,
+      key: "NCH",
+      next: "NCH-0001",
+    });
   });
 
   test("refuses a key that no key record holds", async () => {
     await assert.rejects(
       next(oneVolume(sampleStore(), new FakeGit()), { key: "ZZZ" }),
-      failure("no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>", "refused"),
+      failure(
+        "no key record holds key 'ZZZ'; record it first with: logbook key add ZZZ --repo <repository-id>",
+        "refused",
+      ),
     );
   });
 
   test("returns the change folder path with a repository and slug", async () => {
-    const result = await next(oneVolume(sampleStore(), new FakeGit()), { key: "NLO", repository: "nautilus-logbook", slug: "new-change" });
+    const result = await next(oneVolume(sampleStore(), new FakeGit()), {
+      key: "NLO",
+      repository: "nautilus-logbook",
+      slug: "new-change",
+    });
     assert.deepEqual(result, {
       exitCode: 0,
       key: "NLO",
@@ -229,7 +259,12 @@ describe("next", () => {
 
 describe("check", () => {
   test("passes a valid Logbook", async () => {
-    assert.deepEqual(await check(oneVolume(sampleStore(), new FakeGit())), { exitCode: 0, ok: true, errors: [], warnings: [] });
+    assert.deepEqual(await check(oneVolume(sampleStore(), new FakeGit())), {
+      exitCode: 0,
+      ok: true,
+      errors: [],
+      warnings: [],
+    });
   });
 
   test("warns without changes/", async () => {
@@ -254,13 +289,17 @@ describe("check", () => {
     const result = await check(oneVolume(store));
     assert.equal(result.exitCode, 3);
     assert.equal(result.ok, false);
-    assert.deepEqual(result.errors, ["volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap/plan.md: TypeError: bad bytes"]);
+    assert.deepEqual(result.errors, [
+      "volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap/plan.md: TypeError: bad bytes",
+    ]);
   });
 
   test("reports a change folder that cannot be read", async () => {
     const store = sampleStore().setFolderError("nautilus-bridge", "NBR-0003-after-gap", "Error: EACCES");
     const result = await check(oneVolume(store));
-    assert.deepEqual(result.errors, ["volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap: Error: EACCES"]);
+    assert.deepEqual(result.errors, [
+      "volume 'private': cannot read nautilus-bridge/NBR-0003-after-gap: Error: EACCES",
+    ]);
   });
 
   test("reports an extra file and a document that is not a file", async () => {
@@ -277,7 +316,9 @@ describe("check", () => {
   test("reports change folders in the old layout", async () => {
     const store = sampleStore().addRootFolder("archive", ["NBR-0009-old", "notes"]);
     const result = await check(oneVolume(store));
-    assert.deepEqual(result.errors, ["change folder outside volumes: archive/NBR-0009-old; move it into a registered volume"]);
+    assert.deepEqual(result.errors, [
+      "change folder outside volumes: archive/NBR-0009-old; move it into a registered volume",
+    ]);
   });
 
   test("reports a missing Logbook root", async () => {
@@ -305,9 +346,7 @@ describe("prerequisites, queue, unqueue, and release", () => {
   const DATES = { plan: "status: approved\napproved: 2026-11-01", tasks: "status: approved\napproved: 2026-11-02" };
 
   function setup(spec: string): { store: MemoryStore; git: FakeGit; ports: VolumePorts } {
-    const store = new MemoryStore()
-      .addChange(REPO, "NLO-0001-other")
-      .addChange(REPO, FOLDER, { spec, ...DATES });
+    const store = new MemoryStore().addChange(REPO, "NLO-0001-other").addChange(REPO, FOLDER, { spec, ...DATES });
     const git = new FakeGit();
     return { store, git, ports: oneVolume(store, git) };
   }
@@ -316,11 +355,20 @@ describe("prerequisites, queue, unqueue, and release", () => {
 
   test("prerequisites resets an approved, queued change in one commit, and the same list makes none", async () => {
     const { store, git, ports } = setup(approvedSpec("\nqueued: yes"));
-    const result = await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] });
+    const result = await prerequisites(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      prerequisites: ["NLO-0001"],
+    });
     assert.deepEqual(result.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
     assert.equal(store.text(SPEC), documentText("status: draft\nprerequisites: NLO-0001"));
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["📝 docs(logbook): set NLO-0002 prerequisites"]);
-    assert.equal((await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] })).commit, null);
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      ["📝 docs(logbook): set NLO-0002 prerequisites"],
+    );
+    assert.equal(
+      (await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: ["NLO-0001"] })).commit,
+      null,
+    );
     await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: [] });
     assert.equal(store.text(SPEC), documentText("status: draft"));
     assert.equal(git.commits.length, 2);
@@ -343,7 +391,10 @@ describe("prerequisites, queue, unqueue, and release", () => {
       [["NLO-0001"], /prerequisites form a cycle: NLO-0001 -> NLO-0002 -> NLO-0001/],
       [["nlo-1"], /prerequisite 'nlo-1' is not a change ID/],
     ] as const) {
-      await assert.rejects(prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: [...ids] }), error);
+      await assert.rejects(
+        prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", prerequisites: [...ids] }),
+        error,
+      );
     }
     assert.equal(store.text(SPEC), before);
     assert.deepEqual(git.commits, []);
@@ -361,19 +412,28 @@ describe("prerequisites, queue, unqueue, and release", () => {
     await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
     assert.equal(store.text(SPEC), documentText(approvedSpec()));
     assert.equal((await unqueue(ports, DEFAULT_SYNC_SETTING, "NLO-0002")).commit, null);
-    assert.deepEqual(git.commits.map((commit) => commit.message), [
-      "🔧 chore(logbook): queue NLO-0002 for laptop-1",
-      "🔧 chore(logbook): queue NLO-0002",
-      "🔧 chore(logbook): unqueue NLO-0002",
-    ]);
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      [
+        "🔧 chore(logbook): queue NLO-0002 for laptop-1",
+        "🔧 chore(logbook): queue NLO-0002",
+        "🔧 chore(logbook): unqueue NLO-0002",
+      ],
+    );
   });
 
   test("queue refuses a draft task list and unqueue a claimed change, and both write nothing", async () => {
     const draft = setup(approvedSpec());
     draft.store.setDocument(REPO, FOLDER, "tasks", documentText("status: draft"));
-    await assert.rejects(queue(draft.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot queue NLO-0002: tasks must be approved"));
+    await assert.rejects(
+      queue(draft.ports, DEFAULT_SYNC_SETTING, "NLO-0002"),
+      failure("cannot queue NLO-0002: tasks must be approved"),
+    );
     const claimed = setup(approvedSpec("\nqueued: yes\nclaimed-by: laptop-1"));
-    await assert.rejects(unqueue(claimed.ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot unqueue NLO-0002: it is claimed by laptop-1"));
+    await assert.rejects(
+      unqueue(claimed.ports, DEFAULT_SYNC_SETTING, "NLO-0002"),
+      failure("cannot unqueue NLO-0002: it is claimed by laptop-1"),
+    );
     for (const { store, git } of [draft, claimed]) {
       assert.deepEqual(store.written, []);
       assert.deepEqual(git.commits, []);
@@ -385,8 +445,14 @@ describe("prerequisites, queue, unqueue, and release", () => {
     const { store, git, ports } = setup(approvedSpec(`\nclaimed-by: laptop-1${fields}`));
     await release(ports, DEFAULT_SYNC_SETTING, "NLO-0002");
     assert.equal(store.text(SPEC), documentText(approvedSpec(fields)));
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): release NLO-0002 claim"]);
-    await assert.rejects(release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"), failure("cannot release NLO-0002: it is not claimed"));
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      ["🔧 chore(logbook): release NLO-0002 claim"],
+    );
+    await assert.rejects(
+      release(ports, DEFAULT_SYNC_SETTING, "NLO-0002"),
+      failure("cannot release NLO-0002: it is not claimed"),
+    );
     assert.equal(git.commits.length, 1);
   });
 });
@@ -418,7 +484,10 @@ describe("write and abandon on a finished change", () => {
   };
 
   test("write without --fix refuses a done or abandoned change and makes no commit", async () => {
-    for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
+    for (const [spec, status] of [
+      [DONE, "done"],
+      [ABANDONED, "abandoned"],
+    ] as const) {
       const { store, git, ports } = setup(spec);
       await assert.rejects(
         writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# New\n" }),
@@ -432,7 +501,12 @@ describe("write and abandon on a finished change", () => {
 
   test("write --fix on a done change commits the new body and keeps every field", async () => {
     const { store, git, ports } = setup(DONE);
-    const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# Fixed\n", fix: "typo" });
+    const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      document: "spec",
+      body: "# Fixed\n",
+      fix: "typo",
+    });
     assert.equal(result.statuses.spec, "done");
     assert.equal(store.text(SPEC), `---\n${DONE}\n---\n\n# Fixed\n`);
     assert.equal(git.commits.length, 1);
@@ -445,19 +519,32 @@ describe("write and abandon on a finished change", () => {
 
     test("a warning write keeps the usual result, and spec and plan writes have none", async () => {
       const { store, git, ports } = setup(APPROVED_SPEC);
-      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: LONG });
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+        changeId: "NLO-0002",
+        document: "tasks",
+        body: LONG,
+      });
       assert.deepEqual(result.warnings.length, 1);
       assert.match(result.warnings[0], /^tasks\.md: T1 has \d+ characters, over the limit of 800$/);
       assert.deepEqual(result.statuses, { spec: "draft", plan: "draft", tasks: "draft" });
       assert.equal(git.commits.length, 1);
       assert.match(store.text(TASKS) ?? "", /x{800}/);
-      const spec = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "spec", body: "# Spec\n" });
+      const spec = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+        changeId: "NLO-0002",
+        document: "spec",
+        body: "# Spec\n",
+      });
       assert.deepEqual(spec.warnings, []);
     });
 
     test("with --fix the warning does not change the approval", async () => {
       const { store, ports } = setup(APPROVED_SPEC);
-      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: LONG, fix: "trim" });
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+        changeId: "NLO-0002",
+        document: "tasks",
+        body: LONG,
+        fix: "trim",
+      });
       assert.equal(result.warnings.length, 1);
       assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
       assert.match(store.text(TASKS) ?? "", /approved: 2026-11-02/);
@@ -465,13 +552,20 @@ describe("write and abandon on a finished change", () => {
 
     test("a clean task list has no warnings", async () => {
       const { ports } = setup(APPROVED_SPEC);
-      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", document: "tasks", body: "- [ ] **T1 — Short.**\n" });
+      const result = await writeDocument(ports, DEFAULT_SYNC_SETTING, {
+        changeId: "NLO-0002",
+        document: "tasks",
+        body: "- [ ] **T1 — Short.**\n",
+      });
       assert.deepEqual(result.warnings, []);
     });
   });
 
   test("abandon refuses a done or abandoned change and makes no commit", async () => {
-    for (const [spec, status] of [[DONE, "done"], [ABANDONED, "abandoned"]] as const) {
+    for (const [spec, status] of [
+      [DONE, "done"],
+      [ABANDONED, "abandoned"],
+    ] as const) {
       const { store, git, ports } = setup(spec);
       await assert.rejects(
         abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" }),
@@ -485,11 +579,16 @@ describe("write and abandon on a finished change", () => {
 
   test("abandon clears the queue, target machine, and claim in one commit", async () => {
     const fields = "\nremote: https://example.com/x.git\nbranch: feat/x";
-    const { store, git, ports } = setup(`status: approved\napproved: 2026-11-01${fields}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`);
+    const { store, git, ports } = setup(
+      `status: approved\napproved: 2026-11-01${fields}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2`,
+    );
     const result = await abandon(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", reason: "Not needed" });
     assert.equal(result.statuses.spec, "abandoned");
     assert.equal(store.text(SPEC), documentText(`status: abandoned${fields}\nreason: Not needed`));
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["🚫 chore(logbook): abandon NLO-0002"]);
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      ["🚫 chore(logbook): abandon NLO-0002"],
+    );
   });
 });
 
@@ -501,7 +600,11 @@ describe("record", () => {
   const TASKS = "status: approved\napproved: 2026-11-02";
 
   function setup(spec = APPROVED_SPEC): { store: MemoryStore; git: FakeGit; ports: VolumePorts } {
-    const store = new MemoryStore().addChange(REPO, FOLDER, { spec, plan: "status: approved\napproved: 2026-11-01", tasks: TASKS });
+    const store = new MemoryStore().addChange(REPO, FOLDER, {
+      spec,
+      plan: "status: approved\napproved: 2026-11-01",
+      tasks: TASKS,
+    });
     const git = new FakeGit();
     return { store, git, ports: oneVolume(store, git) };
   }
@@ -510,17 +613,26 @@ describe("record", () => {
 
   test("records the harness type with the branch message, keeps the approval, and the same value makes no commit", async () => {
     const { store, git, ports } = setup();
-    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "pi" } });
+    const result = await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { "harness-type": "pi" },
+    });
     assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
     assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nharness-type: pi`));
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
-    assert.equal((await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "pi" } })).commit, null);
+    assert.equal(
+      (await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "pi" } })).commit,
+      null,
+    );
     assert.equal(git.commits.length, 1);
   });
 
   test("records a branch and a harness type without a remote in one commit", async () => {
     const { store, git, ports } = setup();
-    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x", "harness-type": "pi" } });
+    await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { branch: "feat/x", "harness-type": "pi" },
+    });
     assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nbranch: feat/x\nharness-type: pi`));
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch"]);
   });
@@ -538,7 +650,10 @@ describe("record", () => {
 
     await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "review-request": "yes" } });
     assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nreview-request: yes`));
-    const review = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "review-request": "no" } });
+    const review = await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { "review-request": "no" },
+    });
     assert.deepEqual(review.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
     assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
     assert.equal(git.commits.length, 4);
@@ -589,7 +704,10 @@ describe("record", () => {
   test("records the harness type on a done change and keeps it done", async () => {
     const done = "status: done\napproved: 2026-11-01";
     const { store, ports } = setup(done);
-    const result = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { "harness-type": "claude" } });
+    const result = await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { "harness-type": "claude" },
+    });
     assert.equal(result.statuses.spec, "done");
     assert.equal(store.text(SPEC), documentText(`${done}\nharness-type: claude`));
   });
@@ -598,7 +716,11 @@ describe("record", () => {
     const { git, ports } = setup(`${APPROVED_SPEC}\nremote: https://example.com/x.git\nbranch: feat/x`);
     await record(ports, DEFAULT_SYNC_SETTING, {
       changeId: "NLO-0002",
-      values: { "harness-type": "pi", "merge-request": "https://example.com/x/pull/1", "merge-request-status": "draft" },
+      values: {
+        "harness-type": "pi",
+        "merge-request": "https://example.com/x/pull/1",
+        "merge-request-status": "draft",
+      },
     });
     assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 merge request"]);
   });
@@ -612,7 +734,10 @@ describe("key add", () => {
     assert.deepEqual(result.record, { key: "ABC", ranges: [{ key: "ABC", first: 1 }] });
     assert.equal(result.volume, "private");
     assert.equal(store.keyRecordText("demo"), 'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n');
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): record key ABC for demo"]);
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      ["🔧 chore(logbook): record key ABC for demo"],
+    );
   });
 
   test("starts the range at the lowest change number and refuses another key", async () => {
@@ -637,7 +762,10 @@ describe("key add", () => {
     );
     await assert.rejects(
       addKey(ports, DEFAULT_SYNC_SETTING, { key: "ABD", repository: "demo" }),
-      failure("repository 'demo' already has a key record with key 'ABC'; change its key with: logbook key change <KEY> --repo demo", "refused"),
+      failure(
+        "repository 'demo' already has a key record with key 'ABC'; change its key with: logbook key change <KEY> --repo demo",
+        "refused",
+      ),
     );
     await assert.rejects(
       addKey(ports, DEFAULT_SYNC_SETTING, { key: "AB", repository: "other" }),

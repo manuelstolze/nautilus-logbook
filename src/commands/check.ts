@@ -10,7 +10,8 @@ export async function check(ports: VolumePorts): Promise<CheckResult> {
   const gitStatus = await Promise.all(ports.volumes.map((volume) => volume.git.isRepository()));
   const repositories = snapshot.volumes.map((volume) => ({
     ...volume,
-    isGitRepository: gitStatus[ports.volumes.findIndex((entry) => entry.name === volume.name)] ?? volume.isGitRepository,
+    isGitRepository:
+      gitStatus[ports.volumes.findIndex((entry) => entry.name === volume.name)] ?? volume.isGitRepository,
   }));
   const findings = checkLogbook({ ...snapshot, volumes: repositories });
   const ok = findings.errors.length === 0;

@@ -23,12 +23,23 @@ The Logbook uses the shared Nautilus toolchain:
 | Node | `>=26` |
 | `typescript` | `^7.0.2` |
 | `@types/node` | `^26.6.6` |
+| `oxlint` | `^1.96.0` |
+| `oxlint-tsgolint` | `^7.0.2009` |
+| `prettier` | `^3.10.2` |
 
 Every Nautilus module uses the same versions. A toolchain change may start in any module, and the same change follows in every other module, in that module's own change.
 
-All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Beyond `strict`, `tsconfig.json` sets `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, and `exactOptionalPropertyTypes`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
 
 Keep production code under `src/`, the entry point and the `tag-version` script in `scripts/`, and tests under `tests/`.
+
+Oxlint runs type-aware with `oxlint-tsgolint`, configured in `.oxlintrc.json`, as `npm run lint`: `no-floating-promises`, `no-misused-promises`, `switch-exhaustiveness-check`, and the rules of ESLint's recommended set that Oxlint offers ([ADR 0008](./docs/adr/0008-oxlint-type-aware-linting.md)). `no-floating-promises` treats the functions of `node:test` as known-safe calls. A file over 500 lines in `src` or `scripts` gets a warning, which does not fail the lint.
+
+Prettier formats the code and JSON files (`.ts`, `.js`, `.mjs`, `.json`) with a print width of 120 and its other defaults, set in `.prettierrc.json`; `.prettierignore` leaves out Markdown, YAML, `package-lock.json`, `brand/`, and `templates/`. Run `npm run format` to rewrite them; `npm run check` fails on an unformatted file. `.git-blame-ignore-revs` lists the format-only commits; run `git config blame.ignoreRevsFile .git-blame-ignore-revs` once so that `git blame` skips them.
+
+A catch around a file-system call handles only the error codes it expects, such as a missing file through `isMissingFile` from `src/adapters/missing-file.ts`, and rethrows any other. Split a try that reads a file and parses it, so the read rethrows and only the parse may fail silently. A catch around parsing alone may stay bare; every other catch that swallows errors broadly carries a one-line comment saying why.
+
+Tests and process calls follow the [testing-boundaries skill](./.agents/skills/engineering/testing-boundaries/SKILL.md). The Logbook's only boundary file is `src/adapters/git-cli.ts`, which runs Git in a volume. No other file in `src` imports `node:child_process`, and `tests/architecture.test.ts` enforces this list.
 
 ## Repository files
 
@@ -146,6 +157,8 @@ Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-chang
 
 The skill layout is in the [shared skill layout](./docs/conventions.md#skill-layout). The Logbook owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to one may start in any module, and the same change follows in every other module's copy. On Windows, before cloning, turn on Developer Mode and run `git config --global core.symlinks true`. Otherwise, Git checks out the links in `.claude/skills/` as text files.
 
+Two engineering skills shape the code and its tests: [newspaper-code-structure](./.agents/skills/engineering/newspaper-code-structure/SKILL.md) orders each file from its public entry points down to its helpers, and [testing-boundaries](./.agents/skills/engineering/testing-boundaries/SKILL.md) keeps tests in memory and process calls behind the boundary files that [Tooling](#tooling) names.
+
 `grill-me` and `grill-with-docs` are shortcuts for the change owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
 ## Documentation
@@ -168,14 +181,14 @@ Each fact has one home. Other documents link to the home instead of copying it.
 
 Install dependencies with `npm ci`. Every Nautilus module has a `typecheck` script (`tsc --noEmit`), a `test` script (`node --test "tests/**/*.test.ts"`), and a `check` script that runs, and stops at the first failure:
 
-1. Any lint steps, such as ESLint or a link check.
+1. Any lint steps, such as Oxlint or a link check.
 2. The type check.
 3. The tests, with the glob `tests/**/*.test.ts`.
 4. The module's own command check, when it has one, such as `logbook check`.
 
 No test asserts a fixed version of the module. Tests read the expected version from `package.json`, so a version bump needs no test change.
 
-In the Logbook, `npm run check` runs the type check, the tests, and `logbook check`. Before review, run:
+In the Logbook, `npm run check` runs the Prettier check, Oxlint, the type check, the tests, and `logbook check`. Oxlint's warning for a source file over 500 lines does not fail the check. Before review, run:
 
 ```bash
 npm run check

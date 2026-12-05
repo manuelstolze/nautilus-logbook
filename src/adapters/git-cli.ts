@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFile
 import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ChangesGit } from "../commands/ports.ts";
+import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
@@ -29,7 +30,10 @@ function isRunning(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return false;
+    if (code === "EPERM") return true;
+    throw error;
   }
 }
 
@@ -50,7 +54,12 @@ export class GitCli implements ChangesGit {
     this.timeoutSeconds = options.timeoutSeconds ?? 60;
     this.lockPollMilliseconds = options.lockPollMilliseconds ?? 100;
     const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
-    for (const name of ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"]) {
+    for (const name of [
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_NAMESPACE",
+    ]) {
       delete env[name];
     }
     this.env = {
@@ -143,7 +152,12 @@ export class GitCli implements ChangesGit {
     if (paths.length === 0) return [];
     const result = this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
     if (result.status !== 0) throw new Error(`git status failed in this volume: ${lastLine(result.stderr)}`);
-    const dirty = new Set(result.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
+    const dirty = new Set(
+      result.stdout
+        .split("\0")
+        .filter((entry) => entry.length > 3)
+        .map((entry) => entry.slice(3)),
+    );
     return paths.filter((path) => dirty.has(path));
   }
 
@@ -152,8 +166,9 @@ export class GitCli implements ChangesGit {
     if (gitDir === null) return null;
     try {
       return Math.max(0, (Date.now() - statSync(join(gitDir, "FETCH_HEAD")).mtimeMs) / 1000);
-    } catch {
-      return null;
+    } catch (error) {
+      if (isMissingFile(error)) return null;
+      throw error;
     }
   }
 
@@ -173,7 +188,8 @@ export class GitCli implements ChangesGit {
     const result = this.run(["merge", "--ff-only", "--quiet", "@{upstream}"]);
     if (result.status === 0) return { type: "ok", changed: this.ok(["rev-parse", "HEAD"]) !== before };
     const ancestor = (from: string, to: string) => this.run(["merge-base", "--is-ancestor", from, to]).status === 0;
-    if (before !== null && !ancestor("HEAD", "@{upstream}") && !ancestor("@{upstream}", "HEAD")) return { type: "rejected" };
+    if (before !== null && !ancestor("HEAD", "@{upstream}") && !ancestor("@{upstream}", "HEAD"))
+      return { type: "rejected" };
     return { type: "failed", message: lastLine(result.stderr) };
   }
 
@@ -181,7 +197,8 @@ export class GitCli implements ChangesGit {
     const result = this.run(["rebase", "--quiet", "@{upstream}"]);
     if (result.status === 0) return { type: "ok", changed: true };
     const gitDir = this.gitDir();
-    if (gitDir && (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply")))) return { type: "conflict" };
+    if (gitDir && (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))))
+      return { type: "conflict" };
     return { type: "failed", message: lastLine(result.stderr) };
   }
 
@@ -253,7 +270,7 @@ export class GitCli implements ChangesGit {
         try {
           unlinkSync(join(this.changesRoot, path));
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          if (!isMissingFile(error)) {
             return { type: "failed", message: lastLine(String((error as Error).message ?? error)) };
           }
         }
@@ -277,8 +294,9 @@ export class GitCli implements ChangesGit {
           release: async () => {
             try {
               if (readFileSync(path, "utf8").trim() === pid) unlinkSync(path);
-            } catch {
+            } catch (error) {
               // The lock is already gone.
+              if (!isMissingFile(error)) throw error;
             }
           },
         };
@@ -288,8 +306,9 @@ export class GitCli implements ChangesGit {
       if (this.isStale(path)) {
         try {
           unlinkSync(path);
-        } catch {
+        } catch (error) {
           // Another process removed it first.
+          if (!isMissingFile(error)) throw error;
         }
         continue;
       }
@@ -304,8 +323,10 @@ export class GitCli implements ChangesGit {
       const owner = Number.parseInt(readFileSync(path, "utf8").trim(), 10);
       if (Number.isInteger(owner) && owner > 0) return !isRunning(owner);
       return Date.now() - statSync(path).mtimeMs > EMPTY_LOCK_GRACE_MILLISECONDS;
-    } catch {
-      return false;
+    } catch (error) {
+      // The lock was released meanwhile, so it is not stale.
+      if (isMissingFile(error)) return false;
+      throw error;
     }
   }
 }

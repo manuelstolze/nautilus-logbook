@@ -46,6 +46,7 @@ export async function sync(ports: VolumePorts, setting: SyncSetting): Promise<Sy
       else if (pushed) results.push(result("pushed", false, true));
       else results.push(result("nothing to do"));
     } catch (error) {
+      // A failure in one volume is reported, and the other volumes still sync.
       const message = error instanceof Error ? error.message : String(error);
       warnings.push(`volume '${volume.name}': ${message}`);
       results.push(result("failed"));
@@ -53,13 +54,21 @@ export async function sync(ports: VolumePorts, setting: SyncSetting): Promise<Sy
   }
   const pulled = results.some((result) => result.pulled);
   const pushed = results.some((result) => result.pushed);
-  const outcome = setting.type === "off" ? "off"
-    : results.length === 1 ? results[0].outcome
-    : results.some((result) => result.outcome === "failed") ? "failed"
-    : pulled && pushed ? "pulled and pushed"
-    : pulled ? "pulled"
-    : pushed ? "pushed"
-    : results.length === 0 || results.every((result) => result.outcome === "no remote") ? "no remote"
-    : "nothing to do";
+  const outcome =
+    setting.type === "off"
+      ? "off"
+      : results.length === 1
+        ? results[0].outcome
+        : results.some((result) => result.outcome === "failed")
+          ? "failed"
+          : pulled && pushed
+            ? "pulled and pushed"
+            : pulled
+              ? "pulled"
+              : pushed
+                ? "pushed"
+                : results.length === 0 || results.every((result) => result.outcome === "no remote")
+                  ? "no remote"
+                  : "nothing to do";
   return { exitCode: 0, outcome, pulled, pushed, volumes: results, warnings };
 }

@@ -39,7 +39,8 @@ function words(text: string): string[] {
 
 function windows(list: string[]): string[] {
   const found: string[] = [];
-  for (let start = 0; start + REPEAT_WORDS <= list.length; start += 1) found.push(list.slice(start, start + REPEAT_WORDS).join(" "));
+  for (let start = 0; start + REPEAT_WORDS <= list.length; start += 1)
+    found.push(list.slice(start, start + REPEAT_WORDS).join(" "));
   return found;
 }
 
@@ -47,7 +48,9 @@ function repeated(task: Task, planWindows: Set<string>): string[] {
   const list = words(task.text);
   const index = windows(list).findIndex((window) => planWindows.has(window));
   if (index < 0) return [];
-  return [`tasks.md: ${task.id} repeats the plan word for word: "${list.slice(index, index + QUOTE_WORDS).join(" ")}…"`];
+  return [
+    `tasks.md: ${task.id} repeats the plan word for word: "${list.slice(index, index + QUOTE_WORDS).join(" ")}…"`,
+  ];
 }
 
 /** The warnings for a task list: per task, in task order, size before repetition. */

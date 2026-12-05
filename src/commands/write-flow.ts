@@ -95,9 +95,14 @@ function isKeyRecord(path: string): boolean {
 function currentText(snapshot: Snapshot, volume: string, path: string): string | null {
   if (isKeyRecord(path)) {
     const repositoryId = path.slice(0, -KEY_RECORD_FILE.length - 1);
-    const repository = snapshot.repositories.find((candidate) => candidate.volume === volume && candidate.name === repositoryId);
+    const repository = snapshot.repositories.find(
+      (candidate) => candidate.volume === volume && candidate.name === repositoryId,
+    );
     if (repository?.keyRecordError !== undefined) {
-      throw new CommandError(`the key record of ${volume}:${repositoryId} is malformed: ${repository.keyRecordError}`, "refused");
+      throw new CommandError(
+        `the key record of ${volume}:${repositoryId} is malformed: ${repository.keyRecordError}`,
+        "refused",
+      );
     }
     return repository?.keyRecord === undefined ? null : renderKeyRecord(repository.keyRecord);
   }
@@ -111,14 +116,18 @@ function currentText(snapshot: Snapshot, volume: string, path: string): string |
 
 /** Throws a CommandError unless this named volume is a Git repository. */
 export async function requireRepository(volume: Volume): Promise<void> {
-  if (!(await volume.git.isRepository())) throw new CommandError(`volume '${volume.name}' is not a Git repository`, "external");
+  if (!(await volume.git.isRepository()))
+    throw new CommandError(`volume '${volume.name}' is not a Git repository`, "external");
 }
 
 /** Takes this volume's lock, runs `work`, and releases it in every case. */
 export async function withLock<T>(volume: Volume, work: () => Promise<T>): Promise<T> {
   const lock = await volume.git.lock(LOCK_TIMEOUT_SECONDS);
   if (lock.type === "locked") {
-    throw new CommandError(`another logbook command holds the lock for volume '${volume.name}'; waited ${LOCK_TIMEOUT_SECONDS} seconds`, "refused");
+    throw new CommandError(
+      `another logbook command holds the lock for volume '${volume.name}'; waited ${LOCK_TIMEOUT_SECONDS} seconds`,
+      "refused",
+    );
   }
   try {
     return await work();
@@ -132,7 +141,10 @@ async function undoCommit(volume: Volume, commit: string, outcome: string, error
   const undone = await volume.git.undoLastCommit();
   if (undone.type !== "ok") {
     const why = undone.type === "failed" || undone.type === "unreachable" ? undone.message : undone.type;
-    throw new CommandError(`the push failed (${reason}), and commit ${commit} in volume '${volume.name}' could not be removed: ${why}`, "external");
+    throw new CommandError(
+      `the push failed (${reason}), and commit ${commit} in volume '${volume.name}' could not be removed: ${why}`,
+      "external",
+    );
   }
   throw rewrap(error, `${outcome}: ${reason}`);
 }
@@ -146,19 +158,33 @@ export async function runWrite(
 ): Promise<WriteResult> {
   let changeId = "";
   let warnings: string[] = [];
-  const result = await runVolumeWrite(ports, setting, async (snapshot) => {
-    const plan = await edit(snapshot);
-    changeId = plan.changeId;
-    warnings = plan.warnings ?? [];
-    return plan;
-  }, options);
+  const result = await runVolumeWrite(
+    ports,
+    setting,
+    async (snapshot) => {
+      const plan = await edit(snapshot);
+      changeId = plan.changeId;
+      warnings = plan.warnings ?? [];
+      return plan;
+    },
+    options,
+  );
   const record = findChange(result.after, changeId);
   const statuses: Partial<Record<DocumentKind, string>> = {};
   for (const kind of DOCUMENTS) {
     if (record.documents[kind].status !== "missing") statuses[kind] = record.documents[kind].status;
   }
   const documents = DOCUMENTS.filter((kind) => result.paths.some((path) => path.endsWith(`/${kind}.md`)));
-  return { exitCode: 0, changeId, volume: result.volume, documents, statuses, commit: result.commit, sync: result.sync, warnings };
+  return {
+    exitCode: 0,
+    changeId,
+    volume: result.volume,
+    documents,
+    statuses,
+    commit: result.commit,
+    sync: result.sync,
+    warnings,
+  };
 }
 
 /**
@@ -174,16 +200,21 @@ export async function runVolumeWrite(
   options: WriteFlowOptions = {},
 ): Promise<VolumeWriteResult> {
   const initial = await loadSnapshot(ports);
-  const volumeName = options.changeId === undefined
-    ? options.volume ?? (ports.volumes.length === 1 ? ports.volumes[0].name : undefined)
-    : findChange(initial, options.changeId).volume;
+  const volumeName =
+    options.changeId === undefined
+      ? (options.volume ?? (ports.volumes.length === 1 ? ports.volumes[0].name : undefined))
+      : findChange(initial, options.changeId).volume;
   if (volumeName === undefined) throw new CommandError("a volume is required for this write", "usage");
   const volume = ports.volumes.find((candidate) => candidate.name === volumeName);
-  if (!volume) throw new LogbookError("volume-not-found", `volume '${volumeName}' is not registered`, { volume: volumeName });
+  if (!volume)
+    throw new LogbookError("volume-not-found", `volume '${volumeName}' is not registered`, { volume: volumeName });
   const { unreachable = "warn" } = options;
   await requireRepository(volume);
   if (unreachable === "fail" && setting.type === "off" && (await volume.git.upstream()) !== null) {
-    throw new CommandError(`syncing is off, but volume '${volume.name}' has a remote; this command must reach it so that other machines see it`, "refused");
+    throw new CommandError(
+      `syncing is off, but volume '${volume.name}' has a remote; this command must reach it so that other machines see it`,
+      "refused",
+    );
   }
   return withLock(volume, async () => {
     const scoped = { store: volume.store, git: volume.git, volume: volume.name, all: ports };
@@ -211,12 +242,16 @@ export async function runVolumeWrite(
         }
         const added = checkLogbook(await loadSnapshot(ports)).errors.filter((error) => !errorsBefore.includes(error));
         if (added.length > 0) {
-          const message = [`logbook check fails after the write in volume '${volume.name}'; nothing was changed:`, ...added].join("\n");
+          const message = [
+            `logbook check fails after the write in volume '${volume.name}'; nothing was changed:`,
+            ...added,
+          ].join("\n");
           const change = "changeId" in plan ? { change_id: plan.changeId } : {};
           throw new LogbookError("invalid-document", message, { ...change, volume: volume.name, errors: added });
         }
         const committed = await volume.git.commit(paths, plan.message);
-        if (committed.type === "failed") throw new CommandError(`cannot commit in volume '${volume.name}': ${committed.message}`, "external");
+        if (committed.type === "failed")
+          throw new CommandError(`cannot commit in volume '${volume.name}': ${committed.message}`, "external");
         commit = committed.commit;
       } catch (error) {
         await volume.store.restore(previous);
@@ -228,7 +263,8 @@ export async function runVolumeWrite(
         await push(scoped, report, unreachable, plan.verify);
       } catch (error) {
         if (commit === null) throw error;
-        if (options.undoOnPushFailure !== undefined) await undoCommit(volume, commit, options.undoOnPushFailure.outcome, error);
+        if (options.undoOnPushFailure !== undefined)
+          await undoCommit(volume, commit, options.undoOnPushFailure.outcome, error);
         if (!(error instanceof LogbookError)) throw error;
         throw rewrap(error, `committed ${commit} in volume '${volume.name}' but did not push it: ${error.message}`);
       }

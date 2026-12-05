@@ -20,11 +20,27 @@ export const STATUSES = {
   plan: new Set(["draft", "approved"]),
   tasks: new Set(["draft", "approved"]),
 } as const;
-export const IMPLEMENTATION_FIELDS = ["remote", "branch", "merge-request", "merge-request-status", "harness-type", "harness-model", "review-request"] as const;
+export const IMPLEMENTATION_FIELDS = [
+  "remote",
+  "branch",
+  "merge-request",
+  "merge-request-status",
+  "harness-type",
+  "harness-model",
+  "review-request",
+] as const;
 /** Fields that record workflow state, not the change's meaning. Setting them keeps every approval. */
 export const WORKFLOW_FIELDS = ["queued", "claimed-by", "target-machine"] as const;
 export const FIELDS = {
-  spec: new Set<string>(["status", "approved", "reason", "ticket", "prerequisites", ...IMPLEMENTATION_FIELDS, ...WORKFLOW_FIELDS]),
+  spec: new Set<string>([
+    "status",
+    "approved",
+    "reason",
+    "ticket",
+    "prerequisites",
+    ...IMPLEMENTATION_FIELDS,
+    ...WORKFLOW_FIELDS,
+  ]),
   plan: new Set<string>(["status", "approved"]),
   tasks: new Set<string>(["status", "approved"]),
 } as const;
@@ -42,7 +58,17 @@ export const MACHINE = /^[a-z0-9][a-z0-9.-]{0,62}$/;
 export const PREREQUISITE_SEPARATOR = ", ";
 
 /** Folders at the Logbook root that `check` does not scan for the old layout. */
-export const TOOL_DIRS = new Set(["brand", "docs", "templates", "scripts", "tests", "node_modules", "dist", "coverage", "local"]);
+export const TOOL_DIRS = new Set([
+  "brand",
+  "docs",
+  "templates",
+  "scripts",
+  "tests",
+  "node_modules",
+  "dist",
+  "coverage",
+  "local",
+]);
 
 export type DocumentKind = (typeof DOCUMENTS)[number];
 export type Frontmatter = Record<string, string>;

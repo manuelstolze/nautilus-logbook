@@ -94,7 +94,10 @@ describe("sync on write", () => {
     const { store, git } = setup();
     git.rejectPushes = 1;
     const result = await runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec);
-    assert.deepEqual(git.calls.filter((call) => call === "push" || call === "rebaseOntoUpstream"), ["push", "rebaseOntoUpstream", "push"]);
+    assert.deepEqual(
+      git.calls.filter((call) => call === "push" || call === "rebaseOntoUpstream"),
+      ["push", "rebaseOntoUpstream", "push"],
+    );
     assert.deepEqual(git.remote, ["base", "other-1", "commit-1"]);
     assert.equal(result.commit, "commit-1");
   });
@@ -104,7 +107,9 @@ describe("sync on write", () => {
     git.rejectPushes = 2;
     await assert.rejects(
       runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec),
-      failure("committed commit-1 in volume 'private' but did not push it: the remote of volume 'private' rejected the push again; run logbook sync"),
+      failure(
+        "committed commit-1 in volume 'private' but did not push it: the remote of volume 'private' rejected the push again; run logbook sync",
+      ),
     );
     assert.equal(git.calls.filter((call) => call === "rebaseOntoUpstream").length, 1);
     assert.equal(git.local.at(-1), "commit-1");
@@ -116,7 +121,10 @@ describe("sync on write", () => {
     git.local.push("local-1");
     git.remote.push("remote-1");
     git.conflict = true;
-    await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec), /conflict with its remote; the rebase was aborted/);
+    await assert.rejects(
+      runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, writeSpec),
+      /conflict with its remote; the rebase was aborted/,
+    );
     assert.ok(git.calls.includes("abortRebase"));
     assert.equal(git.rebaseInProgress, false);
     assert.deepEqual(git.commits, []);
@@ -144,7 +152,10 @@ describe("sync on write", () => {
     assert.equal(result.commit, "commit-1");
     assert.equal(result.sync?.pushed, false);
     assert.equal(result.sync?.warnings.length, 2);
-    assert.match(result.sync!.warnings[0], /^cannot reach the remote of volume 'private' \(remote not found\); working locally$/);
+    assert.match(
+      result.sync!.warnings[0],
+      /^cannot reach the remote of volume 'private' \(remote not found\); working locally$/,
+    );
     assert.match(result.sync!.warnings[1], /the commit stays local until a later write or logbook sync pushes it$/);
     assert.deepEqual(git.remote, ["base"]);
 
@@ -178,10 +189,18 @@ describe("sync on read", () => {
     const git = new FakeGit();
     git.remote.push("remote-1");
     git.fetchAge = 10;
-    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), {
+      pulled: false,
+      pushed: false,
+      warnings: [],
+    });
     assert.ok(!git.calls.includes("fetchRemote"));
     git.fetchAge = 31;
-    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: true, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), {
+      pulled: true,
+      pushed: false,
+      warnings: [],
+    });
     assert.deepEqual(git.local, ["base", "remote-1"]);
   });
 
@@ -210,7 +229,9 @@ describe("sync on read", () => {
 
   test("warns when reconciliation throws and releases the lock", async () => {
     const git = new FakeGit();
-    git.pullFastForward = async () => { throw new Error("pull failed"); };
+    git.pullFastForward = async () => {
+      throw new Error("pull failed");
+    };
     const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), { type: "interval", seconds: 0 });
     assert.match(report.warnings[0], /volume 'private'.*pull failed/);
     assert.equal(git.held, false);
@@ -278,9 +299,10 @@ describe("sync on read", () => {
     git.rejectPushes = 1;
     const report = await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING);
     assert.deepEqual(report, { pulled: true, pushed: true, warnings: [] });
-    assert.deepEqual(git.calls.filter((call) => ["push", "rebaseOntoUpstream"].includes(call)), [
-      "push", "rebaseOntoUpstream", "push",
-    ]);
+    assert.deepEqual(
+      git.calls.filter((call) => ["push", "rebaseOntoUpstream"].includes(call)),
+      ["push", "rebaseOntoUpstream", "push"],
+    );
     assert.deepEqual(git.remote, ["base", "other-1", "local-1"]);
     assert.deepEqual(forcePushes(git), []);
   });
@@ -330,7 +352,11 @@ describe("sync on read", () => {
   test("without an upstream, reaches nothing and reports nothing", async () => {
     const git = new FakeGit();
     git.upstreamName = null;
-    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), { pulled: false, pushed: false, warnings: [] });
+    assert.deepEqual(await syncBeforeRead(oneVolume(new MemoryStore(), git), DEFAULT_SYNC_SETTING), {
+      pulled: false,
+      pushed: false,
+      warnings: [],
+    });
     assert.deepEqual(git.calls, ["upstream"]);
   });
 });
@@ -379,7 +405,9 @@ describe("sync command", () => {
     git.unreachable = true;
     const failed = await sync(oneVolume(store, git), DEFAULT_SYNC_SETTING);
     assert.equal(failed.outcome, "failed");
-    assert.deepEqual(failed.warnings, ["volume 'private': cannot reach the remote of volume 'private' (remote not found)"]);
+    assert.deepEqual(failed.warnings, [
+      "volume 'private': cannot reach the remote of volume 'private' (remote not found)",
+    ]);
     assert.equal(failed.volumes[0].outcome, "failed");
     assert.equal(git.held, false);
     git.upstreamName = null;
@@ -393,15 +421,24 @@ describe("claim", () => {
   const LAPTOP = { changeId: "NLO-0001", machine: "laptop-1", remote: "https://example.com/x.git", branch: "feat/x" };
 
   function approved(): { store: MemoryStore; git: FakeGit } {
-    return { store: new MemoryStore().addChange("nautilus-logbook", "NLO-0001-example", DOCUMENTS), git: new FakeGit() };
+    return {
+      store: new MemoryStore().addChange("nautilus-logbook", "NLO-0001-example", DOCUMENTS),
+      git: new FakeGit(),
+    };
   }
 
   test("sets the machine, remote, and branch in one commit and keeps every status and date", async () => {
     const { store, git } = approved();
     const result = await claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP);
     assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
-    assert.equal(store.text(SPEC), documentText(`${APPROVED}\nclaimed-by: laptop-1\nremote: https://example.com/x.git\nbranch: feat/x`));
-    assert.deepEqual(git.commits.map((commit) => commit.message), ["🔧 chore(logbook): claim NLO-0001 on laptop-1"]);
+    assert.equal(
+      store.text(SPEC),
+      documentText(`${APPROVED}\nclaimed-by: laptop-1\nremote: https://example.com/x.git\nbranch: feat/x`),
+    );
+    assert.deepEqual(
+      git.commits.map((commit) => commit.message),
+      ["🔧 chore(logbook): claim NLO-0001 on laptop-1"],
+    );
     assert.deepEqual(git.remote, ["base", "commit-1"]);
   });
 
@@ -419,7 +456,10 @@ describe("claim", () => {
   test("refuses a draft task list", async () => {
     const { store, git } = approved();
     store.setDocument("nautilus-logbook", "NLO-0001-example", "tasks", documentText("status: draft"));
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("cannot claim NLO-0001: tasks must be approved"));
+    await assert.rejects(
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
+      failure("cannot claim NLO-0001: tasks must be approved"),
+    );
     assert.deepEqual(git.commits, []);
   });
 
@@ -476,8 +516,17 @@ describe("claim", () => {
     const before = store.text(SPEC);
     git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
     git.rejectPushes = 1;
-    git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", documentText("status: abandoned\nreason: x\nclaimed-by: laptop-1"));
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("no claim was made: cannot claim NLO-0001: it is abandoned"));
+    git.onRebase = () =>
+      store.setDocument(
+        "nautilus-logbook",
+        "NLO-0001-example",
+        "spec",
+        documentText("status: abandoned\nreason: x\nclaimed-by: laptop-1"),
+      );
+    await assert.rejects(
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
+      failure("no claim was made: cannot claim NLO-0001: it is abandoned"),
+    );
     assert.deepEqual(git.commits, []);
     assert.ok(!git.remote.includes("commit-1"));
     assert.equal(store.text(SPEC), before);
@@ -490,11 +539,14 @@ describe("claim", () => {
     git.rejectPushes = 1;
     // The rebased spec has lost the claim, so the claim's rules give another text.
     git.onRebase = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "laptop-1" }), {
-      code: "claim-raced",
-      message: "no claim was made: cannot claim NLO-0001: the remote changed its claim",
-      details: { change_id: "NLO-0001", machine: "laptop-1" },
-    });
+    await assert.rejects(
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, { changeId: "NLO-0001", machine: "laptop-1" }),
+      {
+        code: "claim-raced",
+        message: "no claim was made: cannot claim NLO-0001: the remote changed its claim",
+        details: { change_id: "NLO-0001", machine: "laptop-1" },
+      },
+    );
     assert.deepEqual(git.commits, []);
     assert.equal(store.text(SPEC), before);
   });
@@ -505,7 +557,10 @@ describe("claim", () => {
       const before = store.text(SPEC);
       git.onUndo = () => store.setDocument("nautilus-logbook", "NLO-0001-example", "spec", before!);
       git.push = async () => outcome;
-      await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), /^Error: no claim was made: cannot reach the remote of volume 'private'/);
+      await assert.rejects(
+        claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
+        /^Error: no claim was made: cannot reach the remote of volume 'private'/,
+      );
       assert.deepEqual(git.commits, []);
       assert.equal(store.text(SPEC), before);
     }
@@ -514,14 +569,20 @@ describe("claim", () => {
   test("fails without a commit when the remote cannot be reached", async () => {
     const { store, git } = approved();
     git.unreachable = true;
-    await assert.rejects(claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP), failure("cannot reach the remote of volume 'private' (remote not found)"));
+    await assert.rejects(
+      claim(oneVolume(store, git), DEFAULT_SYNC_SETTING, LAPTOP),
+      failure("cannot reach the remote of volume 'private' (remote not found)"),
+    );
     assert.deepEqual(git.commits, []);
     assert.deepEqual(store.written, []);
   });
 
   test("refuses with syncing off and an upstream, and commits locally without an upstream", async () => {
     const { store, git } = approved();
-    await assert.rejects(claim(oneVolume(store, git), OFF, LAPTOP), /^Error: syncing is off, but volume 'private' has a remote/);
+    await assert.rejects(
+      claim(oneVolume(store, git), OFF, LAPTOP),
+      /^Error: syncing is off, but volume 'private' has a remote/,
+    );
     assert.ok(!git.calls.some((call) => call.startsWith("lock")));
     git.upstreamName = null;
     const result = await claim(oneVolume(store, git), OFF, LAPTOP);
@@ -629,14 +690,19 @@ describe("claim with a real remote", () => {
       const original = await spec(b);
 
       await assert.rejects(claimOn(b, "desktop"), (error: Error) => {
-        assert.match(error.message, /^no claim was made: the local commits in volume 'private' conflict with its remote; the rebase was aborted/);
+        assert.match(
+          error.message,
+          /^no claim was made: the local commits in volume 'private' conflict with its remote; the rebase was aborted/,
+        );
         return true;
       });
       assert.equal(subjects(remote, "main")[0], "🔧 chore(logbook): claim NLO-0001 on laptop-1");
       assert.equal(git(b.changes, "rev-parse", "HEAD"), before);
       assert.equal(await spec(b), original);
       assert.equal(git(b.changes, "status", "--porcelain"), "");
-      assert.ok(!existsSync(join(b.changes, ".git", "rebase-merge")) && !existsSync(join(b.changes, ".git", "rebase-apply")));
+      assert.ok(
+        !existsSync(join(b.changes, ".git", "rebase-merge")) && !existsSync(join(b.changes, ".git", "rebase-apply")),
+      );
     });
   });
 
@@ -648,7 +714,8 @@ describe("claim with a real remote", () => {
       git(a.changes, "commit", "--quiet", "-am", "record fields");
       git(a.changes, "push", "--quiet");
       git(b.changes, "pull", "--quiet");
-      for (const document of ["plan", "tasks"]) await put(join(a.changes, FOLDER, `${document}.md`), documentText("status: draft"));
+      for (const document of ["plan", "tasks"])
+        await put(join(a.changes, FOLDER, `${document}.md`), documentText("status: draft"));
       await put(join(a.changes, FOLDER, "spec.md"), documentText(`status: draft\n${fields}`));
       git(a.changes, "commit", "--quiet", "-am", "📝 docs(logbook): draft NLO-0001 plan");
       const hook = join(b.changes, ".git", "hooks", "pre-push");
@@ -659,7 +726,10 @@ describe("claim with a real remote", () => {
       );
       await chmod(hook, 0o755);
 
-      await assert.rejects(claimOn(b, "desktop"), failure("no claim was made: cannot claim NLO-0001: spec, plan, tasks must be approved"));
+      await assert.rejects(
+        claimOn(b, "desktop"),
+        failure("no claim was made: cannot claim NLO-0001: spec, plan, tasks must be approved"),
+      );
       assert.equal(subjects(remote, "main")[0], "📝 docs(logbook): draft NLO-0001 plan");
       assert.ok(!subjects(b.changes).some((subject) => subject.includes("desktop")));
       assert.doesNotMatch(await spec(b), /claimed-by/);

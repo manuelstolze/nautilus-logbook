@@ -4,10 +4,7 @@ import type { KeyRecord } from "./key-record.ts";
 // Everything the commands read from a volume, loaded at once by its change store.
 
 /** One document in a change folder: not a file, its text, or why it could not be read. */
-export type DocumentRead =
-  | { type: "missing" }
-  | { type: "text"; text: string }
-  | { type: "unreadable"; error: string };
+export type DocumentRead = { type: "missing" } | { type: "text"; text: string } | { type: "unreadable"; error: string };
 
 /** An entry in a change folder. */
 export type FolderEntry = { name: string; isFile: boolean };

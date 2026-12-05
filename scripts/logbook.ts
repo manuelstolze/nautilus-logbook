@@ -64,7 +64,8 @@ export function moduleInfo(): ModuleInfo {
   return { module: "logbook", version };
 }
 
-function openVolume(name: string, path: string): Volume {
+/** Opens a registered volume: its file store and its Git. */
+export function openVolume(name: string, path: string): Volume {
   return { name, store: new FileStore(ROOT, path, name), git: new GitCli(path) };
 }
 
@@ -82,11 +83,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     if (command.name === "init") {
       // A relative path resolves against the current directory, as with Git and shell tools.
       const path = resolve(process.cwd(), command.path);
-      return renderInitVolume(output, json, await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path));
+      return renderInitVolume(
+        output,
+        json,
+        await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path),
+      );
     }
     if (command.name === "volumes") {
       const setting = parseSyncSetting(process.env.NAUTILUS_LOGBOOK_SYNC_INTERVAL);
-      return renderVolumes(output, json, await listVolumes({ registry, setting, openVolume: (name, path) => openVolume(name, path) }));
+      return renderVolumes(
+        output,
+        json,
+        await listVolumes({ registry, setting, openVolume: (name, path) => openVolume(name, path) }),
+      );
     }
 
     const registrations = await registry.list();
@@ -105,11 +114,19 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
         if (command.name === "check") return renderCheck(output, json, await check(ports), warnings);
         renderSyncWarnings(output, warnings);
         if (command.name === "list") {
-          return renderList(output, json, await list(ports, { repository: command.repository, status: command.status, volume: command.volume }));
+          return renderList(
+            output,
+            json,
+            await list(ports, { repository: command.repository, status: command.status, volume: command.volume }),
+          );
         }
         if (command.name === "next") return renderNext(output, json, await next(ports, command));
         if (command.name === "key list") {
-          return renderKeyList(output, json, await listKeys(ports, { repository: command.repository, volume: command.volume }));
+          return renderKeyList(
+            output,
+            json,
+            await listKeys(ports, { repository: command.repository, volume: command.volume }),
+          );
         }
         if (command.document !== undefined) {
           return renderShowDocument(output, json, await showDocument(ports, command.changeId, command.document));
@@ -123,7 +140,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       case "key change":
         return renderKeyChange(output, json, await changeRepositoryKey(ports, setting, command));
       case "write":
-        return renderWrite(output, json, await writeDocument(ports, setting, { ...command, body: await readText(process.stdin) }));
+        return renderWrite(
+          output,
+          json,
+          await writeDocument(ports, setting, { ...command, body: await readText(process.stdin) }),
+        );
       case "approve":
         return renderWrite(output, json, await approve(ports, setting, { ...command, date: today() }));
       case "done":

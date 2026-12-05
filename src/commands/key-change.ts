@@ -41,10 +41,16 @@ function requireIdle(snapshot: Snapshot, repositoryId: string): void {
       }
       const claimedBy = fields["claimed-by"];
       if (claimedBy !== undefined) {
-        throw new CommandError(`cannot change the key of repository '${repositoryId}': ${ids.current} is claimed by ${claimedBy}`, "refused");
+        throw new CommandError(
+          `cannot change the key of repository '${repositoryId}': ${ids.current} is claimed by ${claimedBy}`,
+          "refused",
+        );
       }
       if (fields.queued !== undefined) {
-        throw new CommandError(`cannot change the key of repository '${repositoryId}': ${ids.current} is queued`, "refused");
+        throw new CommandError(
+          `cannot change the key of repository '${repositoryId}': ${ids.current} is queued`,
+          "refused",
+        );
       }
     }
   }
@@ -83,7 +89,13 @@ function dependents(snapshot: Snapshot, volume: string, mapping: ReadonlyMap<str
 }
 
 /** The rewritten prerequisites of the dependents in one volume, as one write. */
-function rewritePlan(snapshot: Snapshot, volume: string, mapping: ReadonlyMap<string, string>, message: string, rewritten: string[]): VolumeWritePlan {
+function rewritePlan(
+  snapshot: Snapshot,
+  volume: string,
+  mapping: ReadonlyMap<string, string>,
+  message: string,
+  rewritten: string[],
+): VolumeWritePlan {
   const files: VolumeWritePlan["files"] = [];
   rewritten.length = 0;
   for (const changeId of dependents(snapshot, volume, mapping)) {
@@ -117,13 +129,19 @@ async function rewriteDependents(
     if (dependents(snapshot, volume.name, mapping).length === 0) continue;
     const changed: string[] = [];
     try {
-      const result = await runVolumeWrite(ports, setting, (current) => rewritePlan(current, volume.name, renamedIds(current, repositoryId), message, changed), {
-        volume: volume.name,
-        undoOnPushFailure: { outcome: "the prerequisites keep their former IDs" },
-      });
+      const result = await runVolumeWrite(
+        ports,
+        setting,
+        (current) => rewritePlan(current, volume.name, renamedIds(current, repositoryId), message, changed),
+        {
+          volume: volume.name,
+          undoOnPushFailure: { outcome: "the prerequisites keep their former IDs" },
+        },
+      );
       if (result.commit !== null) rewritten.push(...changed);
       warnings.push(...(result.sync?.warnings ?? []));
     } catch (error) {
+      // A failure in one volume becomes a warning; the key change itself is already done.
       const reason = error instanceof Error ? error.message : String(error);
       warnings.push(`cannot rewrite the prerequisites in volume '${volume.name}': ${reason}`);
     }
@@ -132,7 +150,11 @@ async function rewriteDependents(
 }
 
 /** Changes a repository's current key. Its changes keep their numbers and folders; their IDs follow the new key. */
-export async function changeRepositoryKey(ports: VolumePorts, setting: SyncSetting, options: KeyChangeOptions): Promise<KeyChangeResult> {
+export async function changeRepositoryKey(
+  ports: VolumePorts,
+  setting: SyncSetting,
+  options: KeyChangeOptions,
+): Promise<KeyChangeResult> {
   const { key, repository } = options;
   requireRepositoryId(repository);
   const snapshot = await loadSnapshot(ports);
@@ -155,6 +177,20 @@ export async function changeRepositoryKey(ports: VolumePorts, setting: SyncSetti
     },
     { volume: volume.name },
   );
-  const { rewritten, warnings } = await rewriteDependents(ports, setting, repository, rewritePrerequisitesMessage(oldKey, key));
-  return { exitCode: 0, repository, volume: result.volume, record: record!, commit: result.commit, sync: result.sync, rewritten, warnings };
+  const { rewritten, warnings } = await rewriteDependents(
+    ports,
+    setting,
+    repository,
+    rewritePrerequisitesMessage(oldKey, key),
+  );
+  return {
+    exitCode: 0,
+    repository,
+    volume: result.volume,
+    record: record!,
+    commit: result.commit,
+    sync: result.sync,
+    rewritten,
+    warnings,
+  };
 }

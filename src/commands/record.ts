@@ -10,13 +10,18 @@ export async function record(
   setting: SyncSetting,
   options: { changeId: string; values: ImplementationValues },
 ): Promise<WriteResult> {
-  return runWrite(ports, setting, (snapshot) => {
-    const change = changeTexts(snapshot, options.changeId);
-    const { texts, what } = recordFields(change.record.id, change.texts, options.values);
-    return {
-      changeId: change.record.id,
-      files: documentFiles(change.record.repository, change.folder, texts),
-      message: recordMessage(change.record.id, what),
-    };
-  }, { changeId: options.changeId });
+  return runWrite(
+    ports,
+    setting,
+    (snapshot) => {
+      const change = changeTexts(snapshot, options.changeId);
+      const { texts, what } = recordFields(change.record.id, change.texts, options.values);
+      return {
+        changeId: change.record.id,
+        files: documentFiles(change.record.repository, change.folder, texts),
+        message: recordMessage(change.record.id, what),
+      };
+    },
+    { changeId: options.changeId },
+  );
 }

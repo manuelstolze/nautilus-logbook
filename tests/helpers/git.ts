@@ -40,13 +40,18 @@ export function keyRecordText(key: string): string {
  * Creates a bare repository with one commit on `main` and returns its path.
  * The commit holds a README and a key record for each repository in `keys`.
  */
-export async function bareRemote(outside: string, name = "remote.git", keys: Record<string, string> = {}): Promise<string> {
+export async function bareRemote(
+  outside: string,
+  name = "remote.git",
+  keys: Record<string, string> = {},
+): Promise<string> {
   const remote = join(outside, name);
   git(outside, "init", "--quiet", "--bare", "--initial-branch=main", remote);
   const seed = join(outside, "seed");
   git(outside, "clone", "--quiet", remote, seed);
   await put(join(seed, "README.md"), "changes\n");
-  for (const [repository, key] of Object.entries(keys)) await put(join(seed, repository, "repository.toml"), keyRecordText(key));
+  for (const [repository, key] of Object.entries(keys))
+    await put(join(seed, repository, "repository.toml"), keyRecordText(key));
   git(seed, "add", ".");
   git(seed, "commit", "--quiet", "-m", "start");
   git(seed, "push", "--quiet", "origin", "HEAD:main");

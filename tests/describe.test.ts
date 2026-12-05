@@ -26,10 +26,13 @@ function run(args: string[]): { status: number | null; stdout: string; stderr: s
 /** The command names that the help text lists. The `key` group's names are two words, such as `key add`. */
 function helpCommands(text: string): string[] {
   const lines = text.split("\n");
-  return lines.slice(lines.indexOf("Commands:") + 1).filter((line) => line.startsWith("  ")).map((line) => {
-    const words = line.trim().split(" ");
-    return words[0] === "key" ? words.slice(0, 2).join(" ") : words[0];
-  });
+  return lines
+    .slice(lines.indexOf("Commands:") + 1)
+    .filter((line) => line.startsWith("  "))
+    .map((line) => {
+      const words = line.trim().split(" ");
+      return words[0] === "key" ? words.slice(0, 2).join(" ") : words[0];
+    });
 }
 
 describe("describe", () => {
@@ -37,15 +40,26 @@ describe("describe", () => {
     const help = run(["--help"]);
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
-    const commands = (JSON.parse(described.stdout) as { commands: Array<{ name: string }> }).commands.map(({ name }) => name);
+    const commands = (JSON.parse(described.stdout) as { commands: Array<{ name: string }> }).commands.map(
+      ({ name }) => name,
+    );
     assert.deepEqual(commands, helpCommands(help.stdout));
     assert.ok(commands.includes("describe"));
   });
 
   test("lists every error code with its exit code and meaning, including each specific code", () => {
-    const { errors } = JSON.parse(run(["describe", "--json"]).stdout) as { errors: Array<{ code: string; exit_code: number; meaning: string }> };
-    assert.deepEqual(errors.map(({ code }) => code), Object.keys(ERROR_CODES));
-    for (const code of R6_CODES) assert.ok(errors.some((error) => error.code === code), code);
+    const { errors } = JSON.parse(run(["describe", "--json"]).stdout) as {
+      errors: Array<{ code: string; exit_code: number; meaning: string }>;
+    };
+    assert.deepEqual(
+      errors.map(({ code }) => code),
+      Object.keys(ERROR_CODES),
+    );
+    for (const code of R6_CODES)
+      assert.ok(
+        errors.some((error) => error.code === code),
+        code,
+      );
     for (const error of errors) {
       assert.ok([1, 2, 3, 4].includes(error.exit_code), error.code);
       assert.ok(error.meaning.length > 0, error.code);
@@ -74,9 +88,16 @@ describe("describe", () => {
   test("lists key add and key list with their options and output fields", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
-    const commands = (JSON.parse(described.stdout) as {
-      commands: Array<{ name: string; usage: string; options: { properties: Record<string, unknown>; required: string[] }; output: { type: string; fields: Record<string, string> } }>;
-    }).commands;
+    const commands = (
+      JSON.parse(described.stdout) as {
+        commands: Array<{
+          name: string;
+          usage: string;
+          options: { properties: Record<string, unknown>; required: string[] };
+          output: { type: string; fields: Record<string, string> };
+        }>;
+      }
+    ).commands;
     const add = commands.find(({ name }) => name === "key add")!;
     const list = commands.find(({ name }) => name === "key list")!;
     assert.equal(add.usage, "<key> --repo <id> [--volume <name>] [--reuse]");
@@ -89,21 +110,40 @@ describe("describe", () => {
     assert.deepEqual(Object.keys(list.output.fields), ["repository", "volume", "key", "ranges"]);
     assert.match(list.output.fields.ranges, /key, first change number, and last change number or null/);
     const help = run(["--help"]).stdout;
-    assert.match(help, /\n  key add <key> --repo <id> \[--volume <name>\] \[--reuse\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/);
+    assert.match(
+      help,
+      /\n  key add <key> --repo <id> \[--volume <name>\] \[--reuse\]\n  key change <key> --repo <id> \[--reuse\]\n  key list \[--repo <id>\] \[--volume <name>\]\n/,
+    );
     assert.equal(run(["key", "list", "--help"]).stdout, help);
   });
 
   test("lists key change, --reuse on key add and key change, and the former_ids field", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
-    const commands = (JSON.parse(described.stdout) as {
-      commands: Array<{ name: string; usage: string; options: { properties: Record<string, { type?: string }>; required: string[] }; output: { fields: Record<string, string> } }>;
-    }).commands;
+    const commands = (
+      JSON.parse(described.stdout) as {
+        commands: Array<{
+          name: string;
+          usage: string;
+          options: { properties: Record<string, { type?: string }>; required: string[] };
+          output: { fields: Record<string, string> };
+        }>;
+      }
+    ).commands;
     const change = commands.find(({ name }) => name === "key change")!;
     assert.equal(change.usage, "<key> --repo <id> [--reuse]");
     assert.deepEqual(Object.keys(change.options.properties), ["repo", "reuse"]);
     assert.deepEqual(change.options.required, ["repo"]);
-    assert.deepEqual(Object.keys(change.output.fields), ["repository", "volume", "key", "ranges", "commit", "rewritten", "warnings", "sync"]);
+    assert.deepEqual(Object.keys(change.output.fields), [
+      "repository",
+      "volume",
+      "key",
+      "ranges",
+      "commit",
+      "rewritten",
+      "warnings",
+      "sync",
+    ]);
     for (const name of ["key add", "key change"]) {
       assert.equal(commands.find((command) => command.name === name)!.options.properties.reuse.type, "boolean", name);
     }
@@ -116,7 +156,9 @@ describe("describe", () => {
 
   test("lists the warnings field for every write command", () => {
     const described = run(["describe", "--json"]);
-    const commands = (JSON.parse(described.stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> }).commands;
+    const commands = (
+      JSON.parse(described.stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> }
+    ).commands;
     const write = commands.find(({ name }) => name === "write")!;
     assert.match(write.output.fields.warnings, /oversized or repeated tasks/);
     assert.deepEqual(Object.keys(write.output.fields).slice(-2), ["sync", "warnings"]);
@@ -125,18 +167,29 @@ describe("describe", () => {
   test("lists init with two required arguments, name and path", () => {
     const described = run(["describe", "--json"]);
     assert.equal(described.status, 0, described.stderr);
-    const commands = (JSON.parse(described.stdout) as {
-      commands: Array<{ name: string; usage: string; arguments: { prefixItems: Array<{ title: string }>; minItems: number; maxItems: number } }>;
-    }).commands;
+    const commands = (
+      JSON.parse(described.stdout) as {
+        commands: Array<{
+          name: string;
+          usage: string;
+          arguments: { prefixItems: Array<{ title: string }>; minItems: number; maxItems: number };
+        }>;
+      }
+    ).commands;
     const init = commands.find(({ name }) => name === "init")!;
     assert.equal(init.usage, "<name> <path>");
-    assert.deepEqual(init.arguments.prefixItems.map(({ title }) => title), ["name", "path"]);
+    assert.deepEqual(
+      init.arguments.prefixItems.map(({ title }) => title),
+      ["name", "path"],
+    );
     assert.equal(init.arguments.minItems, 2);
     assert.equal(init.arguments.maxItems, 2);
   });
 
   test("lists the inside_logbook_root field of volumes", () => {
-    const { commands } = JSON.parse(run(["describe", "--json"]).stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> };
+    const { commands } = JSON.parse(run(["describe", "--json"]).stdout) as {
+      commands: Array<{ name: string; output: { fields: Record<string, string> } }>;
+    };
     const volumes = commands.find(({ name }) => name === "volumes")!;
     assert.match(volumes.output.fields.inside_logbook_root, /the Logbook root or lies inside it/);
   });
@@ -172,7 +225,10 @@ describe("command table", () => {
   test("describe prints the queue option and target field without the parsers", () => {
     const description = describeModule({ module: "logbook", version: "9.9.9" });
     assert.equal(description.version, "9.9.9");
-    assert.deepEqual(description.commands.map(({ name }) => name), COMMANDS.map(({ name }) => name));
+    assert.deepEqual(
+      description.commands.map(({ name }) => name),
+      COMMANDS.map(({ name }) => name),
+    );
     assert.ok(description.commands.every((command) => !("parse" in command)));
     const queue = description.commands.find(({ name }) => name === "queue")!;
     assert.equal(queue.usage, "<change-id> [--machine <name>]");
@@ -203,6 +259,7 @@ describe("command table", () => {
 
   test("covers each specific code of a caller-relevant case in at least one command", () => {
     const used = new Set(COMMANDS.flatMap(({ errors }) => errors));
-    for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime")) assert.ok(used.has(code as never), code);
+    for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime"))
+      assert.ok(used.has(code as never), code);
   });
 });
