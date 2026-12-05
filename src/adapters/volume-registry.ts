@@ -1,10 +1,31 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { VolumeRegistration, VolumeRegistry } from "../commands/ports.ts";
 import { CommandError } from "../domain/errors.ts";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE = "local/volumes.toml";
+const INSIDE_ROOT = "a volume must not lie inside the Logbook root";
+
+/**
+ * The real path of `path`: symbolic links and `..` resolved. A path that does
+ * not exist yet is judged by its nearest existing ancestor, with the rest
+ * joined on.
+ */
+async function realPath(path: string): Promise<string> {
+  const missing: string[] = [];
+  let current = resolve(path);
+  for (;;) {
+    try {
+      return join(await realpath(current), ...missing.reverse());
+    } catch (error) {
+      const parent = dirname(current);
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === current) return join(current, ...missing.reverse());
+      missing.push(basename(current));
+      current = parent;
+    }
+  }
+}
 
 function stripComment(line: string): string {
   let quoted = false;
@@ -71,6 +92,12 @@ export class VolumeRegistryFile implements VolumeRegistry {
     this.file = resolve(this.root, FILE);
   }
 
+  /** Whether `path` is the Logbook root or lies inside it, after resolving `..` and symbolic links. */
+  private async insideRoot(path: string): Promise<boolean> {
+    const [root, target] = await Promise.all([realPath(this.root), realPath(path)]);
+    return target === root || target.startsWith(root.endsWith(sep) ? root : root + sep);
+  }
+
   async list(): Promise<VolumeRegistration[]> {
     let text: string;
     try {
@@ -90,6 +117,7 @@ export class VolumeRegistryFile implements VolumeRegistry {
       throw new CommandError(`volume name ${JSON.stringify(name)} is already registered`, "refused");
     }
     const target = resolve(path);
+    if (await this.insideRoot(target)) throw new CommandError(INSIDE_ROOT, "usage");
     if (entries.some((entry) => entry.path === target)) {
       const existing = entries.find((entry) => entry.path === target)!;
       throw new CommandError(`path is already registered as volume ${JSON.stringify(existing.name)}`, "refused");

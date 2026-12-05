@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -41,6 +41,31 @@ test("has no default volume location", async () => {
   await assert.rejects(registry.register("work", undefined as unknown as string));
   assert.deepEqual(await readdir(path), []);
   assert.deepEqual(await registry.list(), []);
+});
+
+test("refuses the Logbook root and every path inside it, also through .. and symbolic links", async () => {
+  const path = await root();
+  const registry = new VolumeRegistryFile(path);
+  await symlink(path, join(temporary, "link"));
+  await mkdir(join(temporary, "elsewhere"));
+  const refused = [
+    path,
+    join(path, "x", "work"),
+    `${temporary}/elsewhere/../logbook/work`,
+    join(temporary, "link"),
+    join(temporary, "link", "not-yet", "work"),
+  ];
+  for (const target of refused) {
+    await assert.rejects(registry.register("work", target), { code: "usage", message: "a volume must not lie inside the Logbook root" }, target);
+  }
+  assert.deepEqual(await readdir(path), []);
+  assert.deepEqual(await registry.list(), []);
+});
+
+test("accepts a path beside the Logbook root whose name starts with the root's name", async () => {
+  const path = await root();
+  const volume = await new VolumeRegistryFile(path).register("work", `${path}-volumes/work`);
+  assert.equal(volume.path, `${path}-volumes/work`);
 });
 
 test("registers an existing Git repository without changing its history or files", async () => {
