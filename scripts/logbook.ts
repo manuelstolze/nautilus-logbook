@@ -64,7 +64,8 @@ export function moduleInfo(): ModuleInfo {
   return { module: "logbook", version };
 }
 
-function openVolume(name: string, path: string): Volume {
+/** Opens a registered volume: its file store and its Git. */
+export function openVolume(name: string, path: string): Volume {
   return { name, store: new FileStore(ROOT, path, name), git: new GitCli(path) };
 }
 

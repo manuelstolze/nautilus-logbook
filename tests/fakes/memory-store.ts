@@ -152,6 +152,8 @@ export class MemoryStore implements ChangeStore {
       change.documents[kind] = text === null ? { type: "missing" } : { type: "text", text };
       const empty = DOCUMENTS.every((document) => change.documents[document].type === "missing");
       if (empty && change.extraEntries.length === 0) this.repositories.get(repository)!.delete(folder);
+      // As in a volume on disk, a repository folder left empty is removed too.
+      if (this.repositories.get(repository)?.size === 0 && !this.keyRecords.has(repository)) this.repositories.delete(repository);
     }
   }
 

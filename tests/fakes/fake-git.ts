@@ -139,6 +139,7 @@ export class FakeGit implements ChangesGit {
     const id = `commit-${this.commits.length + 1}`;
     this.commits.push({ id, paths: [...paths], message });
     this.local.push(id);
+    for (const path of paths) this.dirty.delete(path);
     return { type: "ok", commit: id };
   }
 
@@ -153,7 +154,8 @@ export class FakeGit implements ChangesGit {
 
   async lock(timeoutSeconds: number): Promise<LockOutcome> {
     this.calls.push(`lock ${timeoutSeconds}`);
-    if (this.lockHeld) return { type: "locked", lock: "changes/.git/logbook.lock" };
+    // Like the lock file, a lock this process holds is not taken a second time.
+    if (this.lockHeld || this.held) return { type: "locked", lock: "changes/.git/logbook.lock" };
     this.held = true;
     return {
       type: "ok",
