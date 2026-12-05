@@ -73,6 +73,7 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
     is_git_repository: true,
     has_upstream: false,
     sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+    inside_logbook_root: false,
   }]);
   assert.ok(!listed.stdout.includes(volume));
   assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
@@ -135,7 +136,41 @@ test("init registers an existing Git repository without changing its history", a
     is_git_repository: true,
     has_upstream: false,
     sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+    inside_logbook_root: false,
   }]);
+});
+
+test("volumes flags a registered volume inside the Logbook root and still serves it", async () => {
+  const root = await fixture();
+  const inside = join(root, "nested", "inside");
+  await mkdir(inside, { recursive: true });
+  git(inside, "init", "--quiet", "--initial-branch=main");
+  assert.equal((await run(root, ["init", "outside", join(outside, "outside")])).status, 0);
+  await writeFile(
+    join(root, "local", "volumes.toml"),
+    `${await readFile(join(root, "local", "volumes.toml"), "utf8")}inside = ${JSON.stringify(inside)}\n`,
+  );
+
+  const listed = await run(root, ["volumes", "--json"]);
+  assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+  const none = { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null };
+  assert.deepEqual(JSON.parse(listed.stdout), [
+    { name: "outside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: false },
+    { name: "inside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: true },
+  ]);
+  assert.equal((await run(root, ["volumes"])).stdout, [
+    "outside repositories=0 changes=0 git=yes upstream=no",
+    "inside repositories=0 changes=0 git=yes upstream=no",
+    "WARNING: volume inside lies inside the Logbook root; a volume must lie outside it",
+    "",
+  ].join("\n"));
+
+  assert.equal((await run(root, ["key", "add", "INS", "--repo", "inside-repo", "--volume", "inside"])).status, 0);
+  const created = await run(root, ["new", "INS", "--repo", "inside-repo", "--slug", "first", "--title", "First", "--json"]);
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  assert.equal(JSON.parse(created.stdout).volume, "inside");
+  const records = JSON.parse((await run(root, ["list", "--volume", "inside", "--json"])).stdout) as Array<{ id: string }>;
+  assert.deepEqual(records.map(({ id }) => id), ["INS-0001"]);
 });
 
 test("new requires a volume for two unknown repositories and keeps known repositories in place", async () => {

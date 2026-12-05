@@ -37,6 +37,7 @@ export type VolumeSummary = {
     behind: number | null;
     last_fetch_seconds_ago: number | null;
   };
+  inside_logbook_root: boolean;
 };
 export type ListVolumesPorts = {
   registry: VolumeRegistry;
@@ -48,7 +49,7 @@ export type ListVolumesResult = { exitCode: 0; volumes: VolumeSummary[] };
 /** Lists registered volumes without exposing their paths. */
 export async function listVolumes(ports: ListVolumesPorts): Promise<ListVolumesResult> {
   const registrations: VolumeRegistration[] = await ports.registry.list();
-  const volumes = await Promise.all(registrations.map(async ({ name, path }) => {
+  const volumes = await Promise.all(registrations.map(async ({ name, path, insideRoot }) => {
     const { store, git } = ports.openVolume(name, path);
     const snapshot = await store.load();
     const repositories = snapshot.repositories.filter((repository) => repository.volume === name);
@@ -76,6 +77,7 @@ export async function listVolumes(ports: ListVolumesPorts): Promise<ListVolumesR
         behind: counts?.behind ?? null,
         last_fetch_seconds_ago: lastFetchSecondsAgo,
       },
+      inside_logbook_root: insideRoot,
     };
   }));
   return { exitCode: 0, volumes };

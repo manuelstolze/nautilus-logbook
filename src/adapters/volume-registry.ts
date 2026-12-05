@@ -40,7 +40,7 @@ function stripComment(line: string): string {
   return line;
 }
 
-function parseRegistry(text: string): VolumeRegistration[] {
+function parseRegistry(text: string): Array<{ name: string; path: string }> {
   const lines = text.split(/\r?\n/);
   const entries = new Map<string, string>();
   let inVolumes = false;
@@ -77,7 +77,7 @@ function parseRegistry(text: string): VolumeRegistration[] {
   return [...entries].map(([name, path]) => ({ name, path }));
 }
 
-function renderRegistry(entries: VolumeRegistration[]): string {
+function renderRegistry(entries: Array<{ name: string; path: string }>): string {
   const rows = entries.map(({ name, path }) => `${name} = ${JSON.stringify(path)}`);
   return `[volumes]\n${rows.length > 0 ? `${rows.join("\n")}\n` : ""}`;
 }
@@ -106,7 +106,7 @@ export class VolumeRegistryFile implements VolumeRegistry {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw new Error(`cannot read ${FILE}`);
     }
-    return parseRegistry(text);
+    return Promise.all(parseRegistry(text).map(async ({ name, path }) => ({ name, path, insideRoot: await this.insideRoot(path) })));
   }
 
   /** Registers a volume at `path`, which the caller has already resolved to an absolute path. */
@@ -127,7 +127,7 @@ export class VolumeRegistryFile implements VolumeRegistry {
       const updated = [...entries, { name, path: target }];
       await mkdir(dirname(this.file), { recursive: true });
       await writeFile(this.file, renderRegistry(updated), "utf8");
-      return { name, path: target };
+      return { name, path: target, insideRoot: false };
     } catch {
       throw new Error(`could not register volume '${name}'`);
     }

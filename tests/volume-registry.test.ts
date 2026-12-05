@@ -26,7 +26,7 @@ async function root(): Promise<string> {
 test("registers a volume at the given absolute path and ignores its local registry", async () => {
   const path = await root();
   const volume = await new VolumeRegistryFile(path).register("work", join(temporary, "work"));
-  assert.deepEqual(volume, { name: "work", path: join(temporary, "work") });
+  assert.deepEqual(volume, { name: "work", path: join(temporary, "work"), insideRoot: false });
   assert.deepEqual(await new VolumeRegistryFile(path).list(), [volume]);
   assert.equal(await readFile(join(path, "local", "volumes.toml"), "utf8"), `[volumes]\nwork = ${JSON.stringify(join(temporary, "work"))}\n`);
   assert.equal(execFileSync("git", ["check-ignore", "local/volumes.toml"], {

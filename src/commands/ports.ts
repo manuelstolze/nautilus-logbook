@@ -6,7 +6,8 @@ type DocumentFile = { path: string; text: string };
 /** A document file as it was before a write. `null` means it did not exist. */
 type PreviousFile = { path: string; text: string | null };
 
-export type VolumeRegistration = { name: string; path: string };
+/** A registered volume; `insideRoot` tells whether its path is the Logbook root or lies inside it. */
+export type VolumeRegistration = { name: string; path: string; insideRoot: boolean };
 
 /** Reads and registers volumes in the machine-local registry. Paths are not command output. */
 export interface VolumeRegistry {

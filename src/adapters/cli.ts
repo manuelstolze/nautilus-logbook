@@ -335,6 +335,7 @@ export const COMMANDS: CommandSpec[] = [
         is_git_repository: "whether the volume is a Git repository",
         has_upstream: "whether the volume has an upstream",
         sync: "the sync state, ahead and behind counts, and seconds since the last fetch",
+        inside_logbook_root: "whether the volume's path is the Logbook root or lies inside it, which the rule forbids",
       },
     },
     errors: READ_ERRORS,
@@ -829,6 +830,9 @@ export function renderVolumes(output: Output, json: boolean, result: ListVolumes
   else if (result.volumes.length === 0) output.stdout("No volumes registered.\n");
   else for (const volume of result.volumes) {
     output.stdout(`${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`);
+  }
+  if (!json) for (const volume of result.volumes.filter((entry) => entry.inside_logbook_root)) {
+    output.stdout(`WARNING: volume ${volume.name} lies inside the Logbook root; a volume must lie outside it\n`);
   }
   return result.exitCode;
 }

@@ -135,6 +135,12 @@ describe("describe", () => {
     assert.equal(init.arguments.maxItems, 2);
   });
 
+  test("lists the inside_logbook_root field of volumes", () => {
+    const { commands } = JSON.parse(run(["describe", "--json"]).stdout) as { commands: Array<{ name: string; output: { fields: Record<string, string> } }> };
+    const volumes = commands.find(({ name }) => name === "volumes")!;
+    assert.match(volumes.output.fields.inside_logbook_root, /the Logbook root or lies inside it/);
+  });
+
   test("refuses arguments", () => {
     const result = run(["describe", "extra", "--json"]);
     assert.equal(result.status, 1);
