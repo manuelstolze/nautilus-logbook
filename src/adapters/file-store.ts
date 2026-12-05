@@ -142,7 +142,7 @@ export class FileStore implements ChangeStore {
         await mkdir(dirname(target), { recursive: true });
         await writeFile(target, text, "utf8");
       } catch (error) {
-        throw new Error(`cannot write ${path}: ${safeError(error)}`);
+        throw new Error(`cannot write ${path}: ${safeError(error)}`, { cause: error });
       }
     }
   }
@@ -154,7 +154,7 @@ export class FileStore implements ChangeStore {
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, text, "utf8");
     } catch (error) {
-      throw new Error(`cannot write ${path}: ${safeError(error)}`);
+      throw new Error(`cannot write ${path}: ${safeError(error)}`, { cause: error });
     }
     return path;
   }
@@ -166,7 +166,7 @@ export class FileStore implements ChangeStore {
         if (text === null) await rm(target, { force: true });
         else await writeFile(target, text, "utf8");
       } catch (error) {
-        throw new Error(`cannot restore ${path}: ${safeError(error)}`);
+        throw new Error(`cannot restore ${path}: ${safeError(error)}`, { cause: error });
       }
     }
     for (const { path } of previous) {
