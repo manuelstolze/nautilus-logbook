@@ -33,14 +33,20 @@ nautilus-logbook/
 ├── src/
 │   ├── domain/             # Logbook rules, no I/O
 │   ├── commands/           # one use case per command, the sync rules, and the ports
-│   └── adapters/           # file store, Git, volume registry, and CLI
+│   └── adapters/           # file store, Git, volume registry, CLI, and the missing-file helper
 │       └── volume-registry.ts
-├── tests/                  # unit, use-case, golden-output, and import tests
+├── tests/                  # unit, use-case, contract, golden-output, and import tests
+│   ├── contracts/          # one contract suite per port, for its fake and its real adapter
+│   └── fakes/              # the in-memory fakes of the ports
 ├── .github/                # pull request checks, version tagging, and Dependabot
 ├── .agents/skills/         # skills: logbook-status, and engineering/ copied from the Bridge
 ├── .claude/skills/         # tracked symlinks to the skills in .agents/skills/
 ├── AGENTS.md               # entry point for coding agents
 ├── CLAUDE.md               # symlink to AGENTS.md
+├── .oxlintrc.json          # Oxlint's rules
+├── .prettierrc.json        # Prettier's print width
+├── .prettierignore         # files Prettier leaves alone
+├── .git-blame-ignore-revs  # format-only commits that git blame skips
 ├── package.json
 ├── package-lock.json
 └── tsconfig.json
@@ -451,10 +457,10 @@ The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-arch
 
 - **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, key records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, the commit messages, and the error codes in `src/domain/errors.ts`. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
 - **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents and key records, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on `local/volumes.toml`. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on `local/volumes.toml`. `src/adapters/missing-file.ts` tells a missing file from other file-system errors, which the adapters rethrow. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and reads the version from `package.json`. `bin/logbook.js` checks the Node version and then runs it.
 
-Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
+Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. Each port's contract suite in `tests/contracts/` runs against its fake and its real adapter, so a fake cannot drift from the adapter it stands in for. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
 
 ## Git
 
