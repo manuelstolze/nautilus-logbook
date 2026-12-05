@@ -30,6 +30,8 @@ All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasabl
 
 Keep production code under `src/`, the entry point and the `tag-version` script in `scripts/`, and tests under `tests/`.
 
+Tests and process calls follow the [testing-boundaries skill](./.agents/skills/engineering/testing-boundaries/SKILL.md). The Logbook's only boundary file is `src/adapters/git-cli.ts`, which runs Git in a volume. No other file in `src` imports `node:child_process`, and `tests/architecture.test.ts` enforces this list.
+
 ## Repository files
 
 Every Nautilus module has these files at its root.
