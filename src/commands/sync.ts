@@ -35,7 +35,13 @@ function describe(outcome: GitOutcome): string {
   return outcome.type;
 }
 
-function offline(outcome: GitOutcome, ports: Ports, report: SyncReport, unreachable: Unreachable, local: string): boolean {
+function offline(
+  outcome: GitOutcome,
+  ports: Ports,
+  report: SyncReport,
+  unreachable: Unreachable,
+  local: string,
+): boolean {
   if (outcome.type !== "unreachable" && outcome.type !== "timeout") return false;
   const message = `cannot reach the remote of volume '${ports.volume}' (${describe(outcome)})`;
   if (unreachable === "fail") throw new LogbookError("remote-unreachable", message, { volume: ports.volume });
@@ -51,12 +57,19 @@ export async function rebaseAndCheck(ports: Ports, verify?: RebaseCheck): Promis
   const rebase = await ports.git.rebaseOntoUpstream();
   if (rebase.type === "conflict") {
     await ports.git.abortRebase();
-    throw new CommandError(`the local commits in volume '${ports.volume}' conflict with its remote; the rebase was aborted`, "refused");
+    throw new CommandError(
+      `the local commits in volume '${ports.volume}' conflict with its remote; the rebase was aborted`,
+      "refused",
+    );
   }
-  if (rebase.type !== "ok") throw new CommandError(`cannot rebase volume '${ports.volume}' onto its remote: ${describe(rebase)}`, "external");
+  if (rebase.type !== "ok")
+    throw new CommandError(`cannot rebase volume '${ports.volume}' onto its remote: ${describe(rebase)}`, "external");
   const added = checkLogbook(await loadSnapshot(ports.all)).errors.filter((error) => !before.includes(error));
   if (added.length > 0) {
-    throw new CommandError([`logbook check fails after rebasing volume '${ports.volume}'; nothing was pushed:`, ...added].join("\n"), "refused");
+    throw new CommandError(
+      [`logbook check fails after rebasing volume '${ports.volume}'; nothing was pushed:`, ...added].join("\n"),
+      "refused",
+    );
   }
   verify?.(await loadSnapshot(ports.all));
 }
@@ -65,13 +78,15 @@ export async function rebaseAndCheck(ports: Ports, verify?: RebaseCheck): Promis
 export async function pull(ports: Ports, report: SyncReport, unreachable: Unreachable): Promise<void> {
   const fetched = await ports.git.fetchRemote();
   if (offline(fetched, ports, report, unreachable, "working locally")) return;
-  if (fetched.type !== "ok") throw new CommandError(`cannot get the remote of volume '${ports.volume}': ${describe(fetched)}`, "external");
+  if (fetched.type !== "ok")
+    throw new CommandError(`cannot get the remote of volume '${ports.volume}': ${describe(fetched)}`, "external");
   const forward = await ports.git.pullFastForward();
   if (forward.type === "ok") {
     report.pulled ||= forward.changed;
     return;
   }
-  if (forward.type !== "rejected") throw new CommandError(`cannot pull into volume '${ports.volume}': ${describe(forward)}`, "external");
+  if (forward.type !== "rejected")
+    throw new CommandError(`cannot pull into volume '${ports.volume}': ${describe(forward)}`, "external");
   await rebaseAndCheck(ports);
   report.pulled = true;
 }
@@ -94,9 +109,14 @@ export async function push(
     pushed = await ports.git.push();
     if (offline(pushed, ports, report, unreachable, local)) return;
     if (pushed.type === "rejected") {
-      throw new LogbookError("push-rejected", `the remote of volume '${ports.volume}' rejected the push again; run logbook sync`, { volume: ports.volume });
+      throw new LogbookError(
+        "push-rejected",
+        `the remote of volume '${ports.volume}' rejected the push again; run logbook sync`,
+        { volume: ports.volume },
+      );
     }
   }
-  if (pushed.type !== "ok") throw new CommandError(`cannot push volume '${ports.volume}': ${describe(pushed)}`, "external");
+  if (pushed.type !== "ok")
+    throw new CommandError(`cannot push volume '${ports.volume}': ${describe(pushed)}`, "external");
   report.pushed ||= pushed.changed;
 }

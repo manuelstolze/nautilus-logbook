@@ -38,9 +38,11 @@ export async function syncBeforeRead(ports: VolumePorts, setting: SyncSetting): 
         const snapshot = await loadSnapshot(ports);
         const paths = snapshot.repositories
           .filter((repository) => repository.volume === volume.name)
-          .flatMap((repository) => repository.changes.flatMap((change) =>
-            DOCUMENTS.map((document) => documentFile(repository.name, change.name, document)),
-          ));
+          .flatMap((repository) =>
+            repository.changes.flatMap((change) =>
+              DOCUMENTS.map((document) => documentFile(repository.name, change.name, document)),
+            ),
+          );
         const dirty = await volume.git.isDirty(paths);
         const forward = await volume.git.pullFastForward();
         if (forward.type === "ok") report.pulled ||= forward.changed;

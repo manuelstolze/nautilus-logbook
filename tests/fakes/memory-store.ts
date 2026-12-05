@@ -4,7 +4,14 @@ type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
 type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 import { DOCUMENTS, type DocumentKind } from "../../src/domain/change.ts";
 import { KEY_RECORD_FILE, parseKeyRecord, renderKeyRecord } from "../../src/domain/key-record.ts";
-import type { ChangeFolder, DocumentRead, FolderEntry, RepositoryFolder, RootFolder, Snapshot } from "../../src/domain/snapshot.ts";
+import type {
+  ChangeFolder,
+  DocumentRead,
+  FolderEntry,
+  RepositoryFolder,
+  RootFolder,
+  Snapshot,
+} from "../../src/domain/snapshot.ts";
 
 type FakeChange = {
   documents: Record<DocumentKind, DocumentRead>;
@@ -50,7 +57,9 @@ export class MemoryStore implements ChangeStore {
   /** Sets a repository's key record text, or renders one open range from 1 for a key. */
   setKeyRecord(repository: string, keyOrText: string): this {
     this.addRepository(repository);
-    const text = keyOrText.includes("\n") ? keyOrText : renderKeyRecord({ key: keyOrText, ranges: [{ key: keyOrText, first: 1 }] });
+    const text = keyOrText.includes("\n")
+      ? keyOrText
+      : renderKeyRecord({ key: keyOrText, ranges: [{ key: keyOrText, first: 1 }] });
     this.keyRecords.set(repository, text);
     return this;
   }
@@ -153,12 +162,14 @@ export class MemoryStore implements ChangeStore {
       const empty = DOCUMENTS.every((document) => change.documents[document].type === "missing");
       if (empty && change.extraEntries.length === 0) this.repositories.get(repository)!.delete(folder);
       // As in a volume on disk, a repository folder left empty is removed too.
-      if (this.repositories.get(repository)?.size === 0 && !this.keyRecords.has(repository)) this.repositories.delete(repository);
+      if (this.repositories.get(repository)?.size === 0 && !this.keyRecords.has(repository))
+        this.repositories.delete(repository);
     }
   }
 
   async load(): Promise<Snapshot> {
-    const byName = <T>(entries: Iterable<[string, T]>) => [...entries].sort(([left], [right]) => (left < right ? -1 : 1));
+    const byName = <T>(entries: Iterable<[string, T]>) =>
+      [...entries].sort(([left], [right]) => (left < right ? -1 : 1));
     const repositories = this.changesExists
       ? byName(this.repositories).map(([name, changes]): RepositoryFolder => ({
           volume: this.volumeName,
@@ -167,14 +178,21 @@ export class MemoryStore implements ChangeStore {
           ...this.parsedKeyRecord(name),
         }))
       : [];
-    const rootFolders = "error" in this.rootFolders
-      ? { ...this.rootFolders }
-      : [...this.rootFolders].sort((left, right) => (left.name < right.name ? -1 : 1));
+    const rootFolders =
+      "error" in this.rootFolders
+        ? { ...this.rootFolders }
+        : [...this.rootFolders].sort((left, right) => (left.name < right.name ? -1 : 1));
     return structuredClone({
       root: this.root,
       rootExists: this.rootExists,
       rootFolders,
-      volumes: [{ name: this.volumeName, exists: this.changesExists, isGitRepository: this.changesExists && this.changesIsGitRepository }],
+      volumes: [
+        {
+          name: this.volumeName,
+          exists: this.changesExists,
+          isGitRepository: this.changesExists && this.changesIsGitRepository,
+        },
+      ],
       repositories,
     });
   }
@@ -204,9 +222,10 @@ export class MemoryStore implements ChangeStore {
       name: `${kind}.md`,
       isFile: true,
     }));
-    const entries = change.folderError === null
-      ? [...documents, ...change.extraEntries].sort((left, right) => left.name.localeCompare(right.name))
-      : { error: change.folderError };
+    const entries =
+      change.folderError === null
+        ? [...documents, ...change.extraEntries].sort((left, right) => left.name.localeCompare(right.name))
+        : { error: change.folderError };
     return { name, entries, documents: { ...change.documents } };
   }
 }

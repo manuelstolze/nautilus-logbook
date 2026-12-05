@@ -35,7 +35,10 @@ function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
 test("init without a path fails with usage and changes nothing", async () => {
   const root = await fixture();
   const before = await readdir(outside, { recursive: true });
-  for (const args of [["init", "work"], ["init", "work", "--json"]]) {
+  for (const args of [
+    ["init", "work"],
+    ["init", "work", "--json"],
+  ]) {
     const result = await run(root, args);
     assert.equal(result.status, 1, result.stdout + result.stderr);
     if (args.includes("--json")) {
@@ -66,15 +69,17 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
 
   const listed = await run(root, ["volumes", "--json"]);
   assert.equal(listed.status, 0, listed.stdout + listed.stderr);
-  assert.deepEqual(JSON.parse(listed.stdout), [{
-    name: "work",
-    repositories: 0,
-    changes: 0,
-    is_git_repository: true,
-    has_upstream: false,
-    sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
-    inside_logbook_root: false,
-  }]);
+  assert.deepEqual(JSON.parse(listed.stdout), [
+    {
+      name: "work",
+      repositories: 0,
+      changes: 0,
+      is_git_repository: true,
+      has_upstream: false,
+      sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+      inside_logbook_root: false,
+    },
+  ]);
   assert.ok(!listed.stdout.includes(volume));
   assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
 });
@@ -83,12 +88,18 @@ test("init resolves a relative path against the current directory and stores it 
   const root = await fixture();
   const current = join(outside, "current");
   await mkdir(current);
-  const result = spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), "init", "work", "../data/work"], { cwd: current, encoding: "utf8" });
+  const result = spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), "init", "work", "../data/work"], {
+    cwd: current,
+    encoding: "utf8",
+  });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const volume = resolve(current, "../data/work");
   assert.equal(volume, join(outside, "data", "work"));
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
-  assert.equal(await readFile(join(root, "local", "volumes.toml"), "utf8"), `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
+  assert.equal(
+    await readFile(join(root, "local", "volumes.toml"), "utf8"),
+    `[volumes]\nwork = ${JSON.stringify(volume)}\n`,
+  );
 });
 
 test("volumes reports off from local data without contacting the remote", async () => {
@@ -129,15 +140,17 @@ test("init registers an existing Git repository without changing its history", a
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.equal(git(existing, "rev-parse", "HEAD"), head);
   assert.equal(await readFile(join(existing, "keep.txt"), "utf8"), "keep\n");
-  assert.deepEqual(JSON.parse((await run(root, ["volumes", "--json"])).stdout), [{
-    name: "private",
-    repositories: 0,
-    changes: 0,
-    is_git_repository: true,
-    has_upstream: false,
-    sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
-    inside_logbook_root: false,
-  }]);
+  assert.deepEqual(JSON.parse((await run(root, ["volumes", "--json"])).stdout), [
+    {
+      name: "private",
+      repositories: 0,
+      changes: 0,
+      is_git_repository: true,
+      has_upstream: false,
+      sync: { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null },
+      inside_logbook_root: false,
+    },
+  ]);
 });
 
 test("volumes flags a registered volume inside the Logbook root and still serves it", async () => {
@@ -155,22 +168,56 @@ test("volumes flags a registered volume inside the Logbook root and still serves
   assert.equal(listed.status, 0, listed.stdout + listed.stderr);
   const none = { state: "none", ahead: null, behind: null, last_fetch_seconds_ago: null };
   assert.deepEqual(JSON.parse(listed.stdout), [
-    { name: "outside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: false },
-    { name: "inside", repositories: 0, changes: 0, is_git_repository: true, has_upstream: false, sync: none, inside_logbook_root: true },
+    {
+      name: "outside",
+      repositories: 0,
+      changes: 0,
+      is_git_repository: true,
+      has_upstream: false,
+      sync: none,
+      inside_logbook_root: false,
+    },
+    {
+      name: "inside",
+      repositories: 0,
+      changes: 0,
+      is_git_repository: true,
+      has_upstream: false,
+      sync: none,
+      inside_logbook_root: true,
+    },
   ]);
-  assert.equal((await run(root, ["volumes"])).stdout, [
-    "outside repositories=0 changes=0 git=yes upstream=no",
-    "inside repositories=0 changes=0 git=yes upstream=no",
-    "WARNING: volume inside lies inside the Logbook root; a volume must lie outside it",
-    "",
-  ].join("\n"));
+  assert.equal(
+    (await run(root, ["volumes"])).stdout,
+    [
+      "outside repositories=0 changes=0 git=yes upstream=no",
+      "inside repositories=0 changes=0 git=yes upstream=no",
+      "WARNING: volume inside lies inside the Logbook root; a volume must lie outside it",
+      "",
+    ].join("\n"),
+  );
 
   assert.equal((await run(root, ["key", "add", "INS", "--repo", "inside-repo", "--volume", "inside"])).status, 0);
-  const created = await run(root, ["new", "INS", "--repo", "inside-repo", "--slug", "first", "--title", "First", "--json"]);
+  const created = await run(root, [
+    "new",
+    "INS",
+    "--repo",
+    "inside-repo",
+    "--slug",
+    "first",
+    "--title",
+    "First",
+    "--json",
+  ]);
   assert.equal(created.status, 0, created.stdout + created.stderr);
   assert.equal(JSON.parse(created.stdout).volume, "inside");
-  const records = JSON.parse((await run(root, ["list", "--volume", "inside", "--json"])).stdout) as Array<{ id: string }>;
-  assert.deepEqual(records.map(({ id }) => id), ["INS-0001"]);
+  const records = JSON.parse((await run(root, ["list", "--volume", "inside", "--json"])).stdout) as Array<{
+    id: string;
+  }>;
+  assert.deepEqual(
+    records.map(({ id }) => id),
+    ["INS-0001"],
+  );
 });
 
 test("new requires a volume for two unknown repositories and keeps known repositories in place", async () => {
@@ -183,24 +230,79 @@ test("new requires a volume for two unknown repositories and keeps known reposit
   assert.match(ambiguous.stderr, /registered volumes: work, private/);
 
   assert.equal((await run(root, ["key", "add", "HCF", "--repo", "herdr-config", "--volume", "private"])).status, 0);
-  const first = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "first", "--title", "First", "--volume", "private", "--json"]);
+  const first = await run(root, [
+    "new",
+    "HCF",
+    "--repo",
+    "herdr-config",
+    "--slug",
+    "first",
+    "--title",
+    "First",
+    "--volume",
+    "private",
+    "--json",
+  ]);
   assert.equal(first.status, 0, first.stdout + first.stderr);
   assert.equal(JSON.parse(first.stdout).volume, "private");
 
-  const wrongVolume = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--volume", "work"]);
+  const wrongVolume = await run(root, [
+    "new",
+    "HCF",
+    "--repo",
+    "herdr-config",
+    "--slug",
+    "second",
+    "--title",
+    "Second",
+    "--volume",
+    "work",
+  ]);
   assert.equal(wrongVolume.status, 3, wrongVolume.stdout + wrongVolume.stderr);
   assert.match(wrongVolume.stderr, /belongs to volume 'private'/);
 
-  const second = await run(root, ["new", "HCF", "--repo", "herdr-config", "--slug", "second", "--title", "Second", "--json"]);
+  const second = await run(root, [
+    "new",
+    "HCF",
+    "--repo",
+    "herdr-config",
+    "--slug",
+    "second",
+    "--title",
+    "Second",
+    "--json",
+  ]);
   assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.equal(JSON.parse(second.stdout).volume, "private");
 
   assert.equal((await run(root, ["key", "add", "PIC", "--repo", "pi-config", "--volume", "work"])).status, 0);
-  const work = await run(root, ["new", "PIC", "--repo", "pi-config", "--slug", "first", "--title", "First", "--volume", "work", "--json"]);
+  const work = await run(root, [
+    "new",
+    "PIC",
+    "--repo",
+    "pi-config",
+    "--slug",
+    "first",
+    "--title",
+    "First",
+    "--volume",
+    "work",
+    "--json",
+  ]);
   assert.equal(work.status, 0, work.stdout + work.stderr);
   assert.equal(JSON.parse(work.stdout).volume, "work");
 
-  const next = await run(root, ["next", "PIC", "--repo", "pi-config", "--slug", "second", "--volume", "work", "--json"]);
+  const next = await run(root, [
+    "next",
+    "PIC",
+    "--repo",
+    "pi-config",
+    "--slug",
+    "second",
+    "--volume",
+    "work",
+    "--json",
+  ]);
   assert.equal(next.status, 0, next.stdout + next.stderr);
   assert.deepEqual(JSON.parse(next.stdout), {
     key: "PIC",
@@ -214,10 +316,13 @@ test("new requires a volume for two unknown repositories and keeps known reposit
     repositories: number;
     changes: number;
   }>;
-  assert.deepEqual(volumes.map(({ name, repositories, changes }) => [name, repositories, changes]), [
-    ["work", 1, 1],
-    ["private", 1, 2],
-  ]);
+  assert.deepEqual(
+    volumes.map(({ name, repositories, changes }) => [name, repositories, changes]),
+    [
+      ["work", 1, 1],
+      ["private", 1, 2],
+    ],
+  );
   assert.ok(!JSON.stringify(volumes).includes(root));
 
   const records = JSON.parse((await run(root, ["list", "--json"])).stdout) as Array<{
@@ -225,11 +330,19 @@ test("new requires a volume for two unknown repositories and keeps known reposit
     id: string;
     documents: { spec: { path: string } };
   }>;
-  assert.deepEqual(records.map(({ volume, id, documents }) => [volume, id, documents.spec.path]), [
-    ["private", "HCF-0001", "herdr-config/HCF-0001-first/spec.md"],
-    ["private", "HCF-0002", "herdr-config/HCF-0002-second/spec.md"],
-    ["work", "PIC-0001", "pi-config/PIC-0001-first/spec.md"],
-  ]);
-  const workRecords = JSON.parse((await run(root, ["list", "--volume", "work", "--json"])).stdout) as Array<{ volume: string }>;
-  assert.deepEqual(workRecords.map(({ volume }) => volume), ["work"]);
+  assert.deepEqual(
+    records.map(({ volume, id, documents }) => [volume, id, documents.spec.path]),
+    [
+      ["private", "HCF-0001", "herdr-config/HCF-0001-first/spec.md"],
+      ["private", "HCF-0002", "herdr-config/HCF-0002-second/spec.md"],
+      ["work", "PIC-0001", "pi-config/PIC-0001-first/spec.md"],
+    ],
+  );
+  const workRecords = JSON.parse((await run(root, ["list", "--volume", "work", "--json"])).stdout) as Array<{
+    volume: string;
+  }>;
+  assert.deepEqual(
+    workRecords.map(({ volume }) => volume),
+    ["work"],
+  );
 });

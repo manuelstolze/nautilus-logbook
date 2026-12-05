@@ -23,7 +23,11 @@ function setup(): { store: MemoryStore; git: FakeGit } {
 }
 
 function writeSpec(text: string): (snapshot: Snapshot) => WritePlan {
-  return () => ({ changeId: "NLO-0001", files: [{ path: SPEC, text }], message: "📝 docs(logbook): draft NLO-0001 spec" });
+  return () => ({
+    changeId: "NLO-0001",
+    files: [{ path: SPEC, text }],
+    message: "📝 docs(logbook): draft NLO-0001 spec",
+  });
 }
 
 const NEW_TEXT = "---\nstatus: draft\n---\n\n# New\n";
@@ -44,7 +48,9 @@ describe("write flow", () => {
       "release",
     ]);
     assert.equal(store.text(SPEC), NEW_TEXT);
-    assert.deepEqual(git.commits, [{ id: "commit-1", paths: [SPEC], message: "📝 docs(logbook): draft NLO-0001 spec" }]);
+    assert.deepEqual(git.commits, [
+      { id: "commit-1", paths: [SPEC], message: "📝 docs(logbook): draft NLO-0001 spec" },
+    ]);
     assert.deepEqual(git.remote, ["base", "commit-1"]);
     assert.deepEqual(result, {
       exitCode: 0,
@@ -86,7 +92,10 @@ describe("write flow", () => {
       assert.ok(error instanceof LogbookError);
       assert.equal(error.code, "invalid-document");
       assert.match(String((error.details.errors as string[])[0]), /spec\.md: invalid or missing status/);
-      assert.match(error.message, /^logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: invalid or missing status/);
+      assert.match(
+        error.message,
+        /^logbook check fails after the write in volume 'private'; nothing was changed:\nvolume 'private': .*spec\.md: invalid or missing status/,
+      );
       return true;
     });
     assert.equal(store.text(SPEC), ORIGINAL);
@@ -102,7 +111,10 @@ describe("write flow", () => {
     await assert.rejects(runWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, plan), /missing required document/);
     assert.equal(store.text(created), null);
     const snapshot = await store.load();
-    assert.deepEqual(snapshot.repositories[0].changes.map((change) => change.name), ["NLO-0001-example"]);
+    assert.deepEqual(
+      snapshot.repositories[0].changes.map((change) => change.name),
+      ["NLO-0001-example"],
+    );
   });
 
   test("ignores check errors that were there before the write", async () => {
@@ -141,19 +153,25 @@ describe("write flow", () => {
     assert.equal(git.held, false);
     assert.equal(git.calls.at(-1), "release");
   });
-
 });
 
 describe("key record writes", () => {
   const RECORD = renderKeyRecord({ key: "ABC", ranges: [{ key: "ABC", first: 1 }] });
-  const keyPlan = (text: string) => () => ({ files: [{ path: "demo/repository.toml", text }], message: keyRecordMessage("ABC", "demo") });
+  const keyPlan = (text: string) => () => ({
+    files: [{ path: "demo/repository.toml", text }],
+    message: keyRecordMessage("ABC", "demo"),
+  });
 
   test("commits and pushes a key record without a change ID", async () => {
     const { store, git } = setup();
     store.setKeyRecord("nautilus-logbook", "NLO");
-    const result = await runVolumeWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, keyPlan(RECORD), { volume: "private" });
+    const result = await runVolumeWrite(oneVolume(store, git), DEFAULT_SYNC_SETTING, keyPlan(RECORD), {
+      volume: "private",
+    });
     assert.equal(store.keyRecordText("demo"), RECORD);
-    assert.deepEqual(git.commits, [{ id: "commit-1", paths: ["demo/repository.toml"], message: "🔧 chore(logbook): record key ABC for demo" }]);
+    assert.deepEqual(git.commits, [
+      { id: "commit-1", paths: ["demo/repository.toml"], message: "🔧 chore(logbook): record key ABC for demo" },
+    ]);
     assert.deepEqual(git.remote, ["base", "commit-1"]);
     assert.equal(result.commit, "commit-1");
     assert.deepEqual(result.paths, ["demo/repository.toml"]);
@@ -172,7 +190,10 @@ describe("key record writes", () => {
       /key 'ABC' has overlapping key ranges in more than one repository: private:demo, private:nautilus-logbook/,
     );
     assert.equal(store.keyRecordText("demo"), null);
-    assert.deepEqual((await store.load()).repositories.map((repository) => repository.name), ["nautilus-logbook"]);
+    assert.deepEqual(
+      (await store.load()).repositories.map((repository) => repository.name),
+      ["nautilus-logbook"],
+    );
     assert.deepEqual(git.commits, []);
     assert.deepEqual(git.remote, ["base"]);
   });

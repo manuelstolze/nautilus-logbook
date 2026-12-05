@@ -14,14 +14,19 @@ export async function prerequisites(
   setting: SyncSetting,
   options: { changeId: string; prerequisites: string[] },
 ): Promise<WriteResult> {
-  return runWrite(ports, setting, (snapshot) => {
-    const { record, folder, texts } = changeTexts(snapshot, options.changeId);
-    const index = changeIndex(snapshot);
-    const ids = options.prerequisites.map((id) => currentChangeId(snapshot, id, index));
-    return {
-      changeId: record.id,
-      files: documentFiles(record.repository, folder, setPrerequisites(record.id, texts, ids)),
-      message: prerequisitesMessage(record.id),
-    };
-  }, { changeId: options.changeId });
+  return runWrite(
+    ports,
+    setting,
+    (snapshot) => {
+      const { record, folder, texts } = changeTexts(snapshot, options.changeId);
+      const index = changeIndex(snapshot);
+      const ids = options.prerequisites.map((id) => currentChangeId(snapshot, id, index));
+      return {
+        changeId: record.id,
+        files: documentFiles(record.repository, folder, setPrerequisites(record.id, texts, ids)),
+        message: prerequisitesMessage(record.id),
+      };
+    },
+    { changeId: options.changeId },
+  );
 }

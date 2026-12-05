@@ -50,7 +50,8 @@ export function coreViolations(root: string, path: string, source: string): stri
       }
     }
   }
-  if (/\bimport\s*\(\s*[^"'\s)]/.test(source)) violations.push(`${label}: uses a dynamic import that is not a string literal`);
+  if (/\bimport\s*\(\s*[^"'\s)]/.test(source))
+    violations.push(`${label}: uses a dynamic import that is not a string literal`);
   if (/\brequire\s*\(\s*[^"'\s)]/.test(source)) violations.push(`${label}: uses require with a non-literal argument`);
   for (const word of ["console", "process", "fetch", "WebSocket", "XMLHttpRequest", "EventSource"]) {
     if (new RegExp(`\\b${word}\\b`).test(source)) violations.push(`${label}: uses ${word}`);
@@ -83,13 +84,29 @@ describe("architecture", () => {
       { path: domain, source: 'import "node:fs";\n', expected: '"node:fs"' },
       { path: domain, source: 'import { join } from "node:path";\n', expected: '"node:path"' },
       { path: domain, source: 'import { parse } from "yaml";\n', expected: '"yaml"' },
-      { path: commands, source: 'import { FileStore } from "../adapters/file-store.ts";\n', expected: '"../adapters/file-store.ts"' },
+      {
+        path: commands,
+        source: 'import { FileStore } from "../adapters/file-store.ts";\n',
+        expected: '"../adapters/file-store.ts"',
+      },
       { path: commands, source: 'import type { Stats } from "node:fs";\n', expected: '"node:fs"' },
-      { path: commands, source: 'import type {\n  Options,\n} from "../adapters/cli.ts";\n', expected: '"../adapters/cli.ts"' },
-      { path: domain, source: 'import type { ChangeStore } from "../commands/ports.ts";\n', expected: '"../commands/ports.ts"' },
-      { path: domain, source: 'export { Logbook } from "../../scripts/logbook.ts";\n', expected: '"../../scripts/logbook.ts"' },
+      {
+        path: commands,
+        source: 'import type {\n  Options,\n} from "../adapters/cli.ts";\n',
+        expected: '"../adapters/cli.ts"',
+      },
+      {
+        path: domain,
+        source: 'import type { ChangeStore } from "../commands/ports.ts";\n',
+        expected: '"../commands/ports.ts"',
+      },
+      {
+        path: domain,
+        source: 'export { Logbook } from "../../scripts/logbook.ts";\n',
+        expected: '"../../scripts/logbook.ts"',
+      },
       { path: domain, source: 'const fs = await import("node:fs");\n', expected: '"node:fs"' },
-      { path: domain, source: "const name = \"node:fs\";\nconst fs = await import(name);\n", expected: "dynamic import" },
+      { path: domain, source: 'const name = "node:fs";\nconst fs = await import(name);\n', expected: "dynamic import" },
       { path: domain, source: 'const fs = require("node:fs");\n', expected: '"node:fs"' },
       { path: domain, source: 'console.log("hello");\n', expected: "uses console" },
       { path: commands, source: "const home = process.env.HOME;\n", expected: "uses process" },
@@ -108,7 +125,8 @@ describe("architecture", () => {
 
   test("allows imports inside the core", () => {
     const commands = join(REPO_ROOT, "src/commands/sample.ts");
-    const source = 'import { listChanges } from "../domain/records.ts";\nimport type { ChangeStore } from "./ports.ts";\n';
+    const source =
+      'import { listChanges } from "../domain/records.ts";\nimport type { ChangeStore } from "./ports.ts";\n';
     assert.deepEqual(coreViolations(REPO_ROOT, commands, source), []);
   });
 });
@@ -124,7 +142,9 @@ export function boundaryViolations(root: string, path: string, source: string): 
   if (!label.startsWith("src/") || BOUNDARY_FILES.includes(label)) return [];
   const specifiers = SPECIFIER_PATTERNS.flatMap((pattern) => [...source.matchAll(pattern)].map((match) => match[1]));
   if (!specifiers.some((specifier) => specifier === "node:child_process" || specifier === "child_process")) return [];
-  return [`${label} imports node:child_process but is not a boundary file; inject a port instead, as ${BOUNDARY_SKILL} says`];
+  return [
+    `${label} imports node:child_process but is not a boundary file; inject a port instead, as ${BOUNDARY_SKILL} says`,
+  ];
 }
 
 describe("process boundary", () => {

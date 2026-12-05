@@ -23,7 +23,10 @@ describe("parseTasks", () => {
       "| AC | Check |",
     ].join("\n");
     const tasks = parseTasks(body);
-    assert.deepEqual(tasks.map((task) => task.id), ["T1", "T01"]);
+    assert.deepEqual(
+      tasks.map((task) => task.id),
+      ["T1", "T01"],
+    );
     assert.match(tasks[0].text, /Covers: R1, AC1\n.*Plan: D1\n.*Files: `a.ts`\n.*Check: `npm test`$/);
     assert.match(tasks[1].text, /^- \[x\] \*\*T01\*\* — Second outcome\n.*Covers: R2\n.*Check/);
     assert.doesNotMatch(tasks[1].text, /Verification|AC \| Check/);

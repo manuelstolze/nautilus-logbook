@@ -30,10 +30,16 @@ describe("key records in the file store", () => {
       await put(join(volume, "demo", "ABC-0001-x", "spec.md"), documentText("status: draft"));
       await put(join(volume, "repository.toml"), RECORD);
       const { repositories } = await store.load();
-      assert.deepEqual(repositories.map((repository) => repository.name), ["demo"]);
+      assert.deepEqual(
+        repositories.map((repository) => repository.name),
+        ["demo"],
+      );
       assert.deepEqual(repositories[0].keyRecord, { key: "ABC", ranges: [{ key: "ABC", first: 1 }] });
       assert.equal(repositories[0].keyRecordError, undefined);
-      assert.deepEqual(repositories[0].changes.map((change) => change.name), ["ABC-0001-x"]);
+      assert.deepEqual(
+        repositories[0].changes.map((change) => change.name),
+        ["ABC-0001-x"],
+      );
     });
   });
 
@@ -60,8 +66,14 @@ describe("key records in the file store", () => {
   test("refuses key record paths outside a repository folder and non-document files as documents", async () => {
     await withVolume(async (store) => {
       await assert.rejects(store.writeKeyRecord("../x", RECORD), /not a key record path/);
-      await assert.rejects(store.writeDocuments([{ path: "demo/repository.toml", text: RECORD }]), /not a document path/);
-      await assert.rejects(store.writeDocuments([{ path: "demo/ABC-0001-x/notes.txt", text: "x" }]), /not a document path/);
+      await assert.rejects(
+        store.writeDocuments([{ path: "demo/repository.toml", text: RECORD }]),
+        /not a document path/,
+      );
+      await assert.rejects(
+        store.writeDocuments([{ path: "demo/ABC-0001-x/notes.txt", text: "x" }]),
+        /not a document path/,
+      );
     });
   });
 });
@@ -99,22 +111,29 @@ describe("file-system errors in the file store", () => {
     });
   });
 
-  test("rethrows a folder that restore cannot remove for any reason but being missing or in use", { skip: asRoot }, async () => {
-    await withVolume(async (store, volume) => {
-      await store.writeDocuments([{ path: "demo/ABC-0001-x/spec.md", text: "spec\n" }]);
-      await chmod(join(volume, "demo"), 0o555);
-      try {
-        await assert.rejects(store.restore([{ path: "demo/ABC-0001-x/spec.md", text: null }]), { code: "EACCES" });
-      } finally {
-        await chmod(join(volume, "demo"), 0o755);
-      }
-    });
-  });
+  test(
+    "rethrows a folder that restore cannot remove for any reason but being missing or in use",
+    { skip: asRoot },
+    async () => {
+      await withVolume(async (store, volume) => {
+        await store.writeDocuments([{ path: "demo/ABC-0001-x/spec.md", text: "spec\n" }]);
+        await chmod(join(volume, "demo"), 0o555);
+        try {
+          await assert.rejects(store.restore([{ path: "demo/ABC-0001-x/spec.md", text: null }]), { code: "EACCES" });
+        } finally {
+          await chmod(join(volume, "demo"), 0o755);
+        }
+      });
+    },
+  );
 
   test("still treats missing documents and folders as missing", async () => {
     await withVolume(async (store) => {
       const { volumes, repositories } = await store.load();
-      assert.deepEqual(volumes.map((volume) => volume.exists), [true]);
+      assert.deepEqual(
+        volumes.map((volume) => volume.exists),
+        [true],
+      );
       assert.deepEqual(repositories, []);
       const missing = await new FileStore(join(store.root, "nowhere"), null, null).load();
       assert.equal(missing.rootExists, false);

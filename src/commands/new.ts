@@ -8,10 +8,21 @@ import { selectRepositoryVolume } from "./volume-selection.ts";
 import type { SyncSetting } from "./sync.ts";
 import { runWrite, type WriteResult } from "./write-flow.ts";
 
-export type NewOptions = { key: string; repository: string; slug: string; title?: string; ticket?: string; volume?: string };
+export type NewOptions = {
+  key: string;
+  repository: string;
+  slug: string;
+  title?: string;
+  ticket?: string;
+  volume?: string;
+};
 
 /** Creates the next change of a repository with a key record, in its volume. */
-export async function createChange(ports: VolumePorts, setting: SyncSetting, options: NewOptions): Promise<WriteResult> {
+export async function createChange(
+  ports: VolumePorts,
+  setting: SyncSetting,
+  options: NewOptions,
+): Promise<WriteResult> {
   const { key, repository, slug, title, ticket, volume: requestedVolume } = options;
   requireKey(key);
   requireRepositoryId(repository);

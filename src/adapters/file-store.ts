@@ -122,11 +122,13 @@ export class FileStore implements ChangeStore {
     snapshot.rootFolders = await this.rootFolders();
     if (this.volumeRoot === null || this.volumeName === null) return snapshot;
     const exists = await isDirectory(this.volumeRoot);
-    snapshot.volumes = [{
-      name: this.volumeName,
-      exists,
-      isGitRepository: exists && (await this.isGitRepository()),
-    }];
+    snapshot.volumes = [
+      {
+        name: this.volumeName,
+        exists,
+        isGitRepository: exists && (await this.isGitRepository()),
+      },
+    ];
     if (exists) snapshot.repositories = await this.repositories(this.volumeRoot, this.volumeName);
     return snapshot;
   }
@@ -174,7 +176,8 @@ export class FileStore implements ChangeStore {
         try {
           await rmdir(folder);
         } catch (error) {
-          if (isMissingFile(error) || ["ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) break;
+          if (isMissingFile(error) || ["ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? ""))
+            break;
           throw error;
         }
       }

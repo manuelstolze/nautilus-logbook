@@ -16,7 +16,12 @@ async function withRemote(run: (setup: Setup) => Promise<void>): Promise<void> {
   const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
   try {
     const remote = await bareRemote(outside);
-    await run({ outside, remote, a: cloneRemote(remote, join(outside, "a")), b: cloneRemote(remote, join(outside, "b")) });
+    await run({
+      outside,
+      remote,
+      a: cloneRemote(remote, join(outside, "a")),
+      b: cloneRemote(remote, join(outside, "b")),
+    });
   } finally {
     await rm(outside, { recursive: true, force: true });
   }
@@ -40,7 +45,10 @@ describe("GitCli", () => {
       const result = await adapter.commit(["repo/ABC-0001-x/spec.md"], "📝 docs(logbook): draft ABC-0001 spec");
       assert.equal(result.type, "ok");
       assert.equal(result.type === "ok" && result.commit, git(a, "rev-parse", "HEAD"));
-      assert.equal(git(a, "show", "--name-only", "--format=%s", "HEAD"), "📝 docs(logbook): draft ABC-0001 spec\n\nrepo/ABC-0001-x/spec.md");
+      assert.equal(
+        git(a, "show", "--name-only", "--format=%s", "HEAD"),
+        "📝 docs(logbook): draft ABC-0001 spec\n\nrepo/ABC-0001-x/spec.md",
+      );
       assert.equal(git(a, "status", "--porcelain", "--untracked-files=all"), "A  other.md\n?? repo/ABC-0001-x/plan.md");
     });
   });
@@ -51,7 +59,10 @@ describe("GitCli", () => {
       const before = git(a, "rev-parse", "HEAD");
       await put(join(a, "repo/ABC-0001-x/spec.md"), "claimed\n");
       const adapter = new GitCli(a);
-      assert.equal((await adapter.commit(["repo/ABC-0001-x/spec.md"], "🔧 chore(logbook): claim ABC-0001 on laptop-1")).type, "ok");
+      assert.equal(
+        (await adapter.commit(["repo/ABC-0001-x/spec.md"], "🔧 chore(logbook): claim ABC-0001 on laptop-1")).type,
+        "ok",
+      );
       assert.deepEqual(await adapter.undoLastCommit(), { type: "ok", changed: true });
       assert.equal(git(a, "rev-parse", "HEAD"), before);
       assert.equal(await readFile(join(a, "repo/ABC-0001-x/spec.md"), "utf8"), "before\n");
@@ -217,7 +228,10 @@ describe("GitCli", () => {
       const env = new GitCli(a).environment();
       assert.equal(env.GIT_TERMINAL_PROMPT, "0");
       assert.equal(env.GIT_SSH_COMMAND, "ssh -o BatchMode=yes");
-      assert.equal(new GitCli(a, { env: { ...process.env, GIT_SSH_COMMAND: "my-ssh" } }).environment().GIT_SSH_COMMAND, "my-ssh");
+      assert.equal(
+        new GitCli(a, { env: { ...process.env, GIT_SSH_COMMAND: "my-ssh" } }).environment().GIT_SSH_COMMAND,
+        "my-ssh",
+      );
 
       // A fake ssh on the PATH records how Git calls it.
       const bin = join(outside, "bin");
@@ -234,7 +248,10 @@ describe("GitCli", () => {
   test("stops a command after the timeout", async () => {
     await withRemote(async ({ a }) => {
       git(a, "remote", "set-url", "origin", "ssh://git@example.invalid/x.git");
-      const adapter = new GitCli(a, { timeoutSeconds: 1, env: { ...process.env, GIT_SSH_COMMAND: "sh -c 'sleep 30'" } });
+      const adapter = new GitCli(a, {
+        timeoutSeconds: 1,
+        env: { ...process.env, GIT_SSH_COMMAND: "sh -c 'sleep 30'" },
+      });
       const started = Date.now();
       assert.deepEqual(await adapter.fetchRemote(), { type: "timeout" });
       assert.ok(Date.now() - started < 10_000);

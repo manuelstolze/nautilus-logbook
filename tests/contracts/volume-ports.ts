@@ -9,7 +9,10 @@ import type { VolumePorts } from "../../src/commands/ports.ts";
 export type VolumePortsSubject = { ports: VolumePorts; close(): Promise<void> };
 
 /** Runs the one-volume contract against the port sets that `open` builds, with or without Git in the volume. */
-export function volumePortsContract(name: string, open: (isGitRepository: boolean) => Promise<VolumePortsSubject>): void {
+export function volumePortsContract(
+  name: string,
+  open: (isGitRepository: boolean) => Promise<VolumePortsSubject>,
+): void {
   describe(`one-volume ports contract: ${name}`, () => {
     for (const isGitRepository of [true, false]) {
       test(`the store and Git agree that the volume ${isGitRepository ? "is" : "is not"} a Git repository`, async () => {

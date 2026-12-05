@@ -27,16 +27,24 @@ export type KeyAddResult = {
  * highest number ever used with it.
  */
 function newRecord(snapshot: Snapshot, key: string, repository: string, volume: string, reuse: boolean): KeyRecord {
-  const existing = snapshot.repositories.find((folder) => folder.name === repository && (folder.keyRecord || folder.keyRecordError));
+  const existing = snapshot.repositories.find(
+    (folder) => folder.name === repository && (folder.keyRecord || folder.keyRecordError),
+  );
   if (existing) {
     const current = existing.keyRecord === undefined ? "a malformed key record" : `key '${existing.keyRecord.key}'`;
-    throw new CommandError(`repository '${repository}' already has a key record with ${current}; change its key with: logbook key change <KEY> --repo ${repository}`, "refused");
+    throw new CommandError(
+      `repository '${repository}' already has a key record with ${current}; change its key with: logbook key change <KEY> --repo ${repository}`,
+      "refused",
+    );
   }
   requireFreeKey(snapshot, key, repository, reuse);
   const used = folderKeys(snapshot, repository, volume);
   const others = [...used.keys()].filter((usedKey) => usedKey !== key);
   if (others.length > 0) {
-    throw new CommandError(`the change folders of repository '${repository}' use key ${others.map((other) => `'${other}'`).join(", ")}; record that key`, "refused");
+    throw new CommandError(
+      `the change folders of repository '${repository}' use key ${others.map((other) => `'${other}'`).join(", ")}; record that key`,
+      "refused",
+    );
   }
   const former = keyHolders(snapshot, key, repository).former.length > 0;
   const first = used.get(key) ?? (former ? Number(nextChangeId(snapshot, key).slice(-4)) : 1);
@@ -57,7 +65,10 @@ export async function addKey(ports: VolumePorts, setting: SyncSetting, options: 
     setting,
     (current) => {
       record = newRecord(current, key, repository, volume.name, options.reuse === true);
-      return { files: [{ path: `${repository}/${KEY_RECORD_FILE}`, text: renderKeyRecord(record) }], message: keyRecordMessage(key, repository) };
+      return {
+        files: [{ path: `${repository}/${KEY_RECORD_FILE}`, text: renderKeyRecord(record) }],
+        message: keyRecordMessage(key, repository),
+      };
     },
     { volume: volume.name },
   );

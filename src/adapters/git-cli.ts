@@ -54,7 +54,12 @@ export class GitCli implements ChangesGit {
     this.timeoutSeconds = options.timeoutSeconds ?? 60;
     this.lockPollMilliseconds = options.lockPollMilliseconds ?? 100;
     const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
-    for (const name of ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"]) {
+    for (const name of [
+      "GIT_INDEX_FILE",
+      "GIT_OBJECT_DIRECTORY",
+      "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+      "GIT_NAMESPACE",
+    ]) {
       delete env[name];
     }
     this.env = {
@@ -147,7 +152,12 @@ export class GitCli implements ChangesGit {
     if (paths.length === 0) return [];
     const result = this.run(["status", "--porcelain=v1", "-z", "--untracked-files=all", "--", ...paths]);
     if (result.status !== 0) throw new Error(`git status failed in this volume: ${lastLine(result.stderr)}`);
-    const dirty = new Set(result.stdout.split("\0").filter((entry) => entry.length > 3).map((entry) => entry.slice(3)));
+    const dirty = new Set(
+      result.stdout
+        .split("\0")
+        .filter((entry) => entry.length > 3)
+        .map((entry) => entry.slice(3)),
+    );
     return paths.filter((path) => dirty.has(path));
   }
 
@@ -178,7 +188,8 @@ export class GitCli implements ChangesGit {
     const result = this.run(["merge", "--ff-only", "--quiet", "@{upstream}"]);
     if (result.status === 0) return { type: "ok", changed: this.ok(["rev-parse", "HEAD"]) !== before };
     const ancestor = (from: string, to: string) => this.run(["merge-base", "--is-ancestor", from, to]).status === 0;
-    if (before !== null && !ancestor("HEAD", "@{upstream}") && !ancestor("@{upstream}", "HEAD")) return { type: "rejected" };
+    if (before !== null && !ancestor("HEAD", "@{upstream}") && !ancestor("@{upstream}", "HEAD"))
+      return { type: "rejected" };
     return { type: "failed", message: lastLine(result.stderr) };
   }
 
@@ -186,7 +197,8 @@ export class GitCli implements ChangesGit {
     const result = this.run(["rebase", "--quiet", "@{upstream}"]);
     if (result.status === 0) return { type: "ok", changed: true };
     const gitDir = this.gitDir();
-    if (gitDir && (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply")))) return { type: "conflict" };
+    if (gitDir && (existsSync(join(gitDir, "rebase-merge")) || existsSync(join(gitDir, "rebase-apply"))))
+      return { type: "conflict" };
     return { type: "failed", message: lastLine(result.stderr) };
   }
 

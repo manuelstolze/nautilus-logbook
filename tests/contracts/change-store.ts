@@ -43,7 +43,11 @@ export function changeStoreContract(name: string, open: () => Promise<ChangeStor
                   { name: "plan.md", isFile: true },
                   { name: "spec.md", isFile: true },
                 ],
-                documents: { spec: { type: "text", text: SPEC }, plan: { type: "text", text: PLAN }, tasks: { type: "missing" } },
+                documents: {
+                  spec: { type: "text", text: SPEC },
+                  plan: { type: "text", text: PLAN },
+                  tasks: { type: "missing" },
+                },
               },
             ],
           },
@@ -55,7 +59,12 @@ export function changeStoreContract(name: string, open: () => Promise<ChangeStor
       await using(open, async (store) => {
         assert.equal(await store.writeKeyRecord("demo", RECORD), "demo/repository.toml");
         assert.deepEqual((await store.load()).repositories, [
-          { volume: "private", name: "demo", changes: [], keyRecord: { key: "ABC", ranges: [{ key: "ABC", first: 1 }] } },
+          {
+            volume: "private",
+            name: "demo",
+            changes: [],
+            keyRecord: { key: "ABC", ranges: [{ key: "ABC", first: 1 }] },
+          },
         ]);
       });
     });
@@ -103,7 +112,10 @@ const SPEC = "---\nstatus: draft\n---\n\n# Specification: X\n";
 const PLAN = "---\nstatus: draft\n---\n\n# Plan: X\n";
 const RECORD = 'key = "ABC"\n\n[[ranges]]\nkey = "ABC"\nfirst = 1\n';
 
-async function using(open: () => Promise<ChangeStoreSubject>, run: (store: ChangeStore) => Promise<void>): Promise<void> {
+async function using(
+  open: () => Promise<ChangeStoreSubject>,
+  run: (store: ChangeStore) => Promise<void>,
+): Promise<void> {
   const subject = await open();
   try {
     await run(subject.store);

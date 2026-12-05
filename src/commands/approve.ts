@@ -11,13 +11,18 @@ export type ApproveOptions = { changeId: string; documents: string[]; date: stri
  * states that the change owner approved; the command cannot check that.
  */
 export async function approve(ports: WritePorts, setting: SyncSetting, options: ApproveOptions): Promise<WriteResult> {
-  return runWrite(ports, setting, (snapshot) => {
-    const { record, folder, texts } = changeTexts(snapshot, options.changeId);
-    const approved = approveDocuments(record.id, texts, options.documents, options.date);
-    return {
-      changeId: record.id,
-      files: documentFiles(record.repository, folder, approved),
-      message: approveMessage(record.id, approved.tasks === undefined ? "spec plan" : "tasks"),
-    };
-  }, { changeId: options.changeId });
+  return runWrite(
+    ports,
+    setting,
+    (snapshot) => {
+      const { record, folder, texts } = changeTexts(snapshot, options.changeId);
+      const approved = approveDocuments(record.id, texts, options.documents, options.date);
+      return {
+        changeId: record.id,
+        files: documentFiles(record.repository, folder, approved),
+        message: approveMessage(record.id, approved.tasks === undefined ? "spec plan" : "tasks"),
+      };
+    },
+    { changeId: options.changeId },
+  );
 }

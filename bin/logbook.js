@@ -30,7 +30,11 @@ export function minimumNodeVersion(range) {
  */
 export function atLeast(running, minimum) {
   /** @param {string} version */
-  const parts = (version) => version.split("-")[0].split(".").map((part) => Number(part) || 0);
+  const parts = (version) =>
+    version
+      .split("-")[0]
+      .split(".")
+      .map((part) => Number(part) || 0);
   const have = parts(running);
   const need = parts(minimum);
   for (let index = 0; index < 3; index += 1) {

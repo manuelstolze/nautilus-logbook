@@ -74,10 +74,13 @@ function implementationErrors(values: Record<string, string>): string[] {
 type Documents = Partial<Record<DocumentKind, string>>;
 
 function folder(name: string, documents: Documents = { spec: "status: draft", plan: "status: draft" }): ChangeFolder {
-  const read = (kind: DocumentKind): DocumentRead => (documents[kind] === undefined ? { type: "missing" } : text(documents[kind]));
+  const read = (kind: DocumentKind): DocumentRead =>
+    documents[kind] === undefined ? { type: "missing" } : text(documents[kind]);
   return {
     name,
-    entries: Object.keys(documents).sort().map((kind) => ({ name: `${kind}.md`, isFile: true })),
+    entries: Object.keys(documents)
+      .sort()
+      .map((kind) => ({ name: `${kind}.md`, isFile: true })),
     documents: { spec: read("spec"), plan: read("plan"), tasks: read("tasks") },
   };
 }
@@ -90,7 +93,10 @@ function snapshot(repositories: Record<string, ChangeFolder[]>): Snapshot {
     rootFolders: [],
     volumes: [{ name: "private", exists: true, isGitRepository: true }],
     repositories: Object.entries(repositories).map(([name, changes]) => {
-      const key = changes.map((change) => /^([A-Z][A-Z0-9]{2,4})-/.exec(change.name)?.[1]).filter(Boolean).sort()[0];
+      const key = changes
+        .map((change) => /^([A-Z][A-Z0-9]{2,4})-/.exec(change.name)?.[1])
+        .filter(Boolean)
+        .sort()[0];
       return { volume: "private", name, changes, ...(key ? { keyRecord: { key, ranges: [{ key, first: 1 }] } } : {}) };
     }),
   };
@@ -119,7 +125,10 @@ describe("frontmatter", () => {
   });
 
   test("reports lines without a colon, invalid keys, empty values, and duplicates", () => {
-    const result = parseFrontmatter(LABEL, "---\nno colon\nBad_Key: x\n9key: x\nempty:\nstatus: draft\nstatus: done\n---\n");
+    const result = parseFrontmatter(
+      LABEL,
+      "---\nno colon\nBad_Key: x\n9key: x\nempty:\nstatus: draft\nstatus: done\n---\n",
+    );
     assert.deepEqual(result.errors, [
       `${LABEL}:2: expected a key: value line`,
       `${LABEL}:3: invalid frontmatter field`,
@@ -152,7 +161,12 @@ describe("implementation fields", () => {
   const remote = "https://example.com/a.git";
 
   test("accepts each remote form with a branch", () => {
-    for (const form of [remote, "ssh://example.com/a.git", "ssh://git@example.com/a.git", "git@example.com:team/a.git"]) {
+    for (const form of [
+      remote,
+      "ssh://example.com/a.git",
+      "ssh://git@example.com/a.git",
+      "git@example.com:team/a.git",
+    ]) {
       assert.deepEqual(implementationErrors({ remote: form, branch: "main" }), [], form);
     }
   });
@@ -198,25 +212,33 @@ describe("implementation fields", () => {
 
   test("accepts only yes for review requests", () => {
     assert.deepEqual(implementationErrors({ "review-request": "yes" }), []);
-    assert.deepEqual(implementationErrors({ "review-request": "no" }), [
-      `${LABEL}: review-request must be yes: no`,
-    ]);
+    assert.deepEqual(implementationErrors({ "review-request": "no" }), [`${LABEL}: review-request must be yes: no`]);
   });
 
   test("allows the harness type only in spec.md", () => {
     assert.deepEqual(validate("spec", "status: draft\nharness-type: pi"), []);
     for (const kind of ["plan", "tasks"] as const) {
-      assert.deepEqual(validate(kind, "status: draft\nharness-type: pi"), [`${LABEL}: unknown frontmatter field 'harness-type'`], kind);
+      assert.deepEqual(
+        validate(kind, "status: draft\nharness-type: pi"),
+        [`${LABEL}: unknown frontmatter field 'harness-type'`],
+        kind,
+      );
     }
   });
 
   test("pairs the merge request with its status, remote, and branch", () => {
-    assert.deepEqual(implementationErrors({ "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
-      `${LABEL}: merge-request requires remote and branch`,
-    ]);
-    assert.deepEqual(implementationErrors({ branch: "main", "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }), [
-      `${LABEL}: merge-request requires remote and branch`,
-    ]);
+    assert.deepEqual(
+      implementationErrors({ "merge-request": "https://example.com/mr/1", "merge-request-status": "open" }),
+      [`${LABEL}: merge-request requires remote and branch`],
+    );
+    assert.deepEqual(
+      implementationErrors({
+        branch: "main",
+        "merge-request": "https://example.com/mr/1",
+        "merge-request-status": "open",
+      }),
+      [`${LABEL}: merge-request requires remote and branch`],
+    );
     assert.deepEqual(implementationErrors({ remote, branch: "main", "merge-request": "https://example.com/mr/1" }), [
       `${LABEL}: merge-request requires merge-request-status`,
     ]);
@@ -281,25 +303,40 @@ describe("implementation fields", () => {
 
 describe("prerequisites and workflow fields", () => {
   const SPEC = "volume 'private': repo/ABC-0001-x/spec.md";
-  const errorsOf = (frontmatter: string) => changeErrors({ spec: `status: draft\n${frontmatter}`, plan: "status: draft" });
+  const errorsOf = (frontmatter: string) =>
+    changeErrors({ spec: `status: draft\n${frontmatter}`, plan: "status: draft" });
   const other = folder("ABC-0002-y");
 
   test("reports each wrong prerequisite with its own error", () => {
     assert.deepEqual(errorsOf("prerequisites: nlo-1"), [
       `${SPEC}: prerequisite 'nlo-1' is not a change ID (expected <KEY>-<NNNN>, separated by a comma and a space)`,
     ]);
-    const twice = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002, ABC-0002", plan: "status: draft" }), other] }));
+    const twice = checkLogbook(
+      snapshot({
+        repo: [
+          folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002, ABC-0002", plan: "status: draft" }),
+          other,
+        ],
+      }),
+    );
     assert.deepEqual(twice.errors, [`${SPEC}: prerequisite 'ABC-0002' is listed twice`]);
     assert.deepEqual(errorsOf("prerequisites: ABC-0001"), [`${SPEC}: prerequisite 'ABC-0001' is the change itself`]);
   });
 
   test("accepts a prerequisite that is another change", () => {
-    const result = checkLogbook(snapshot({ repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), other] }));
+    const result = checkLogbook(
+      snapshot({
+        repo: [folder("ABC-0001-x", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), other],
+      }),
+    );
     assert.deepEqual(result.errors, []);
   });
 
   test("checks queue and machine workflow fields", () => {
-    assert.deepEqual(validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home\ntarget-machine: laptop-2"), []);
+    assert.deepEqual(
+      validate("spec", "status: draft\nqueued: yes\nclaimed-by: laptop-1.home\ntarget-machine: laptop-2"),
+      [],
+    );
     assert.deepEqual(validate("spec", "status: draft\nqueued: no"), [`${LABEL}: queued must be yes`]);
     const machine = `${LABEL}: claimed-by must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
     for (const name of ["Laptop_1", "a".repeat(64), "-laptop", ".laptop"]) {
@@ -309,7 +346,9 @@ describe("prerequisites and workflow fields", () => {
 
     const targetMachine = `${LABEL}: target-machine must be lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters`;
     assert.deepEqual(validate("spec", "status: draft\nqueued: yes\ntarget-machine: Laptop_1"), [targetMachine]);
-    assert.deepEqual(validate("spec", "status: draft\ntarget-machine: laptop-1"), [`${LABEL}: target-machine requires queued: yes`]);
+    assert.deepEqual(validate("spec", "status: draft\ntarget-machine: laptop-1"), [
+      `${LABEL}: target-machine requires queued: yes`,
+    ]);
     assert.deepEqual(validate("spec", `status: draft\nqueued: yes\ntarget-machine: ${"a".repeat(63)}`), []);
   });
 
@@ -318,24 +357,32 @@ describe("prerequisites and workflow fields", () => {
       `${LABEL}: unknown frontmatter field 'queued'`,
       `${LABEL}: unknown frontmatter field 'target-machine'`,
     ]);
-    assert.deepEqual(validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1\ntarget-machine: laptop-1"), [
-      `${LABEL}: unknown frontmatter field 'prerequisites'`,
-      `${LABEL}: unknown frontmatter field 'claimed-by'`,
-      `${LABEL}: unknown frontmatter field 'target-machine'`,
-    ]);
+    assert.deepEqual(
+      validate("tasks", "status: draft\nprerequisites: ABC-0002\nclaimed-by: laptop-1\ntarget-machine: laptop-1"),
+      [
+        `${LABEL}: unknown frontmatter field 'prerequisites'`,
+        `${LABEL}: unknown frontmatter field 'claimed-by'`,
+        `${LABEL}: unknown frontmatter field 'target-machine'`,
+      ],
+    );
   });
 
   const graph = (prerequisites: Record<string, string>) =>
     checkLogbook(
       snapshot({
         repo: Object.entries(prerequisites).map(([name, value]) =>
-          folder(name, { spec: value ? `status: draft\nprerequisites: ${value}` : "status: draft", plan: "status: draft" }),
+          folder(name, {
+            spec: value ? `status: draft\nprerequisites: ${value}` : "status: draft",
+            plan: "status: draft",
+          }),
         ),
       }),
     ).errors;
 
   test("reports a prerequisite that no change has", () => {
-    assert.deepEqual(errorsOf("prerequisites: NLO-9999"), [`${SPEC}: prerequisite 'NLO-9999' is not a change in the Logbook`]);
+    assert.deepEqual(errorsOf("prerequisites: NLO-9999"), [
+      `${SPEC}: prerequisite 'NLO-9999' is not a change in the Logbook`,
+    ]);
   });
 
   test("reports each cycle once with its changes in order", () => {
@@ -405,13 +452,17 @@ describe("statuses, approval, and reasons", () => {
       changeErrors({ spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-02" }),
       ["volume 'private': specification and plan approval dates differ in repo/ABC-0001-x"],
     );
-    assert.deepEqual(changeErrors({ spec: "status: abandoned\nreason: x", plan: "status: approved\napproved: 2026-11-01" }), []);
+    assert.deepEqual(
+      changeErrors({ spec: "status: abandoned\nreason: x", plan: "status: approved\napproved: 2026-11-01" }),
+      [],
+    );
   });
 
   test("requires an approved specification and plan for an approved task list", () => {
-    assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: approved\napproved: 2026-11-01" }), [
-      "volume 'private': task list requires an approved specification and plan in repo/ABC-0001-x",
-    ]);
+    assert.deepEqual(
+      changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: approved\napproved: 2026-11-01" }),
+      ["volume 'private': task list requires an approved specification and plan in repo/ABC-0001-x"],
+    );
     assert.deepEqual(changeErrors({ spec: "status: draft", plan: "status: draft", tasks: "status: draft" }), []);
     const approved = { spec: "status: approved\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
     assert.deepEqual(changeErrors({ ...approved, tasks: "status: draft" }), []);
@@ -419,7 +470,9 @@ describe("statuses, approval, and reasons", () => {
 
   test("requires an approved task list for done", () => {
     const done = { spec: "status: done\napproved: 2026-11-01", plan: "status: approved\napproved: 2026-11-01" };
-    assert.deepEqual(changeErrors(done), ["volume 'private': done specification requires an approved task list in repo/ABC-0001-x"]);
+    assert.deepEqual(changeErrors(done), [
+      "volume 'private': done specification requires an approved task list in repo/ABC-0001-x",
+    ]);
     assert.deepEqual(changeErrors({ ...done, tasks: "status: draft" }), [
       "volume 'private': done specification requires an approved task list in repo/ABC-0001-x",
     ]);
@@ -431,9 +484,15 @@ describe("tickets, keys, change IDs, and folders", () => {
   test("checks the ticket form only in the specification", () => {
     assert.deepEqual(validate("spec", "status: draft\nticket: ABC-12"), []);
     for (const ticket of ["abc-12", "ABC12", "1BC-12", "ABC-"]) {
-      assert.deepEqual(validate("spec", `status: draft\nticket: ${ticket}`), [`${LABEL}: ticket must look like ABC-123`], ticket);
+      assert.deepEqual(
+        validate("spec", `status: draft\nticket: ${ticket}`),
+        [`${LABEL}: ticket must look like ABC-123`],
+        ticket,
+      );
     }
-    assert.deepEqual(validate("tasks", "status: draft\nticket: ABC-12"), [`${LABEL}: unknown frontmatter field 'ticket'`]);
+    assert.deepEqual(validate("tasks", "status: draft\nticket: ABC-12"), [
+      `${LABEL}: unknown frontmatter field 'ticket'`,
+    ]);
   });
 
   test("matches keys, change IDs, and change folder names", () => {
@@ -467,7 +526,9 @@ describe("tickets, keys, change IDs, and folders", () => {
   });
 
   test("reports missing required documents", () => {
-    assert.deepEqual(changeErrors({ plan: "status: draft" }), ["volume 'private': missing required document: repo/ABC-0001-x/spec.md"]);
+    assert.deepEqual(changeErrors({ plan: "status: draft" }), [
+      "volume 'private': missing required document: repo/ABC-0001-x/spec.md",
+    ]);
   });
 
   test("reports duplicate change IDs in two repository folders", () => {
@@ -486,7 +547,8 @@ describe("tickets, keys, change IDs, and folders", () => {
 describe("key records in check", () => {
   test("reports a repository folder without a key record and a malformed key record", () => {
     const logbook = recorded({ plain: [folder("ABC-0001-x")], broken: [] }, {});
-    logbook.repositories.find((repository) => repository.name === "broken")!.keyRecordError = "the record has no key range";
+    logbook.repositories.find((repository) => repository.name === "broken")!.keyRecordError =
+      "the record has no key range";
     assert.deepEqual(checkLogbook(logbook).errors, [
       "volume 'private': repository folder 'plain' has no key record; add one with: logbook key add <KEY> --repo plain",
       "volume 'private': invalid key record broken/repository.toml: the record has no key range",
@@ -494,20 +556,38 @@ describe("key records in check", () => {
   });
 
   test("reports one key with overlapping key ranges in two repositories", () => {
-    const logbook = recorded({ "repo-a": [], "repo-b": [] }, {
-      "repo-a": openRecord("ABC"),
-      "repo-b": { key: "XYZ", ranges: [{ key: "ABC", first: 4, last: 6 }, { key: "XYZ", first: 1 }] },
-    });
+    const logbook = recorded(
+      { "repo-a": [], "repo-b": [] },
+      {
+        "repo-a": openRecord("ABC"),
+        "repo-b": {
+          key: "XYZ",
+          ranges: [
+            { key: "ABC", first: 4, last: 6 },
+            { key: "XYZ", first: 1 },
+          ],
+        },
+      },
+    );
     assert.deepEqual(checkLogbook(logbook).errors, [
       "volume private: key 'ABC' has overlapping key ranges in more than one repository: private:repo-a, private:repo-b",
     ]);
   });
 
   test("accepts ranges of one key that do not overlap", () => {
-    const logbook = recorded({ "repo-a": [folder("ABC-0001-x")], "repo-b": [folder("ABC-0004-y")] }, {
-      "repo-a": { key: "NEW", ranges: [{ key: "ABC", first: 1, last: 3 }, { key: "NEW", first: 1 }] },
-      "repo-b": openRecord("ABC", 4),
-    });
+    const logbook = recorded(
+      { "repo-a": [folder("ABC-0001-x")], "repo-b": [folder("ABC-0004-y")] },
+      {
+        "repo-a": {
+          key: "NEW",
+          ranges: [
+            { key: "ABC", first: 1, last: 3 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+        "repo-b": openRecord("ABC", 4),
+      },
+    );
     assert.deepEqual(checkLogbook(logbook).errors, []);
   });
 
@@ -520,13 +600,20 @@ describe("key records in check", () => {
   });
 
   test("passes a volume where every repository has a valid key record", () => {
-    const logbook = recorded({ demo: [folder("ABC-0001-x")], empty: [] }, { demo: openRecord("ABC"), empty: openRecord("EMP") });
+    const logbook = recorded(
+      { demo: [folder("ABC-0001-x")], empty: [] },
+      { demo: openRecord("ABC"), empty: openRecord("EMP") },
+    );
     assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
   });
 });
 
 /** A snapshot whose repositories have these key records, by repository name. */
-function recorded(repositories: Record<string, ChangeFolder[]>, records: Record<string, KeyRecord>, volume = "private"): Snapshot {
+function recorded(
+  repositories: Record<string, ChangeFolder[]>,
+  records: Record<string, KeyRecord>,
+  volume = "private",
+): Snapshot {
   const logbook = snapshot(repositories);
   for (const repository of logbook.repositories) {
     repository.volume = volume;
@@ -557,10 +644,19 @@ describe("next change IDs", () => {
   test("starts at 1 or at an open range's first number, and after a closed range's last number", () => {
     assert.equal(nextChangeId(recorded({ demo: [] }, { demo: openRecord("ABC") }), "ABC", "demo"), "ABC-0001");
     assert.equal(nextChangeId(recorded({ demo: [] }, { demo: openRecord("ABC", 3) }), "ABC", "demo"), "ABC-0003");
-    const closed = recorded({ old: [], demo: [] }, {
-      old: { key: "NEW", ranges: [{ key: "ABC", first: 1, last: 8 }, { key: "NEW", first: 1 }] },
-      demo: openRecord("ABC", 9),
-    });
+    const closed = recorded(
+      { old: [], demo: [] },
+      {
+        old: {
+          key: "NEW",
+          ranges: [
+            { key: "ABC", first: 1, last: 8 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+        demo: openRecord("ABC", 9),
+      },
+    );
     assert.equal(nextChangeId(closed, "ABC", "demo"), "ABC-0009");
   });
 
@@ -583,7 +679,15 @@ describe("current and former change IDs", () => {
   const changed = (): Snapshot =>
     recorded(
       { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
-      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+      {
+        demo: {
+          key: "XYZ",
+          ranges: [
+            { key: "ABC", first: 1, last: 2 },
+            { key: "XYZ", first: 1 },
+          ],
+        },
+      },
     );
 
   test("derive the current ID from the current key and the former IDs from the other ranges, oldest first", () => {
@@ -591,7 +695,17 @@ describe("current and former change IDs", () => {
     assert.equal(currentIdOf(demo, "ABC", 1), "XYZ-0001");
     assert.deepEqual(formerIdsOf(demo, "ABC", 1), ["ABC-0001"]);
     assert.deepEqual(changeIdsOf(demo, demo.changes[2]), { current: "XYZ-0003", former: [] });
-    const twice = { ...demo, keyRecord: { key: "DEF", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1, last: 3 }, { key: "DEF", first: 1 }] } };
+    const twice = {
+      ...demo,
+      keyRecord: {
+        key: "DEF",
+        ranges: [
+          { key: "ABC", first: 1, last: 2 },
+          { key: "XYZ", first: 1, last: 3 },
+          { key: "DEF", first: 1 },
+        ],
+      },
+    };
     assert.deepEqual(changeIdsOf(twice, demo.changes[0]), { current: "DEF-0001", former: ["ABC-0001", "XYZ-0001"] });
   });
 
@@ -623,68 +737,181 @@ describe("current and former change IDs", () => {
     assert.equal(nextChangeId(changed(), "XYZ", "demo"), "XYZ-0004");
     const logbook = recorded(
       { demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] },
-      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+      {
+        demo: {
+          key: "XYZ",
+          ranges: [
+            { key: "ABC", first: 1, last: 2 },
+            { key: "XYZ", first: 1 },
+          ],
+        },
+      },
     );
     assert.equal(nextChangeId(logbook, "XYZ", "demo"), "XYZ-0003");
   });
 });
 
 describe("key changes", () => {
-  const demo = (): Snapshot => recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] }, { demo: openRecord("ABC") });
+  const demo = (): Snapshot =>
+    recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0002-two")] }, { demo: openRecord("ABC") });
 
   test("close the old range at the highest number used and open the new key at the same first number", () => {
-    assert.deepEqual(changeKey(demo(), "demo", "XYZ"), { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] });
+    assert.deepEqual(changeKey(demo(), "demo", "XYZ"), {
+      key: "XYZ",
+      ranges: [
+        { key: "ABC", first: 1, last: 2 },
+        { key: "XYZ", first: 1 },
+      ],
+    });
   });
 
   test("drop an open range with no change in it, which releases its key", () => {
-    assert.deepEqual(changeKey(recorded({ demo: [] }, { demo: openRecord("ABC") }), "demo", "ABD"), { key: "ABD", ranges: [{ key: "ABD", first: 1 }] });
-    const reused = recorded({ other: [] }, { other: { key: "DEF", ranges: [{ key: "ABC", first: 3, last: 3 }, { key: "DEF", first: 3 }] } });
-    assert.deepEqual(changeKey(reused, "other", "GHI").ranges, [{ key: "ABC", first: 3, last: 3 }, { key: "GHI", first: 3 }]);
+    assert.deepEqual(changeKey(recorded({ demo: [] }, { demo: openRecord("ABC") }), "demo", "ABD"), {
+      key: "ABD",
+      ranges: [{ key: "ABD", first: 1 }],
+    });
+    const reused = recorded(
+      { other: [] },
+      {
+        other: {
+          key: "DEF",
+          ranges: [
+            { key: "ABC", first: 3, last: 3 },
+            { key: "DEF", first: 3 },
+          ],
+        },
+      },
+    );
+    assert.deepEqual(changeKey(reused, "other", "GHI").ranges, [
+      { key: "ABC", first: 3, last: 3 },
+      { key: "GHI", first: 3 },
+    ]);
   });
 
   test("take the repository's own former key back without reuse, merging its range", () => {
     const logbook = recorded(
       { demo: [folder("ABC-0001-one"), folder("ABC-0002-two"), folder("XYZ-0003-three")] },
-      { demo: { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] } },
+      {
+        demo: {
+          key: "XYZ",
+          ranges: [
+            { key: "ABC", first: 1, last: 2 },
+            { key: "XYZ", first: 1 },
+          ],
+        },
+      },
     );
-    assert.deepEqual(changeKey(logbook, "demo", "ABC"), { key: "ABC", ranges: [{ key: "XYZ", first: 1, last: 3 }, { key: "ABC", first: 1 }] });
+    assert.deepEqual(changeKey(logbook, "demo", "ABC"), {
+      key: "ABC",
+      ranges: [
+        { key: "XYZ", first: 1, last: 3 },
+        { key: "ABC", first: 1 },
+      ],
+    });
   });
 
   test("refuse an invalid key, the current key, and a repository without a key record", () => {
-    assert.throws(() => changeKey(demo(), "demo", "ab"), failure("invalid repository key: ab (expected <KEY>)", "refused"));
-    assert.throws(() => changeKey(demo(), "demo", "ABC"), failure("repository 'demo' already uses key 'ABC'", "refused"));
-    assert.throws(() => changeKey(demo(), "missing", "XYZ"), failure("repository 'missing' has no key record; record its key first with: logbook key add XYZ --repo missing", "refused"));
+    assert.throws(
+      () => changeKey(demo(), "demo", "ab"),
+      failure("invalid repository key: ab (expected <KEY>)", "refused"),
+    );
+    assert.throws(
+      () => changeKey(demo(), "demo", "ABC"),
+      failure("repository 'demo' already uses key 'ABC'", "refused"),
+    );
+    assert.throws(
+      () => changeKey(demo(), "missing", "XYZ"),
+      failure(
+        "repository 'missing' has no key record; record its key first with: logbook key add XYZ --repo missing",
+        "refused",
+      ),
+    );
   });
 
   test("refuse another repository's current key and its former key without reuse, naming the holder", () => {
     const logbook = recorded(
       { demo: [folder("ABC-0001-one")], other: [], old: [] },
-      { demo: openRecord("ABC"), other: openRecord("OTH"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+      {
+        demo: openRecord("ABC"),
+        other: openRecord("OTH"),
+        old: {
+          key: "NEW",
+          ranges: [
+            { key: "FRM", first: 1, last: 4 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+      },
     );
-    assert.throws(() => changeKey(logbook, "demo", "OTH"), failure("repository key 'OTH' is already held by private:other", "refused"));
-    assert.throws(() => changeKey(logbook, "demo", "FRM"), failure("repository key 'FRM' is a former key of private:old; take it again with --reuse", "refused"));
+    assert.throws(
+      () => changeKey(logbook, "demo", "OTH"),
+      failure("repository key 'OTH' is already held by private:other", "refused"),
+    );
+    assert.throws(
+      () => changeKey(logbook, "demo", "FRM"),
+      failure("repository key 'FRM' is a former key of private:old; take it again with --reuse", "refused"),
+    );
   });
 
   test("refuse numbers that would overlap another repository's range of the new key, also with reuse", () => {
     const logbook = recorded(
       { demo: [folder("ABC-0001-one")], old: [] },
-      { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } },
+      {
+        demo: openRecord("ABC"),
+        old: {
+          key: "NEW",
+          ranges: [
+            { key: "FRM", first: 1, last: 4 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+      },
     );
     assert.throws(
       () => changeKey(logbook, "demo", "FRM", { reuse: true }),
-      failure("the change numbers of repository 'demo' from 1 would overlap key ranges of 'FRM' held by private:old", "refused"),
+      failure(
+        "the change numbers of repository 'demo' from 1 would overlap key ranges of 'FRM' held by private:old",
+        "refused",
+      ),
     );
-    const later = recorded({ demo: [], old: [] }, { demo: openRecord("ABC", 5), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 4 }, { key: "NEW", first: 1 }] } });
-    assert.deepEqual(changeKey(later, "demo", "FRM", { reuse: true }), { key: "FRM", ranges: [{ key: "FRM", first: 5 }] });
+    const later = recorded(
+      { demo: [], old: [] },
+      {
+        demo: openRecord("ABC", 5),
+        old: {
+          key: "NEW",
+          ranges: [
+            { key: "FRM", first: 1, last: 4 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+      },
+    );
+    assert.deepEqual(changeKey(later, "demo", "FRM", { reuse: true }), {
+      key: "FRM",
+      ranges: [{ key: "FRM", first: 5 }],
+    });
   });
 });
 
 describe("check after a key change", () => {
-  const renamed: KeyRecord = { key: "XYZ", ranges: [{ key: "ABC", first: 1, last: 2 }, { key: "XYZ", first: 1 }] };
+  const renamed: KeyRecord = {
+    key: "XYZ",
+    ranges: [
+      { key: "ABC", first: 1, last: 2 },
+      { key: "XYZ", first: 1 },
+    ],
+  };
 
   test("accepts frozen folders and prerequisites that name current or former IDs", () => {
     const logbook = recorded(
-      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" }), folder("XYZ-0003-three", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" })] },
+      {
+        demo: [
+          folder("ABC-0001-one"),
+          folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" }),
+          folder("XYZ-0003-three", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }),
+        ],
+      },
       { demo: renamed },
     );
     assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
@@ -692,13 +919,24 @@ describe("check after a key change", () => {
 
   test("reports a folder outside every range", () => {
     const logbook = recorded({ demo: [folder("ABC-0001-one"), folder("ABC-0009-late")] }, { demo: renamed });
-    assert.deepEqual(checkLogbook(logbook).errors, ["volume 'private': change folder demo/ABC-0009-late is outside the key ranges of repository 'demo'"]);
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume 'private': change folder demo/ABC-0009-late is outside the key ranges of repository 'demo'",
+    ]);
   });
 
   test("reports an ID that two ranges resolve to two changes", () => {
     const logbook = recorded(
       { demo: [folder("ABC-0001-one")], other: [folder("XYZ-0001-other")] },
-      { demo: renamed, other: { key: "OTH", ranges: [{ key: "XYZ", first: 1, last: 1 }, { key: "OTH", first: 2 }] } },
+      {
+        demo: renamed,
+        other: {
+          key: "OTH",
+          ranges: [
+            { key: "XYZ", first: 1, last: 1 },
+            { key: "OTH", first: 2 },
+          ],
+        },
+      },
     );
     assert.deepEqual(checkLogbook(logbook).errors, [
       "volume private: key 'XYZ' has overlapping key ranges in more than one repository: private:demo, private:other",
@@ -708,15 +946,30 @@ describe("check after a key change", () => {
 
   test("reports a cycle that exists only through former IDs", () => {
     const logbook = recorded(
-      { demo: [folder("ABC-0001-one", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" })] },
+      {
+        demo: [
+          folder("ABC-0001-one", { spec: "status: draft\nprerequisites: ABC-0002", plan: "status: draft" }),
+          folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0001", plan: "status: draft" }),
+        ],
+      },
       { demo: renamed },
     );
-    assert.deepEqual(checkLogbook(logbook).errors, ["volume private: prerequisites form a cycle: XYZ-0001 -> XYZ-0002 -> XYZ-0001"]);
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      "volume private: prerequisites form a cycle: XYZ-0001 -> XYZ-0002 -> XYZ-0001",
+    ]);
   });
 
   test("reports a prerequisite that is the change itself, or the same change twice, through a former ID", () => {
     const logbook = recorded(
-      { demo: [folder("ABC-0001-one"), folder("ABC-0002-two", { spec: "status: draft\nprerequisites: XYZ-0002, ABC-0001, XYZ-0001", plan: "status: draft" })] },
+      {
+        demo: [
+          folder("ABC-0001-one"),
+          folder("ABC-0002-two", {
+            spec: "status: draft\nprerequisites: XYZ-0002, ABC-0001, XYZ-0001",
+            plan: "status: draft",
+          }),
+        ],
+      },
       { demo: renamed },
     );
     assert.deepEqual(checkLogbook(logbook).errors, [
@@ -727,16 +980,23 @@ describe("check after a key change", () => {
 });
 
 describe("prerequisite rewrite", () => {
-  const mapping = new Map([["ABC-0001", "XYZ-0001"], ["ABC-0002", "XYZ-0002"]]);
+  const mapping = new Map([
+    ["ABC-0001", "XYZ-0001"],
+    ["ABC-0002", "XYZ-0002"],
+  ]);
   const texts = (spec: string): ChangeTexts => ({ spec: `---\n${spec}\n---\n\n# Spec\n`, plan: null, tasks: null });
 
   test("changes only the prerequisites field, on any status, and keeps approvals and workflow fields", () => {
-    const done = "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, OTH-0004, ABC-0002\nqueued: yes\ntarget-machine: laptop-1";
+    const done =
+      "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, OTH-0004, ABC-0002\nqueued: yes\ntarget-machine: laptop-1";
     assert.deepEqual(rewritePrerequisites("DEP-0001", texts(done), mapping), {
       spec: "---\nstatus: done\napproved: 2026-11-01\nprerequisites: XYZ-0001, OTH-0004, XYZ-0002\nqueued: yes\ntarget-machine: laptop-1\n---\n\n# Spec\n",
     });
     const abandoned = "status: abandoned\nreason: Gone.\nprerequisites: ABC-0002";
-    assert.match(rewritePrerequisites("DEP-0002", texts(abandoned), mapping).spec!, /^---\nstatus: abandoned\nreason: Gone\.\nprerequisites: XYZ-0002\n---/);
+    assert.match(
+      rewritePrerequisites("DEP-0002", texts(abandoned), mapping).spec!,
+      /^---\nstatus: abandoned\nreason: Gone\.\nprerequisites: XYZ-0002\n---/,
+    );
   });
 
   test("returns no text without prerequisites or without a renamed entry", () => {
@@ -758,16 +1018,34 @@ describe("recorded keys", () => {
       () => requireRecordedKey(logbook, "PLN", "plain"),
       failure("repository 'plain' has no key record; record its key first with: logbook key add <KEY> --repo plain"),
     );
-    assert.throws(() => requireRecordedKey(logbook, "ABC", "missing"), { message: /has no key record.*logbook key add/ });
+    assert.throws(() => requireRecordedKey(logbook, "ABC", "missing"), {
+      message: /has no key record.*logbook key add/,
+    });
     assert.throws(
       () => requireRecordedKey(logbook, "BRK", "broken"),
       failure("the key record of private:broken is malformed: unknown field 'name'"),
     );
-    assert.throws(() => requireRecordedKey(logbook, "ABD", "demo"), failure("repository 'demo' uses key 'ABC', not 'ABD'"));
+    assert.throws(
+      () => requireRecordedKey(logbook, "ABD", "demo"),
+      failure("repository 'demo' uses key 'ABC', not 'ABD'"),
+    );
   });
 
   test("keyHolders finds a key held by a record or used by folders in any volume, and a former key", () => {
-    const logbook = recorded({ demo: [], old: [] }, { demo: openRecord("ABC"), old: { key: "NEW", ranges: [{ key: "FRM", first: 1, last: 2 }, { key: "NEW", first: 1 }] } }, "work");
+    const logbook = recorded(
+      { demo: [], old: [] },
+      {
+        demo: openRecord("ABC"),
+        old: {
+          key: "NEW",
+          ranges: [
+            { key: "FRM", first: 1, last: 2 },
+            { key: "NEW", first: 1 },
+          ],
+        },
+      },
+      "work",
+    );
     logbook.repositories.push({ volume: "private", name: "legacy", changes: [folder("OLD-0002-x")] });
     assert.deepEqual(keyHolders(logbook, "ABC", "other"), { current: ["work:demo"], former: [] });
     assert.deepEqual(keyHolders(logbook, "OLD", "other"), { current: ["private:legacy"], former: [] });
@@ -814,7 +1092,10 @@ describe("documents", () => {
   });
 
   test("rejects a document without frontmatter and a value that is not one line", () => {
-    assert.throws(() => splitDocument(LABEL, "# No frontmatter\n"), failure(`${LABEL}: missing frontmatter opening '---'`));
+    assert.throws(
+      () => splitDocument(LABEL, "# No frontmatter\n"),
+      failure(`${LABEL}: missing frontmatter opening '---'`),
+    );
     assert.throws(() => setField(splitDocument(LABEL, SPEC), "reason", "two\nlines"), CommandError);
   });
 });
@@ -831,7 +1112,10 @@ describe("edits", () => {
   });
 
   test("newChange fills both titles as drafts", () => {
-    const templates = { spec: doc("status: draft", "# Specification: <title>\n\n## Problem\n"), plan: doc("status: draft", "# Plan: <title>\n") };
+    const templates = {
+      spec: doc("status: draft", "# Specification: <title>\n\n## Problem\n"),
+      plan: doc("status: draft", "# Plan: <title>\n"),
+    };
     assert.deepEqual(newChange(templates, "Example"), {
       spec: doc("status: draft", "# Specification: Example\n\n## Problem\n"),
       plan: doc("status: draft", "# Plan: Example\n"),
@@ -841,7 +1125,10 @@ describe("edits", () => {
   });
 
   test("newChange adds a valid ticket only to the specification", () => {
-    const templates = { spec: doc("status: draft", "# Specification: <title>\n"), plan: doc("status: draft", "# Plan: <title>\n") };
+    const templates = {
+      spec: doc("status: draft", "# Specification: <title>\n"),
+      plan: doc("status: draft", "# Plan: <title>\n"),
+    };
     assert.deepEqual(newChange(templates, "Example", "ABC-12"), {
       spec: doc("status: draft\nticket: ABC-12", "# Specification: Example\n"),
       plan: doc("status: draft", "# Plan: Example\n"),
@@ -851,7 +1138,9 @@ describe("edits", () => {
 
   test("writeBody replaces the body and keeps the frontmatter of a draft", () => {
     const current = texts("status: draft\nticket: ABC-1", "status: draft");
-    assert.deepEqual(writeBody(ID, current, "spec", "# New\n"), { spec: doc("status: draft\nticket: ABC-1", "# New\n") });
+    assert.deepEqual(writeBody(ID, current, "spec", "# New\n"), {
+      spec: doc("status: draft\nticket: ABC-1", "# New\n"),
+    });
   });
 
   test("writeBody rejects an empty body and one that starts with ---", () => {
@@ -861,7 +1150,11 @@ describe("edits", () => {
   });
 
   test("writeBody on an approved document sets every approval back to draft", () => {
-    const current = texts(`${approved()}\nremote: https://example.com/a.git\nbranch: main`, approved(), approved("2026-11-02"));
+    const current = texts(
+      `${approved()}\nremote: https://example.com/a.git\nbranch: main`,
+      approved(),
+      approved("2026-11-02"),
+    );
     assert.deepEqual(writeBody(ID, current, "plan", "# New plan\n"), {
       spec: doc("status: draft\nremote: https://example.com/a.git\nbranch: main"),
       plan: doc("status: draft", "# New plan\n"),
@@ -877,21 +1170,35 @@ describe("edits", () => {
 
   test("writeBody without --fix refuses a done or abandoned change", () => {
     const done = texts("status: done\napproved: 2026-11-01", approved(), approved("2026-11-02"));
-    assert.throws(() => writeBody(ID, done, "spec", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
-    assert.throws(() => writeBody(ID, done, "plan", "# New\n"), failure(`cannot write to ${ID}: it is done`, "refused"));
+    assert.throws(
+      () => writeBody(ID, done, "spec", "# New\n"),
+      failure(`cannot write to ${ID}: it is done`, "refused"),
+    );
+    assert.throws(
+      () => writeBody(ID, done, "plan", "# New\n"),
+      failure(`cannot write to ${ID}: it is done`, "refused"),
+    );
     const abandoned = texts("status: abandoned\nreason: x", "status: draft");
-    assert.throws(() => writeBody(ID, abandoned, "spec", "# New\n"), failure(`cannot write to ${ID}: it is abandoned`, "refused"));
+    assert.throws(
+      () => writeBody(ID, abandoned, "spec", "# New\n"),
+      failure(`cannot write to ${ID}: it is abandoned`, "refused"),
+    );
   });
 
   test("writeBody with --fix on a done change keeps every status, date, and field", () => {
-    const spec = "status: done\napproved: 2026-11-01\nremote: https://example.com/a.git\nbranch: main\nharness-type: claude";
+    const spec =
+      "status: done\napproved: 2026-11-01\nremote: https://example.com/a.git\nbranch: main\nharness-type: claude";
     const done = texts(spec, approved(), approved("2026-11-02"));
     assert.deepEqual(writeBody(ID, done, "spec", "# Fixed\n", "typo"), { spec: doc(spec, "# Fixed\n") });
-    assert.deepEqual(writeBody(ID, done, "tasks", "# Fixed\n", "typo"), { tasks: doc(approved("2026-11-02"), "# Fixed\n") });
+    assert.deepEqual(writeBody(ID, done, "tasks", "# Fixed\n", "typo"), {
+      tasks: doc(approved("2026-11-02"), "# Fixed\n"),
+    });
   });
 
   test("writeBody creates a task list only after the spec and plan are approved", () => {
-    assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), { tasks: doc("status: draft", "# Tasks\n") });
+    assert.deepEqual(writeBody(ID, texts(approved(), approved()), "tasks", "# Tasks\n"), {
+      tasks: doc("status: draft", "# Tasks\n"),
+    });
     assert.throws(
       () => writeBody(ID, texts("status: draft", "status: draft"), "tasks", "# Tasks\n"),
       failure(`a task list needs an approved spec and plan in ${ID}`),
@@ -908,21 +1215,25 @@ describe("edits", () => {
       spec: doc(approved(DATE)),
       plan: doc(approved(DATE)),
     });
-    assert.deepEqual(approve(ID, texts(approved(), approved(), "status: draft"), ["tasks"], DATE), { tasks: doc(approved(DATE)) });
+    assert.deepEqual(approve(ID, texts(approved(), approved(), "status: draft"), ["tasks"], DATE), {
+      tasks: doc(approved(DATE)),
+    });
     const invalid = failure("approve takes 'spec plan' together or 'tasks' alone");
     for (const kinds of [["spec"], ["plan"], ["spec", "tasks"], ["spec", "plan", "tasks"], []]) {
       assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), kinds, DATE), invalid);
     }
-    assert.throws(
-      () => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE),
-      { code: "approval-order", details: { change_id: ID, documents: ["spec", "plan"] } },
-    );
+    assert.throws(() => approve(ID, texts("status: draft", "status: draft", "status: draft"), ["tasks"], DATE), {
+      code: "approval-order",
+      details: { change_id: ID, documents: ["spec", "plan"] },
+    });
     assert.throws(() => approve(ID, texts(approved(), approved()), ["spec", "plan"], DATE), CommandError);
     assert.throws(() => approve(ID, texts(approved(), approved()), ["tasks"], DATE), failure(`${ID} has no tasks`));
   });
 
   test("markDone keeps the approval date and needs every document approved", () => {
-    assert.deepEqual(markDone(ID, texts(approved(), approved(), approved())), { spec: doc("status: done\napproved: 2026-11-01") });
+    assert.deepEqual(markDone(ID, texts(approved(), approved(), approved())), {
+      spec: doc("status: done\napproved: 2026-11-01"),
+    });
     assert.throws(
       () => markDone(ID, texts(approved(), approved(), "status: draft")),
       failure(`cannot mark ${ID} done: tasks must be approved`),
@@ -930,8 +1241,13 @@ describe("edits", () => {
   });
 
   test("abandon removes the approval and adds a one-line reason", () => {
-    assert.deepEqual(abandon(ID, texts(approved(), approved()), "Not needed"), { spec: doc("status: abandoned\nreason: Not needed") });
-    assert.throws(() => abandon(ID, texts(approved(), approved()), undefined), failure("--reason must be one non-empty line"));
+    assert.deepEqual(abandon(ID, texts(approved(), approved()), "Not needed"), {
+      spec: doc("status: abandoned\nreason: Not needed"),
+    });
+    assert.throws(
+      () => abandon(ID, texts(approved(), approved()), undefined),
+      failure("--reason must be one non-empty line"),
+    );
     assert.throws(() => abandon(ID, texts(approved(), approved()), "two\nlines"), CommandError);
   });
 
@@ -973,7 +1289,9 @@ describe("edits", () => {
     assert.equal(mergeRequest.what, "merge request");
     assert.equal(
       mergeRequest.texts.spec,
-      doc(`${approved()}\nremote: https://example.com/a.git\nbranch: feat/x\nmerge-request: https://example.com/mr/1\nmerge-request-status: open`),
+      doc(
+        `${approved()}\nremote: https://example.com/a.git\nbranch: feat/x\nmerge-request: https://example.com/mr/1\nmerge-request-status: open`,
+      ),
     );
     assert.deepEqual(recordFields(ID, withBranch, { branch: "feat/x" }).texts, { spec: withBranch.spec });
     assert.throws(() => recordFields(ID, current, {}), CommandError);
@@ -989,7 +1307,10 @@ describe("edits", () => {
   });
 
   test("setPrerequisites on an approved, queued change sets every document back to draft", () => {
-    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`), ["ABC-0002", "XYZ-0001"]);
+    const result = setPrerequisites(ID, all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1`), [
+      "ABC-0002",
+      "XYZ-0001",
+    ]);
     assert.deepEqual(result, {
       spec: doc("status: draft\nprerequisites: ABC-0002, XYZ-0001"),
       plan: doc("status: draft"),
@@ -999,14 +1320,19 @@ describe("edits", () => {
 
   test("setPrerequisites replaces or removes the field and changes nothing for the same list", () => {
     const draft = texts("status: draft\nprerequisites: ABC-0002", "status: draft");
-    assert.deepEqual(setPrerequisites(ID, draft, ["ABC-0003"]), { spec: doc("status: draft\nprerequisites: ABC-0003") });
+    assert.deepEqual(setPrerequisites(ID, draft, ["ABC-0003"]), {
+      spec: doc("status: draft\nprerequisites: ABC-0003"),
+    });
     assert.deepEqual(setPrerequisites(ID, draft, []), { spec: doc("status: draft") });
     const current = all(`${approved()}\nprerequisites: ABC-0002\nqueued: yes`);
     assert.deepEqual(setPrerequisites(ID, current, ["ABC-0002"]), { spec: current.spec });
   });
 
   test("setPrerequisites refuses a done or abandoned change", () => {
-    assert.throws(() => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []), failure(`cannot set the prerequisites of ${ID}: it is done`));
+    assert.throws(
+      () => setPrerequisites(ID, all("status: done\napproved: 2026-11-01"), []),
+      failure(`cannot set the prerequisites of ${ID}: it is done`),
+    );
     assert.throws(() => setPrerequisites(ID, all("status: abandoned\nreason: x"), ["ABC-0002"]), CommandError);
   });
 
@@ -1026,10 +1352,15 @@ describe("edits", () => {
     assert.equal(changeRecord(absentSnapshot, absentRepository, absentRepository.changes[0]).target_machine, null);
 
     const targetSnapshot = snapshot({
-      repo: [folder("ABC-0001-x", { spec: "status: draft\nqueued: yes\ntarget-machine: laptop-1", plan: "status: draft" })],
+      repo: [
+        folder("ABC-0001-x", { spec: "status: draft\nqueued: yes\ntarget-machine: laptop-1", plan: "status: draft" }),
+      ],
     });
     const targetRepository = targetSnapshot.repositories[0];
-    assert.equal(changeRecord(targetSnapshot, targetRepository, targetRepository.changes[0]).target_machine, "laptop-1");
+    assert.equal(
+      changeRecord(targetSnapshot, targetRepository, targetRepository.changes[0]).target_machine,
+      "laptop-1",
+    );
   });
 
   test("a claimed change keeps its target and refuses target changes", () => {
@@ -1048,10 +1379,22 @@ describe("edits", () => {
   });
 
   test("queue refuses an unapproved task list and a done or abandoned change", () => {
-    assert.throws(() => queueChange(ID, texts(approved(), approved(), "status: draft")), failure(`cannot queue ${ID}: tasks must be approved`));
-    assert.throws(() => queueChange(ID, texts(approved(), approved())), failure(`cannot queue ${ID}: tasks must be approved`));
-    assert.throws(() => queueChange(ID, all("status: done\napproved: 2026-11-01")), failure(`cannot queue ${ID}: it is done`));
-    assert.throws(() => queueChange(ID, all("status: abandoned\nreason: x")), failure(`cannot queue ${ID}: it is abandoned`));
+    assert.throws(
+      () => queueChange(ID, texts(approved(), approved(), "status: draft")),
+      failure(`cannot queue ${ID}: tasks must be approved`),
+    );
+    assert.throws(
+      () => queueChange(ID, texts(approved(), approved())),
+      failure(`cannot queue ${ID}: tasks must be approved`),
+    );
+    assert.throws(
+      () => queueChange(ID, all("status: done\napproved: 2026-11-01")),
+      failure(`cannot queue ${ID}: it is done`),
+    );
+    assert.throws(
+      () => queueChange(ID, all("status: abandoned\nreason: x")),
+      failure(`cannot queue ${ID}: it is abandoned`),
+    );
   });
 
   test("unqueue refuses a claimed change", () => {
@@ -1064,7 +1407,9 @@ describe("edits", () => {
   test("claim sets the machine, remote, and branch and keeps every status and date", () => {
     const claim = { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/x" };
     assert.deepEqual(claimChange(ID, all(), claim), { spec: doc(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`) });
-    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), { spec: doc(`${approved()}\nclaimed-by: laptop-1`) });
+    assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1" }), {
+      spec: doc(`${approved()}\nclaimed-by: laptop-1`),
+    });
     assert.deepEqual(claimChange(ID, all(), { machine: "laptop-1", branch: "feat/x" }), {
       spec: doc(`${approved()}\nclaimed-by: laptop-1\nbranch: feat/x`),
     });
@@ -1086,22 +1431,30 @@ describe("edits", () => {
 
   test("claim refuses another machine, another remote or branch, and an unapproved or finished change", () => {
     const claimed = all(`${approved()}\nclaimed-by: laptop-1\n${REMOTE}`);
-    assert.throws(() => claimChange(ID, claimed, { machine: "desktop" }), failure(`cannot claim ${ID}: it is claimed by laptop-1`));
+    assert.throws(
+      () => claimChange(ID, claimed, { machine: "desktop" }),
+      failure(`cannot claim ${ID}: it is claimed by laptop-1`),
+    );
     assert.throws(
       () => claimChange(ID, claimed, { machine: "laptop-1", remote: "https://example.com/a.git", branch: "feat/y" }),
       failure(`cannot claim ${ID}: laptop-1 claimed it with remote https://example.com/a.git and branch feat/x`),
     );
-    assert.throws(() => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }), failure(`cannot claim ${ID}: tasks must be approved`));
-    assert.throws(() => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }), failure(`cannot claim ${ID}: it is done`));
+    assert.throws(
+      () => claimChange(ID, texts(approved(), approved(), "status: draft"), { machine: "laptop-1" }),
+      failure(`cannot claim ${ID}: tasks must be approved`),
+    );
+    assert.throws(
+      () => claimChange(ID, all("status: done\napproved: 2026-11-01"), { machine: "laptop-1" }),
+      failure(`cannot claim ${ID}: it is done`),
+    );
     assert.throws(() => claimChange(ID, all(), { machine: " " }), failure("--machine must be one non-empty line"));
   });
 
   test("release removes only the claim and refuses an unclaimed change", () => {
     const claimed = all(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\nclaimed-by: laptop-2\n${REMOTE}`);
-    assert.deepEqual(
-      releaseChange(ID, claimed),
-      { spec: doc(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\n${REMOTE}`) },
-    );
+    assert.deepEqual(releaseChange(ID, claimed), {
+      spec: doc(`${approved()}\nqueued: yes\ntarget-machine: laptop-1\n${REMOTE}`),
+    });
     assert.throws(() => releaseChange(ID, all()), failure(`cannot release ${ID}: it is not claimed`));
   });
 

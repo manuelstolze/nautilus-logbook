@@ -108,7 +108,9 @@ export class VolumeRegistryFile implements VolumeRegistry {
       if (isMissingFile(error)) return [];
       throw new Error(`cannot read ${FILE}`, { cause: error });
     }
-    return Promise.all(parseRegistry(text).map(async ({ name, path }) => ({ name, path, insideRoot: await this.insideRoot(path) })));
+    return Promise.all(
+      parseRegistry(text).map(async ({ name, path }) => ({ name, path, insideRoot: await this.insideRoot(path) })),
+    );
   }
 
   /** Registers a volume at `path`, which the caller has already resolved to an absolute path. */

@@ -74,7 +74,8 @@ export function parseListOptions(args: string[]): ListFilters {
   for (let index = 0; index < args.length; index += 1) {
     const option = args[index];
     const value = args[index + 1];
-    if (option !== "--repo" && option !== "--status" && option !== "--volume") throw new CommandError(`unknown list option: ${option}`, "usage");
+    if (option !== "--repo" && option !== "--status" && option !== "--volume")
+      throw new CommandError(`unknown list option: ${option}`, "usage");
     if (!value || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
     if (option === "--repo") options.repository = value;
     else if (option === "--volume") options.volume = value;
@@ -95,7 +96,8 @@ export function parseNextOptions(args: string[]): NextOptions {
   for (let index = 0; index < rest.length; index += 1) {
     const option = rest[index];
     const value = rest[index + 1];
-    if (option !== "--repo" && option !== "--slug" && option !== "--volume") throw new CommandError(`unknown next option: ${option}`, "usage");
+    if (option !== "--repo" && option !== "--slug" && option !== "--volume")
+      throw new CommandError(`unknown next option: ${option}`, "usage");
     if (!value || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
     if (option === "--repo") options.repository = value;
     else if (option === "--slug") options.slug = value;
@@ -114,7 +116,8 @@ function parseOptions(command: string, args: string[], names: string[]): Record<
   for (let index = 0; index < args.length; index += 2) {
     const option = args[index];
     const value = args[index + 1];
-    if (!option.startsWith("--") || !names.includes(option.slice(2))) throw new CommandError(`unknown ${command} option: ${option}`, "usage");
+    if (!option.startsWith("--") || !names.includes(option.slice(2)))
+      throw new CommandError(`unknown ${command} option: ${option}`, "usage");
     if (value === undefined || value.startsWith("--")) throw new CommandError(`missing value for ${option}`, "usage");
     if (option.slice(2) in options) throw new CommandError(`${option} given twice`, "usage");
     options[option.slice(2)] = value;
@@ -123,7 +126,8 @@ function parseOptions(command: string, args: string[], names: string[]): Record<
 }
 
 function parseDocument(value: string): DocumentKind {
-  if (!DOCUMENTS.includes(value as DocumentKind)) throw new CommandError(`invalid document: ${value} (expected spec, plan, or tasks)`, "usage");
+  if (!DOCUMENTS.includes(value as DocumentKind))
+    throw new CommandError(`invalid document: ${value} (expected spec, plan, or tasks)`, "usage");
   return value as DocumentKind;
 }
 
@@ -148,10 +152,17 @@ export function parseNewOptions(args: string[]): NewOptions {
   const { values, rest } = positionals(args);
   if (values.length !== 1) throw new CommandError("new requires a key", "usage");
   const options = parseOptions("new", rest, ["repo", "slug", "title", "ticket", "volume"]);
-  if (options.repo === undefined || options.slug === undefined) throw new CommandError("new needs --repo, --slug, and --title", "usage");
-  return { key: values[0], repository: options.repo, slug: options.slug, title: options.title, ticket: options.ticket, volume: options.volume };
+  if (options.repo === undefined || options.slug === undefined)
+    throw new CommandError("new needs --repo, --slug, and --title", "usage");
+  return {
+    key: values[0],
+    repository: options.repo,
+    slug: options.slug,
+    title: options.title,
+    ticket: options.ticket,
+    volume: options.volume,
+  };
 }
-
 
 /** Removes a flag without a value, such as `--reuse`, from the arguments and tells whether it was there. */
 function takeFlag(args: string[], flag: string): { found: boolean; rest: string[] } {
@@ -200,7 +211,8 @@ function parseChangeCommand(
   accepts: (count: number) => boolean,
 ): { changeId: string; values: string[]; options: Record<string, string> } {
   const { values, rest } = positionals(args);
-  if (values.length === 0 || !accepts(values.length - 1)) throw new CommandError(`${command} requires ${usage}`, "usage");
+  if (values.length === 0 || !accepts(values.length - 1))
+    throw new CommandError(`${command} requires ${usage}`, "usage");
   return { changeId: values[0], values: values.slice(1), options: parseOptions(command, rest, options) };
 }
 
@@ -226,7 +238,12 @@ export type CommandSpec = {
   parse(args: string[]): Command;
 };
 
-const CHANGE_ID_SCHEMA: JsonSchema = { type: "string", title: "change-id", description: "a change ID, <KEY>-<NNNN>", pattern: CHANGE_ID.source };
+const CHANGE_ID_SCHEMA: JsonSchema = {
+  type: "string",
+  title: "change-id",
+  description: "a change ID, <KEY>-<NNNN>",
+  pattern: CHANGE_ID.source,
+};
 const DOCUMENT_SCHEMA: JsonSchema = { type: "string", title: "document", enum: [...DOCUMENTS] };
 const ALL_STATUSES = [...new Set(Object.values(STATUSES).flatMap((set) => [...set]))].sort();
 
@@ -279,7 +296,8 @@ const WRITE_FIELDS: Record<string, string> = {
   statuses: "the status of each document after the command",
   commit: "the new commit, or null when nothing changed",
   sync: "what the sync pulled, pushed, or warned about, when anything",
-  warnings: "advice about the written documents, such as oversized or repeated tasks in a task list; empty when there is none",
+  warnings:
+    "advice about the written documents, such as oversized or repeated tasks in a task list; empty when there is none",
 };
 const KEY_RECORD_FIELDS: Record<string, string> = {
   repository: "the target repository ID",
@@ -288,7 +306,15 @@ const KEY_RECORD_FIELDS: Record<string, string> = {
   ranges: "the key ranges, each with its key, first change number, and last change number or null when open",
 };
 const READ_ERRORS: ErrorCode[] = ["usage", "external"];
-const CHANGE_WRITE_ERRORS: ErrorCode[] = ["usage", "change-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"];
+const CHANGE_WRITE_ERRORS: ErrorCode[] = [
+  "usage",
+  "change-not-found",
+  "not-found",
+  "refused",
+  "invalid-document",
+  "push-rejected",
+  "external",
+];
 
 /** A command that takes no arguments. */
 function bare(name: "check" | "sync" | "volumes" | "describe"): (args: string[]) => Command {
@@ -300,7 +326,10 @@ function bare(name: "check" | "sync" | "volumes" | "describe"): (args: string[])
 
 /** A write command that takes only `<change-id>`. */
 function changeOnly(name: "done" | "queue" | "unqueue" | "release"): (args: string[]) => Command {
-  return (args) => ({ name, changeId: parseChangeCommand(name, args, "<change-id>", [], (count) => count === 0).changeId });
+  return (args) => ({
+    name,
+    changeId: parseChangeCommand(name, args, "<change-id>", [], (count) => count === 0).changeId,
+  });
 }
 
 export const COMMANDS: CommandSpec[] = [
@@ -310,13 +339,17 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Registers a volume and initializes Git in it when needed.",
     arguments: positionalSchema([
       { ...text("the volume name, lowercase kebab-case"), title: "name" },
-      { ...text("the volume folder outside the Logbook root; a relative path resolves against the current directory"), title: "path" },
+      {
+        ...text("the volume folder outside the Logbook root; a relative path resolves against the current directory"),
+        title: "path",
+      },
     ]),
     options: optionsSchema(),
     output: { type: "object", fields: { name: "the registered volume" } },
     errors: ["usage", "refused", "external"],
     parse: (args) => {
-      if (args.length !== 2 || args.some((arg) => arg.startsWith("--"))) throw new CommandError("init requires <name> <path>", "usage");
+      if (args.length !== 2 || args.some((arg) => arg.startsWith("--")))
+        throw new CommandError("init requires <name> <path>", "usage");
       return { name: "init", volumeName: args[0], path: args[1] };
     },
   },
@@ -360,7 +393,9 @@ export const COMMANDS: CommandSpec[] = [
     usage: "<change-id> [--document <spec|plan|tasks>]",
     summary: "Shows a change, or one document's frontmatter and body.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
-    options: optionsSchema({ document: { ...DOCUMENT_SCHEMA, description: "show this document instead of the change" } }),
+    options: optionsSchema({
+      document: { ...DOCUMENT_SCHEMA, description: "show this document instead of the change" },
+    }),
     output: {
       type: "object",
       fields: {
@@ -378,7 +413,9 @@ export const COMMANDS: CommandSpec[] = [
     name: "next",
     usage: "<key> [--repo <id> --slug <slug>] [--volume <name>]",
     summary: "Finds the next change ID of a recorded key, and with a repository and slug its folder.",
-    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
+    arguments: positionalSchema([
+      { type: "string", title: "key", description: "a repository key", pattern: KEY.source },
+    ]),
     options: optionsSchema({
       repo: text("the target repository, together with --slug"),
       slug: text("the change slug, together with --repo"),
@@ -386,7 +423,12 @@ export const COMMANDS: CommandSpec[] = [
     }),
     output: {
       type: "object",
-      fields: { key: "the repository key", next: "the next change ID: the highest number used with the key plus 1", volume: "the chosen volume", path: "the change folder, relative to the volume" },
+      fields: {
+        key: "the repository key",
+        next: "the next change ID: the highest number used with the key plus 1",
+        volume: "the chosen volume",
+        path: "the change folder, relative to the volume",
+      },
     },
     errors: ["usage", "volume-not-found", "not-found", "refused", "external"],
     parse: (args) => ({ name: "next", ...parseNextOptions(args) }),
@@ -397,7 +439,10 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Validates all registered volumes; with errors it prints its report and exits with 3.",
     arguments: positionalSchema([]),
     options: optionsSchema(),
-    output: { type: "object", fields: { ok: "whether the Logbook is valid", errors: "the errors", warnings: "the warnings" } },
+    output: {
+      type: "object",
+      fields: { ok: "whether the Logbook is valid", errors: "the errors", warnings: "the warnings" },
+    },
     errors: READ_ERRORS,
     parse: bare("check"),
   },
@@ -405,14 +450,19 @@ export const COMMANDS: CommandSpec[] = [
     name: "new",
     usage: "<key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]",
     summary: "Creates a change with draft specification and plan.",
-    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
-    options: optionsSchema({
-      repo: text("the target repository ID"),
-      slug: text("the change slug"),
-      title: text("the change title"),
-      ticket: { type: "string", description: "a ticket ID", pattern: TICKET.source },
-      volume: text("the volume for a new target repository"),
-    }, ["repo", "slug", "title"]),
+    arguments: positionalSchema([
+      { type: "string", title: "key", description: "a repository key", pattern: KEY.source },
+    ]),
+    options: optionsSchema(
+      {
+        repo: text("the target repository ID"),
+        slug: text("the change slug"),
+        title: text("the change title"),
+        ticket: { type: "string", description: "a ticket ID", pattern: TICKET.source },
+        volume: text("the volume for a new target repository"),
+      },
+      ["repo", "slug", "title"],
+    ),
     output: { type: "object", fields: WRITE_FIELDS },
     errors: ["usage", "volume-not-found", "not-found", "refused", "invalid-document", "push-rejected", "external"],
     parse: (args) => ({ name: "new", ...parseNewOptions(args) }),
@@ -426,8 +476,19 @@ export const COMMANDS: CommandSpec[] = [
     output: { type: "object", fields: WRITE_FIELDS },
     errors: [...CHANGE_WRITE_ERRORS, "approval-order"],
     parse: (args) => {
-      const parsed = parseChangeCommand("write", args, "<change-id> <spec|plan|tasks>", ["fix"], (count) => count === 1);
-      return { name: "write", changeId: parsed.changeId, document: parseDocument(parsed.values[0]), fix: parsed.options.fix };
+      const parsed = parseChangeCommand(
+        "write",
+        args,
+        "<change-id> <spec|plan|tasks>",
+        ["fix"],
+        (count) => count === 1,
+      );
+      return {
+        name: "write",
+        changeId: parsed.changeId,
+        document: parseDocument(parsed.values[0]),
+        fix: parsed.options.fix,
+      };
     },
   },
   {
@@ -468,7 +529,8 @@ export const COMMANDS: CommandSpec[] = [
   },
   {
     name: "record",
-    usage: "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]",
+    usage:
+      "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]",
     summary: "Records implementation fields and keeps every approval.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: {
@@ -476,9 +538,21 @@ export const COMMANDS: CommandSpec[] = [
         remote: text("the target repository's remote"),
         branch: text("the implementation branch"),
         "merge-request": text("the merge request URL"),
-        "merge-request-status": { type: "string", description: "the merge request status", enum: [...MERGE_REQUEST_STATUSES] },
-        "harness-type": { type: "string", description: "the implementation agent's harness type", pattern: HARNESS_TYPE.source },
-        "harness-model": { type: "string", description: "the harness model; none restores the harness default", pattern: HARNESS_MODEL.source },
+        "merge-request-status": {
+          type: "string",
+          description: "the merge request status",
+          enum: [...MERGE_REQUEST_STATUSES],
+        },
+        "harness-type": {
+          type: "string",
+          description: "the implementation agent's harness type",
+          pattern: HARNESS_TYPE.source,
+        },
+        "harness-model": {
+          type: "string",
+          description: "the harness model; none restores the harness default",
+          pattern: HARNESS_MODEL.source,
+        },
         "review-request": { type: "string", description: "whether to request an advisory review", enum: ["yes", "no"] },
       }),
       minProperties: 1,
@@ -486,7 +560,13 @@ export const COMMANDS: CommandSpec[] = [
     output: { type: "object", fields: WRITE_FIELDS },
     errors: CHANGE_WRITE_ERRORS,
     parse: (args) => {
-      const parsed = parseChangeCommand("record", args, "<change-id>", [...IMPLEMENTATION_FIELDS], (count) => count === 0);
+      const parsed = parseChangeCommand(
+        "record",
+        args,
+        "<change-id>",
+        [...IMPLEMENTATION_FIELDS],
+        (count) => count === 0,
+      );
       return { name: "record", changeId: parsed.changeId, values: parsed.options };
     },
   },
@@ -517,7 +597,10 @@ export const COMMANDS: CommandSpec[] = [
       const parsed = parseChangeCommand("queue", args, "<change-id>", ["machine"], (count) => count === 0);
       const machine = parsed.options.machine;
       if (machine !== undefined && !MACHINE.test(machine)) {
-        throw new CommandError("queue --machine must use lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters", "usage");
+        throw new CommandError(
+          "queue --machine must use lowercase letters, digits, dots, and hyphens, start with a letter or digit, and have at most 63 characters",
+          "usage",
+        );
       }
       return { name: "queue", changeId: parsed.changeId, ...(machine === undefined ? {} : { machine }) };
     },
@@ -538,20 +621,30 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Claims an approved change for a machine; the claim counts only once the remote has it.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: {
-      ...optionsSchema({
-        machine: { type: "string", description: "the machine that claims the change", pattern: MACHINE.source },
-        remote: text("the target repository's remote, together with --branch"),
-        branch: text("the implementation branch"),
-      }, ["machine"]),
+      ...optionsSchema(
+        {
+          machine: { type: "string", description: "the machine that claims the change", pattern: MACHINE.source },
+          remote: text("the target repository's remote, together with --branch"),
+          branch: text("the implementation branch"),
+        },
+        ["machine"],
+      ),
       dependentRequired: { remote: ["branch"] },
     },
     output: { type: "object", fields: WRITE_FIELDS },
     errors: [...CHANGE_WRITE_ERRORS, "approval-order", "claim-held", "claim-raced", "remote-unreachable"],
     parse: (args) => {
-      const parsed = parseChangeCommand("claim", args, "<change-id>", ["machine", "remote", "branch"], (count) => count === 0);
+      const parsed = parseChangeCommand(
+        "claim",
+        args,
+        "<change-id>",
+        ["machine", "remote", "branch"],
+        (count) => count === 0,
+      );
       const { machine, remote, branch } = parsed.options;
       if (machine === undefined) throw new CommandError("claim needs --machine", "usage");
-      if (remote !== undefined && branch === undefined) throw new CommandError("claim needs --branch with --remote", "usage");
+      if (remote !== undefined && branch === undefined)
+        throw new CommandError("claim needs --branch with --remote", "usage");
       return {
         name: "claim",
         changeId: parsed.changeId,
@@ -574,13 +667,19 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "key add",
     usage: "<key> --repo <id> [--volume <name>] [--reuse]",
-    summary: "Records the key of a repository without a key record, from its change folders' lowest number or from 1; a former key, taken with --reuse, starts after its highest number.",
-    arguments: positionalSchema([{ type: "string", title: "key", description: "a repository key", pattern: KEY.source }]),
-    options: optionsSchema({
-      repo: text("the target repository ID"),
-      volume: text("the volume for a new target repository"),
-      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
-    }, ["repo"]),
+    summary:
+      "Records the key of a repository without a key record, from its change folders' lowest number or from 1; a former key, taken with --reuse, starts after its highest number.",
+    arguments: positionalSchema([
+      { type: "string", title: "key", description: "a repository key", pattern: KEY.source },
+    ]),
+    options: optionsSchema(
+      {
+        repo: text("the target repository ID"),
+        volume: text("the volume for a new target repository"),
+        reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
+      },
+      ["repo"],
+    ),
     output: {
       type: "object",
       fields: {
@@ -595,12 +694,18 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "key change",
     usage: "<key> --repo <id> [--reuse]",
-    summary: "Changes a repository's current key; its changes keep their numbers and folders, and their former IDs still resolve.",
-    arguments: positionalSchema([{ type: "string", title: "key", description: "the new repository key", pattern: KEY.source }]),
-    options: optionsSchema({
-      repo: text("the target repository ID"),
-      reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
-    }, ["repo"]),
+    summary:
+      "Changes a repository's current key; its changes keep their numbers and folders, and their former IDs still resolve.",
+    arguments: positionalSchema([
+      { type: "string", title: "key", description: "the new repository key", pattern: KEY.source },
+    ]),
+    options: optionsSchema(
+      {
+        repo: text("the target repository ID"),
+        reuse: { type: "boolean", description: "take a former key of another repository; a flag without a value" },
+      },
+      ["repo"],
+    ),
     output: {
       type: "object",
       fields: {
@@ -633,7 +738,10 @@ export const COMMANDS: CommandSpec[] = [
     summary: "Pulls and pushes every volume with a remote; failures are warnings.",
     arguments: positionalSchema([]),
     options: optionsSchema(),
-    output: { type: "object", fields: { volumes: "each volume's outcome", warnings: "the volumes that failed and why" } },
+    output: {
+      type: "object",
+      fields: { volumes: "each volume's outcome", warnings: "the volumes that failed and why" },
+    },
     errors: READ_ERRORS,
     parse: bare("sync"),
   },
@@ -680,14 +788,13 @@ export function parseCommand(args: string[]): Command {
 }
 
 export function formatRecord(record: ChangeRecord, includePaths = false): string {
-  const label = record.former_ids.length === 0
-    ? record.path
-    : `${record.path} id=${record.id} former-ids=${record.former_ids.join(",")}`;
+  const label =
+    record.former_ids.length === 0
+      ? record.path
+      : `${record.path} id=${record.id} former-ids=${record.former_ids.join(",")}`;
   const documents = DOCUMENTS.map((name) => {
     const document = record.documents[name];
-    return includePaths
-      ? `${name}=${document.status}:${document.path}`
-      : `${name}=${document.status}`;
+    return includePaths ? `${name}=${document.status}:${document.path}` : `${name}=${document.status}`;
   });
   const implementation = includePaths
     ? [
@@ -743,7 +850,11 @@ export function renderWrite(output: Output, json: boolean, result: WriteResult):
     return result.exitCode;
   }
   renderSyncWarnings(output, [...(sync?.warnings ?? []), ...warnings]);
-  const words = [changeId, `volume=${volume}`, ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`)];
+  const words = [
+    changeId,
+    `volume=${volume}`,
+    ...Object.entries(statuses).map(([kind, status]) => `${kind}=${status}`),
+  ];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
@@ -764,11 +875,23 @@ function rangeText(range: KeyRange): string {
 export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult): number {
   const { repository, volume, record, commit, sync } = result;
   if (json) {
-    writeJson(output, { repository, volume, key: record.key, ranges: record.ranges.map(rangeJson), commit, ...syncJson(sync) });
+    writeJson(output, {
+      repository,
+      volume,
+      key: record.key,
+      ranges: record.ranges.map(rangeJson),
+      commit,
+      ...syncJson(sync),
+    });
     return result.exitCode;
   }
   renderSyncWarnings(output, sync?.warnings ?? []);
-  const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
+  const words = [
+    repository,
+    `volume=${volume}`,
+    `key=${record.key}`,
+    `ranges=${record.ranges.map(rangeText).join(",")}`,
+  ];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (sync?.pulled) words.push("pulled");
   if (sync?.pushed) words.push("pushed");
@@ -779,11 +902,25 @@ export function renderKeyAdd(output: Output, json: boolean, result: KeyAddResult
 export function renderKeyChange(output: Output, json: boolean, result: KeyChangeResult): number {
   const { repository, volume, record, commit, sync, rewritten, warnings } = result;
   if (json) {
-    writeJson(output, { repository, volume, key: record.key, ranges: record.ranges.map(rangeJson), commit, rewritten, warnings, ...syncJson(sync) });
+    writeJson(output, {
+      repository,
+      volume,
+      key: record.key,
+      ranges: record.ranges.map(rangeJson),
+      commit,
+      rewritten,
+      warnings,
+      ...syncJson(sync),
+    });
     return result.exitCode;
   }
   renderSyncWarnings(output, [...(sync?.warnings ?? []), ...warnings]);
-  const words = [repository, `volume=${volume}`, `key=${record.key}`, `ranges=${record.ranges.map(rangeText).join(",")}`];
+  const words = [
+    repository,
+    `volume=${volume}`,
+    `key=${record.key}`,
+    `ranges=${record.ranges.map(rangeText).join(",")}`,
+  ];
   words.push(commit === null ? "no change" : `commit ${commit.slice(0, 7)}`);
   if (rewritten.length > 0) words.push(`rewritten=${rewritten.join(",")}`);
   if (sync?.pulled) words.push("pulled");
@@ -794,11 +931,20 @@ export function renderKeyChange(output: Output, json: boolean, result: KeyChange
 
 export function renderKeyList(output: Output, json: boolean, result: KeyListResult): number {
   if (json) {
-    writeJson(output, result.records.map(({ repository, volume, key, ranges }) => ({ repository, volume, key, ranges: ranges.map(rangeJson) })));
+    writeJson(
+      output,
+      result.records.map(({ repository, volume, key, ranges }) => ({
+        repository,
+        volume,
+        key,
+        ranges: ranges.map(rangeJson),
+      })),
+    );
   } else if (result.records.length === 0) output.stdout("No key records.\n");
-  else for (const { repository, volume, key, ranges } of result.records) {
-    output.stdout(`${volume}:${repository} key=${key} ranges=${ranges.map(rangeText).join(",")}\n`);
-  }
+  else
+    for (const { repository, volume, key, ranges } of result.records) {
+      output.stdout(`${volume}:${repository} key=${key} ranges=${ranges.map(rangeText).join(",")}\n`);
+    }
   return result.exitCode;
 }
 
@@ -828,12 +974,16 @@ export function renderInitVolume(output: Output, json: boolean, result: InitVolu
 export function renderVolumes(output: Output, json: boolean, result: ListVolumesResult): number {
   if (json) writeJson(output, result.volumes);
   else if (result.volumes.length === 0) output.stdout("No volumes registered.\n");
-  else for (const volume of result.volumes) {
-    output.stdout(`${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`);
-  }
-  if (!json) for (const volume of result.volumes.filter((entry) => entry.inside_logbook_root)) {
-    output.stdout(`WARNING: volume ${volume.name} lies inside the Logbook root; a volume must lie outside it\n`);
-  }
+  else
+    for (const volume of result.volumes) {
+      output.stdout(
+        `${volume.name} repositories=${volume.repositories} changes=${volume.changes} git=${volume.is_git_repository ? "yes" : "no"} upstream=${volume.has_upstream ? "yes" : "no"}\n`,
+      );
+    }
+  if (!json)
+    for (const volume of result.volumes.filter((entry) => entry.inside_logbook_root)) {
+      output.stdout(`WARNING: volume ${volume.name} lies inside the Logbook root; a volume must lie outside it\n`);
+    }
   return result.exitCode;
 }
 
@@ -876,12 +1026,16 @@ export function renderDescribe(output: Output, json: boolean, info: ModuleInfo):
   }
   const lines = [`${description.module} ${description.version}`, "Commands:"];
   for (const command of description.commands) {
-    lines.push(`  ${command.usage === "" ? command.name : `${command.name} ${command.usage}`}`, `      ${command.summary}`);
+    lines.push(
+      `  ${command.usage === "" ? command.name : `${command.name} ${command.usage}`}`,
+      `      ${command.summary}`,
+    );
   }
   lines.push("Error codes:");
   for (const error of description.errors) lines.push(`  ${error.code} (exit ${error.exit_code}): ${error.meaning}`);
   lines.push("Exit codes by category:");
-  for (const [category, { exitCode, meaning }] of Object.entries(ERROR_CATEGORIES)) lines.push(`  ${exitCode} ${category}: ${meaning}`);
+  for (const [category, { exitCode, meaning }] of Object.entries(ERROR_CATEGORIES))
+    lines.push(`  ${exitCode} ${category}: ${meaning}`);
   output.stdout(`${lines.join("\n")}\n`);
   return 0;
 }
@@ -939,9 +1093,10 @@ export function renderCheck(output: Output, json: boolean, result: CheckResult, 
  * a Logbook error is external.
  */
 export function renderError(output: Output, json: boolean, error: unknown): number {
-  const typed = error instanceof LogbookError
-    ? error
-    : new LogbookError("external", error instanceof Error ? error.message : String(error));
+  const typed =
+    error instanceof LogbookError
+      ? error
+      : new LogbookError("external", error instanceof Error ? error.message : String(error));
   if (json) writeJson(output, { error: { code: typed.code, message: typed.message, details: typed.details } });
   else output.stderr(`ERROR: ${typed.message}\n`);
   return exitCodeOf(typed.code);

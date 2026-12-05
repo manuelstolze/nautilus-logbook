@@ -104,7 +104,8 @@ export function parseKeyRecord(text: string): KeyRecordResult {
   if (open[0].key !== key) return { error: `the open key range uses '${open[0].key}', not the current key '${key}'` };
   for (const [index, range] of ranges.entries()) {
     for (const other of ranges.slice(index + 1)) {
-      if (range.key === other.key && rangesOverlap(range, other)) return { error: `key ranges of '${range.key}' overlap` };
+      if (range.key === other.key && rangesOverlap(range, other))
+        return { error: `key ranges of '${range.key}' overlap` };
     }
   }
   return { record: { key, ranges } };
@@ -143,8 +144,11 @@ export type ChangeKeys = { current: string; former: string[] };
  * outside its key ranges, which `check` reports, the folder's key is the only key.
  */
 export function changeKeys(record: KeyRecord | undefined, folderKey: string, number: number): ChangeKeys {
-  if (record === undefined || !record.ranges.some((range) => rangeHolds(range, folderKey, number))) return { current: folderKey, former: [] };
-  const holding = [...new Set(record.ranges.filter((range) => rangeHolds(range, range.key, number)).map((range) => range.key))];
+  if (record === undefined || !record.ranges.some((range) => rangeHolds(range, folderKey, number)))
+    return { current: folderKey, former: [] };
+  const holding = [
+    ...new Set(record.ranges.filter((range) => rangeHolds(range, range.key, number)).map((range) => range.key)),
+  ];
   const current = holding.includes(record.key) ? record.key : holding.at(-1)!;
   return { current, former: holding.filter((key) => key !== current) };
 }
@@ -168,7 +172,11 @@ function folderNumbersOf(repository: RepositoryFolder, key?: string): number[] {
  * `former` when only closed key ranges of theirs hold it. Each as
  * `<volume>:<repository-id>`.
  */
-export function keyHolders(snapshot: Snapshot, key: string, repositoryId: string): { current: string[]; former: string[] } {
+export function keyHolders(
+  snapshot: Snapshot,
+  key: string,
+  repositoryId: string,
+): { current: string[]; former: string[] } {
   const current: string[] = [];
   const former: string[] = [];
   for (const repository of snapshot.repositories) {
@@ -192,7 +200,10 @@ export function requireFreeKey(snapshot: Snapshot, key: string, repositoryId: st
     throw new CommandError(`repository key '${key}' is already held by ${holders.current.join(", ")}`, "refused");
   }
   if (holders.former.length > 0 && !reuse) {
-    throw new CommandError(`repository key '${key}' is a former key of ${holders.former.join(", ")}; take it again with --reuse`, "refused");
+    throw new CommandError(
+      `repository key '${key}' is a former key of ${holders.former.join(", ")}; take it again with --reuse`,
+      "refused",
+    );
   }
 }
 
@@ -207,17 +218,27 @@ export function requireFreeKey(snapshot: Snapshot, key: string, repositoryId: st
  * key, another repository's former key without `reuse`, and a new range that
  * overlaps another repository's range of `newKey`.
  */
-export function changeKey(snapshot: Snapshot, repositoryId: string, newKey: string, options: { reuse?: boolean } = {}): KeyRecord {
+export function changeKey(
+  snapshot: Snapshot,
+  repositoryId: string,
+  newKey: string,
+  options: { reuse?: boolean } = {},
+): KeyRecord {
   if (!KEY.test(newKey)) throw new CommandError(`invalid repository key: ${newKey} (expected <KEY>)`, "refused");
   const folders = snapshot.repositories.filter((repository) => repository.name === repositoryId);
   const broken = folders.find((repository) => repository.keyRecordError !== undefined);
-  if (broken) throw new CommandError(`the key record of ${placeOf(broken)} is malformed: ${broken.keyRecordError}`, "refused");
+  if (broken)
+    throw new CommandError(`the key record of ${placeOf(broken)} is malformed: ${broken.keyRecordError}`, "refused");
   const repository = folders.find((folder) => folder.keyRecord !== undefined);
   if (repository?.keyRecord === undefined) {
-    throw new CommandError(`repository '${repositoryId}' has no key record; record its key first with: logbook key add ${newKey} --repo ${repositoryId}`, "refused");
+    throw new CommandError(
+      `repository '${repositoryId}' has no key record; record its key first with: logbook key add ${newKey} --repo ${repositoryId}`,
+      "refused",
+    );
   }
   const record = repository.keyRecord;
-  if (record.key === newKey) throw new CommandError(`repository '${repositoryId}' already uses key '${newKey}'`, "refused");
+  if (record.key === newKey)
+    throw new CommandError(`repository '${repositoryId}' already uses key '${newKey}'`, "refused");
   requireFreeKey(snapshot, newKey, repositoryId, options.reuse === true);
 
   const open = record.ranges.find((range) => range.last === undefined)!;

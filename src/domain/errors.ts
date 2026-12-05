@@ -64,5 +64,7 @@ export class CommandError extends LogbookError {
 
 /** A typed error with the same code and details as `error` and a new message. Any other error is external. */
 export function rewrap(error: unknown, message: string): LogbookError {
-  return error instanceof LogbookError ? new LogbookError(error.code, message, error.details) : new LogbookError("external", message);
+  return error instanceof LogbookError
+    ? new LogbookError(error.code, message, error.details)
+    : new LogbookError("external", message);
 }

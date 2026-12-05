@@ -20,15 +20,24 @@ function planBody(plan: string | null): string {
 }
 
 /** Replaces a document's body. Without `fix`, an approved change goes back to draft. */
-export async function writeDocument(ports: WritePorts, setting: SyncSetting, options: WriteOptions): Promise<WriteResult> {
+export async function writeDocument(
+  ports: WritePorts,
+  setting: SyncSetting,
+  options: WriteOptions,
+): Promise<WriteResult> {
   const { document, body, fix } = options;
-  return runWrite(ports, setting, (snapshot) => {
-    const { record, folder, texts } = changeTexts(snapshot, options.changeId);
-    return {
-      changeId: record.id,
-      files: documentFiles(record.repository, folder, writeBody(record.id, texts, document, body, fix)),
-      warnings: document === "tasks" ? taskWarnings(body, planBody(texts.plan)) : [],
-      message: fix === undefined ? draftMessage(record.id, document) : fixMessage(record.id, document, fix.trim()),
-    };
-  }, { changeId: options.changeId });
+  return runWrite(
+    ports,
+    setting,
+    (snapshot) => {
+      const { record, folder, texts } = changeTexts(snapshot, options.changeId);
+      return {
+        changeId: record.id,
+        files: documentFiles(record.repository, folder, writeBody(record.id, texts, document, body, fix)),
+        warnings: document === "tasks" ? taskWarnings(body, planBody(texts.plan)) : [],
+        message: fix === undefined ? draftMessage(record.id, document) : fixMessage(record.id, document, fix.trim()),
+      };
+    },
+    { changeId: options.changeId },
+  );
 }

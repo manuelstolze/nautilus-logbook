@@ -10,12 +10,17 @@ export async function abandon(
   setting: SyncSetting,
   options: { changeId: string; reason?: string },
 ): Promise<WriteResult> {
-  return runWrite(ports, setting, (snapshot) => {
-    const { record, folder, texts } = changeTexts(snapshot, options.changeId);
-    return {
-      changeId: record.id,
-      files: documentFiles(record.repository, folder, abandonChange(record.id, texts, options.reason)),
-      message: abandonMessage(record.id),
-    };
-  }, { changeId: options.changeId });
+  return runWrite(
+    ports,
+    setting,
+    (snapshot) => {
+      const { record, folder, texts } = changeTexts(snapshot, options.changeId);
+      return {
+        changeId: record.id,
+        files: documentFiles(record.repository, folder, abandonChange(record.id, texts, options.reason)),
+        message: abandonMessage(record.id),
+      };
+    },
+    { changeId: options.changeId },
+  );
 }

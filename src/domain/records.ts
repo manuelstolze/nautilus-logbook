@@ -85,13 +85,23 @@ export function changeIndex(snapshot: Snapshot): ChangeIndex {
  * The one change folder that a current or former change ID names. Throws
  * `change-not-found` when none does, and refuses an ID that names more than one.
  */
-export function resolveChangeId(snapshot: Snapshot, changeId: string, index: ChangeIndex = changeIndex(snapshot)): ChangeLocation {
+export function resolveChangeId(
+  snapshot: Snapshot,
+  changeId: string,
+  index: ChangeIndex = changeIndex(snapshot),
+): ChangeLocation {
   requireChangeId(changeId);
   const matches = index.get(changeId) ?? [];
-  if (matches.length === 0) throw new LogbookError("change-not-found", `change not found: ${changeId}`, { change_id: changeId });
+  if (matches.length === 0)
+    throw new LogbookError("change-not-found", `change not found: ${changeId}`, { change_id: changeId });
   if (matches.length > 1) {
-    const paths = matches.map(({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`);
-    throw new CommandError(`change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`, "refused");
+    const paths = matches.map(
+      ({ repository, change }) => `${repository.volume}:${changeLabel(repository.name, change.name)}`,
+    );
+    throw new CommandError(
+      `change ID '${changeId}' is used by more than one change folder: ${paths.join(", ")}`,
+      "refused",
+    );
   }
   return matches[0];
 }
@@ -101,7 +111,11 @@ export function resolveChangeId(snapshot: Snapshot, changeId: string, index: Cha
  * or the ID unchanged when it names no change or more than one, so that
  * `check` reports it.
  */
-export function currentChangeId(snapshot: Snapshot, changeId: string, index: ChangeIndex = changeIndex(snapshot)): string {
+export function currentChangeId(
+  snapshot: Snapshot,
+  changeId: string,
+  index: ChangeIndex = changeIndex(snapshot),
+): string {
   const matches = index.get(changeId) ?? [];
   if (matches.length !== 1) return changeId;
   return changeIdsOf(matches[0].repository, matches[0].change)!.current;
@@ -155,7 +169,10 @@ export function changeRecord(
     harness_type: spec.values?.["harness-type"] ?? null,
     harness_model: spec.values?.["harness-model"] ?? null,
     review_request: spec.values?.["review-request"] === "yes",
-    prerequisites: prerequisiteEntries(spec.values?.prerequisites).map((id) => ({ id, status: specificationStatus(index, id) })),
+    prerequisites: prerequisiteEntries(spec.values?.prerequisites).map((id) => ({
+      id,
+      status: specificationStatus(index, id),
+    })),
     queued: spec.values?.queued === "yes",
     claimed_by: spec.values?.["claimed-by"] ?? null,
     target_machine: spec.values?.["target-machine"] ?? null,
@@ -212,7 +229,10 @@ export function changeTexts(
   for (const kind of DOCUMENTS) {
     const document = change.documents[kind];
     if (document.type === "unreadable") {
-      throw new CommandError(`cannot read ${record.volume}:${documentLabel(record.repository, folder, kind)}: ${document.error}`, "external");
+      throw new CommandError(
+        `cannot read ${record.volume}:${documentLabel(record.repository, folder, kind)}: ${document.error}`,
+        "external",
+      );
     }
     texts[kind] = document.type === "text" ? document.text : null;
   }
@@ -259,7 +279,10 @@ export function nextChangeId(snapshot: Snapshot, key: string, repositoryId?: str
   requireKey(key);
   if (repositoryId !== undefined) requireRecordedKey(snapshot, key, repositoryId);
   else if (!keyIsRecorded(snapshot, key)) {
-    throw new CommandError(`no key record holds key '${key}'; record it first with: logbook key add ${key} --repo <repository-id>`, "refused");
+    throw new CommandError(
+      `no key record holds key '${key}'; record it first with: logbook key add ${key} --repo <repository-id>`,
+      "refused",
+    );
   }
   let number = 1;
   for (const repository of snapshot.repositories) {
@@ -291,7 +314,10 @@ export function requireRecordedKey(snapshot: Snapshot, key: string, repositoryId
     );
   }
   if (recorded.keyRecord.key !== key) {
-    throw new CommandError(`repository '${repositoryId}' uses key '${recorded.keyRecord.key}', not '${key}'`, "refused");
+    throw new CommandError(
+      `repository '${repositoryId}' uses key '${recorded.keyRecord.key}', not '${key}'`,
+      "refused",
+    );
   }
   return recorded.keyRecord;
 }
@@ -299,7 +325,9 @@ export function requireRecordedKey(snapshot: Snapshot, key: string, repositoryId
 /** The keys that the change folders of a repository use, sorted, and the lowest number of each. */
 export function folderKeys(snapshot: Snapshot, repositoryId: string, volume: string): Map<string, number> {
   const keys = new Map<string, number>();
-  const repository = snapshot.repositories.find((candidate) => candidate.name === repositoryId && candidate.volume === volume);
+  const repository = snapshot.repositories.find(
+    (candidate) => candidate.name === repositoryId && candidate.volume === volume,
+  );
   for (const change of repository?.changes ?? []) {
     const match = NUMBER_PREFIX.exec(change.name);
     if (!match) continue;

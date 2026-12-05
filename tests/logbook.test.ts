@@ -177,7 +177,10 @@ test("a Logbook without registered volumes behaves as empty", async () => {
 
     const text = runCli(fixture, ["check"]);
     assert.equal(text.status, 0, text.stdout + text.stderr);
-    assert.match(text.stdout, /^WARNING: no volumes are registered\. Create one with: logbook init <name> <path>\nOK: Logbook is valid\n$/);
+    assert.match(
+      text.stdout,
+      /^WARNING: no volumes are registered\. Create one with: logbook init <name> <path>\nOK: Logbook is valid\n$/,
+    );
   });
 });
 
@@ -252,7 +255,10 @@ test("check accepts tool folder names as repository IDs inside changes", async (
     assert.equal(result.status, 0, result.stdout + result.stderr);
     assert.deepEqual(JSON.parse(result.stdout), { ok: true, errors: [], warnings: [] });
     const records = JSON.parse(runCli(fixture, ["list", "--json"]).stdout) as Array<{ path: string }>;
-    assert.deepEqual(records.map(({ path }) => path), ["docs/NDC-0001-x", "scripts/NSC-0001-x"]);
+    assert.deepEqual(
+      records.map(({ path }) => path),
+      ["docs/NDC-0001-x", "scripts/NSC-0001-x"],
+    );
   });
 });
 
@@ -299,7 +305,9 @@ test("check still checks change folders inside a badly named repository folder",
     await addChange(fixture, { repository: "Bad_Repo", folder: "bad-name" });
     const errors = await checkErrors(fixture);
     assert.ok(errors.some((error) => error.includes("invalid repository folder name") && error.includes("Bad_Repo")));
-    assert.ok(errors.some((error) => error.includes("invalid change folder name") && error.includes("Bad_Repo/bad-name")));
+    assert.ok(
+      errors.some((error) => error.includes("invalid change folder name") && error.includes("Bad_Repo/bad-name")),
+    );
   });
 });
 
@@ -318,9 +326,7 @@ test("check reports change folders in the old layout at the Logbook root", async
     await mkdir(join(fixture.root, "demo-repo", "NBR-0001-x"), { recursive: true });
     await writeFile(join(fixture.root, "demo-repo", "NBR-0001-x", "spec.md"), "---\nstatus: draft\n---\n");
     const errors = await checkErrors(fixture);
-    assert.deepEqual(errors, [
-      "change folder outside volumes: demo-repo/NBR-0001-x; move it into a registered volume",
-    ]);
+    assert.deepEqual(errors, ["change folder outside volumes: demo-repo/NBR-0001-x; move it into a registered volume"]);
   });
 });
 
@@ -397,7 +403,11 @@ test("check reports specification and plan approval date mismatch", async () => 
 test("approved task list requires an approved specification and plan", async () => {
   await withFixture(async (fixture) => {
     await addChange(fixture, { tasks: "status: approved\napproved: 2026-03-01" });
-    assert.ok((await checkErrors(fixture)).some((error) => error.includes("task list requires an approved specification and plan")));
+    assert.ok(
+      (await checkErrors(fixture)).some((error) =>
+        error.includes("task list requires an approved specification and plan"),
+      ),
+    );
   });
 });
 
@@ -407,7 +417,9 @@ test("done specification requires an approved task list", async () => {
       spec: "status: done\napproved: 2026-03-01",
       plan: "status: approved\napproved: 2026-03-01",
     });
-    assert.ok((await checkErrors(fixture)).some((error) => error.includes("done specification requires an approved task list")));
+    assert.ok(
+      (await checkErrors(fixture)).some((error) => error.includes("done specification requires an approved task list")),
+    );
   });
 });
 
@@ -624,9 +636,7 @@ test("check reports change folders without a valid key and number", async () => 
     const errors = await checkErrors(fixture);
     assert.ok(
       errors.some(
-        (error) =>
-          error.includes("demo-repo/0001-x") &&
-          error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
+        (error) => error.includes("demo-repo/0001-x") && error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
       ),
     );
   });
@@ -645,9 +655,7 @@ test("check rejects lowercase repository keys in change folders", async () => {
     const errors = await checkErrors(fixture);
     assert.ok(
       errors.some(
-        (error) =>
-          error.includes("demo-repo/nbr-0001-x") &&
-          error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
+        (error) => error.includes("demo-repo/nbr-0001-x") && error.includes("<KEY>-<NNNN>-<lowercase-kebab-case-slug>"),
       ),
     );
   });
@@ -671,7 +679,9 @@ test("check reports a key with overlapping key ranges in two repository folders"
     await addChange(fixture, { repository: "other-repo", folder: "NBR-0002-second" });
     assert.ok(
       (await checkErrors(fixture)).some((error) =>
-        error.includes("key 'NBR' has overlapping key ranges in more than one repository: private:demo-repo, private:other-repo"),
+        error.includes(
+          "key 'NBR' has overlapping key ranges in more than one repository: private:demo-repo, private:other-repo",
+        ),
       ),
     );
   });
@@ -796,7 +806,10 @@ test("show and list return the implementation fields as JSON", async () => {
         "tasks=missing:demo-repo/NBR-0001-first-change/tasks.md " +
         "harness-type=pi harness-model=anthropic/claude-sonnet-4.5 review-request=yes\n",
     );
-    assert.equal(runCli(fixture, ["list"]).stdout, "private:demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n");
+    assert.equal(
+      runCli(fixture, ["list"]).stdout,
+      "private:demo-repo/NBR-0001-first-change spec=draft plan=draft tasks=missing\n",
+    );
   });
 });
 
@@ -839,10 +852,14 @@ test("check reports each invalid implementation field", async () => {
   const remote = "git@gitlab.example:group/x.git";
   const branch = "feat/x";
   const mergeRequest = "https://gitlab.example/x/-/merge_requests/1";
-  const remoteError = "remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment";
+  const remoteError =
+    "remote must be an https://, ssh://, or user@host:path URL without credentials, query, or fragment";
   const cases: Array<[Record<string, string>, string]> = [
     [{ remote }, "remote requires branch"],
-    [{ branch, "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
+    [
+      { branch, "merge-request": mergeRequest, "merge-request-status": "open" },
+      "merge-request requires remote and branch",
+    ],
     [{ "merge-request": mergeRequest, "merge-request-status": "open" }, "merge-request requires remote and branch"],
     [{ remote, branch, "merge-request": mergeRequest }, "merge-request requires merge-request-status"],
     [{ remote, branch, "merge-request-status": "open" }, "merge-request-status requires merge-request"],
@@ -850,10 +867,7 @@ test("check reports each invalid implementation field", async () => {
       { remote, branch, "merge-request": mergeRequest, "merge-request-status": "pending" },
       "merge-request-status must be one of closed, draft, merged, open",
     ],
-    [
-      { remote: "https://user:token@github.com/example/x.git", branch },
-      remoteError,
-    ],
+    [{ remote: "https://user:token@github.com/example/x.git", branch }, remoteError],
     [{ remote: "example.com/x", branch }, remoteError],
     [{ remote: "https://gitlab.example/group/x.git?private_token=secret", branch }, remoteError],
     [{ remote: "https://gitlab.example/group/x.git#secret", branch }, remoteError],
@@ -871,7 +885,10 @@ test("check reports each invalid implementation field", async () => {
       },
       "merge-request must be an https:// URL without user information",
     ],
-    [{ "harness-model": "a b" }, "harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': a b"],
+    [
+      { "harness-model": "a b" },
+      "harness-model must be one token of 1–100 non-whitespace, non-control characters and must not be 'none': a b",
+    ],
     [{ "review-request": "no" }, "review-request must be yes: no"],
     ...["a b", "a..b", "-a", "/a", "a/", "a.lock"].map((name): [Record<string, string>, string] => [
       { remote, branch: name },
@@ -917,7 +934,10 @@ test("--version prints the module and the version from package.json", async () =
     assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, version);
 
     const manifest = join(fixture.root, "package.json");
-    await writeFile(manifest, (await readFile(manifest, "utf8")).replace(/"version": "[^"]+"/, '"version": "0.0.1-test"'));
+    await writeFile(
+      manifest,
+      (await readFile(manifest, "utf8")).replace(/"version": "[^"]+"/, '"version": "0.0.1-test"'),
+    );
     assert.equal(runCli(fixture, ["--version"]).stdout, "logbook 0.0.1-test\n");
     assert.equal(JSON.parse(runCli(fixture, ["describe", "--json"]).stdout).version, "0.0.1-test");
   });
