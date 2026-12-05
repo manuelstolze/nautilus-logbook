@@ -19,7 +19,7 @@ import {
   type ChangeTexts,
 } from "../src/domain/edits.ts";
 import { parseFrontmatter } from "../src/domain/frontmatter.ts";
-import { changeKey, keyHolders, parseKeyRecord, renderKeyRecord, type KeyRecord } from "../src/domain/key-record.ts";
+import { changeKey, keyHolders, type KeyRecord } from "../src/domain/key-record.ts";
 import {
   abandonMessage,
   approveMessage,
