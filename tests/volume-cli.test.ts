@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -32,21 +32,37 @@ function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   });
 }
 
+test("init without a path fails with usage and changes nothing", async () => {
+  const root = await fixture();
+  const before = await readdir(outside, { recursive: true });
+  for (const args of [["init", "work"], ["init", "work", "--json"]]) {
+    const result = await run(root, args);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    if (args.includes("--json")) {
+      const { error } = JSON.parse(result.stdout);
+      assert.equal(error.code, "usage");
+      assert.match(error.message, /<path>/);
+    } else assert.match(result.stderr, /^ERROR: init requires <name> <path>/);
+  }
+  await assert.rejects(stat(join(root, "local", "volumes.toml")), { code: "ENOENT" });
+  assert.deepEqual(await readdir(outside, { recursive: true }), before);
+});
+
 test("init creates an uncommitted volume and volumes lists it without a path", async () => {
   const root = await fixture();
-  const created = await run(root, ["init", "work", "--json"]);
+  const volume = join(outside, "work");
+  const created = await run(root, ["init", "work", volume, "--json"]);
   assert.equal(created.status, 0, created.stdout + created.stderr);
   assert.deepEqual(JSON.parse(created.stdout), { name: "work" });
-  const invalid = await run(root, ["init", "Bad_Name"]);
+  const invalid = await run(root, ["init", "Bad_Name", join(outside, "bad")]);
   assert.equal(invalid.status, 1, invalid.stdout + invalid.stderr);
-  const duplicate = await run(root, ["init", "work"]);
+  const duplicate = await run(root, ["init", "work", join(outside, "other")]);
   assert.equal(duplicate.status, 3, duplicate.stdout + duplicate.stderr);
 
-  const volume = join(root, "local", "volumes", "work");
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
   assert.throws(() => git(volume, "rev-parse", "HEAD"));
   const registered = await readFile(join(root, "local", "volumes.toml"), "utf8");
-  assert.match(registered, /work = ".*local\/volumes\/work"/);
+  assert.equal(registered, `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
 
   const listed = await run(root, ["volumes", "--json"]);
   assert.equal(listed.status, 0, listed.stdout + listed.stderr);
@@ -112,8 +128,8 @@ test("init registers an existing Git repository without changing its history", a
 
 test("new requires a volume for two unknown repositories and keeps known repositories in place", async () => {
   const root = await fixture();
-  await run(root, ["init", "work"]);
-  await run(root, ["init", "private"]);
+  await run(root, ["init", "work", join(outside, "work")]);
+  await run(root, ["init", "private", join(outside, "private")]);
 
   const ambiguous = await run(root, ["new", "PIC", "--repo", "pi-config", "--slug", "first", "--title", "First"]);
   assert.equal(ambiguous.status, 1, ambiguous.stdout + ambiguous.stderr);

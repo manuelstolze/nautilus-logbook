@@ -4,7 +4,7 @@ $ logbook "--help"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -37,7 +37,7 @@ $ logbook "--help" "--json"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -70,7 +70,7 @@ $ logbook "-h"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -103,7 +103,7 @@ $ logbook "-h" "--json"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -136,7 +136,7 @@ $ logbook "list" "--help"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -169,7 +169,7 @@ $ logbook "list" "--help" "--json"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -202,7 +202,7 @@ $ logbook
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]
@@ -235,7 +235,7 @@ $ logbook "--json"
 Usage: logbook [--json] <command>
        logbook --version [--json]
 Commands:
-  init <name> [<path>]
+  init <name> <path>
   volumes
   list [--repo <id>] [--status <status>] [--volume <name>]
   show <change-id> [--document <spec|plan|tasks>]

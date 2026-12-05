@@ -11,7 +11,7 @@ export type VolumeRegistration = { name: string; path: string };
 /** Reads and registers volumes in the machine-local registry. Paths are not command output. */
 export interface VolumeRegistry {
   list(): Promise<VolumeRegistration[]>;
-  register(name: string, path?: string): Promise<VolumeRegistration>;
+  register(name: string, path: string): Promise<VolumeRegistration>;
 }
 
 /** Reads the Logbook root and one volume, and writes documents and key records relative to that volume. */

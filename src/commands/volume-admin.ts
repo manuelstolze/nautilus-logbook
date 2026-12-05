@@ -9,7 +9,7 @@ export type InitVolumeResult = { exitCode: 0; name: string };
 export async function initVolume(
   ports: InitVolumePorts,
   name: string,
-  path?: string,
+  path: string,
 ): Promise<InitVolumeResult> {
   // The registry throws typed errors for an invalid or taken name or path.
   const registration: VolumeRegistration = await ports.registry.register(name, path);

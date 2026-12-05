@@ -53,7 +53,7 @@ export type Command =
   | { name: "unqueue" | "release"; changeId: string }
   | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" }
-  | { name: "init"; volumeName: string; path?: string }
+  | { name: "init"; volumeName: string; path: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
   | ({ name: "key change" } & KeyChangeOptions)
@@ -306,15 +306,18 @@ function changeOnly(name: "done" | "queue" | "unqueue" | "release"): (args: stri
 export const COMMANDS: CommandSpec[] = [
   {
     name: "init",
-    usage: "<name> [<path>]",
+    usage: "<name> <path>",
     summary: "Registers a volume and initializes Git in it when needed.",
-    arguments: positionalSchema([{ ...text("the volume name, lowercase kebab-case"), title: "name" }], [{ ...text("the volume folder"), title: "path" }]),
+    arguments: positionalSchema([
+      { ...text("the volume name, lowercase kebab-case"), title: "name" },
+      { ...text("the volume folder outside the Logbook root; a relative path resolves against the current directory"), title: "path" },
+    ]),
     options: optionsSchema(),
     output: { type: "object", fields: { name: "the registered volume" } },
     errors: ["usage", "refused", "external"],
     parse: (args) => {
-      if (args.length < 1 || args.length > 2 || args[0].startsWith("--")) throw new CommandError("init requires <name> [<path>]", "usage");
-      return { name: "init", volumeName: args[0], ...(args[1] === undefined ? {} : { path: args[1] }) };
+      if (args.length !== 2 || args.some((arg) => arg.startsWith("--"))) throw new CommandError("init requires <name> <path>", "usage");
+      return { name: "init", volumeName: args[0], path: args[1] };
     },
   },
   {
