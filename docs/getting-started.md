@@ -40,14 +40,14 @@ OK: Logbook is valid
 
 ## First machine
 
-1. Create the volume. `logbook init <name> <path>` always needs a path. A relative path resolves against the current directory, and a volume must not lie inside the Logbook root. This guide uses `~/logbook/work` as an example path; choose any folder outside the Logbook root. Clone the empty remote into that folder, then register it:
+1. Create the volume. `logbook init <name> <path>` always needs a path. A relative path resolves against the current directory, and a volume must not lie inside the Logbook root. This guide uses `~/logbook/example` as an example path; choose any folder outside the Logbook root. Clone the empty remote into that folder, then register it:
 
    ```bash
-   git clone https://example.com/logbook-work.git ~/logbook/work
-   logbook init work ~/logbook/work
+   git clone https://example.com/logbook-work.git ~/logbook/example
+   logbook init work ~/logbook/example
    ```
 
-   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work ~/logbook/work`. Logbook then creates the folder and its Git repository itself.
+   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work ~/logbook/example`. Logbook then creates the folder and its Git repository itself.
 
 2. Record the key of the repository the change targets. The repository ID, `shop-storefront` here, is the name of that repository, and `ABC` is its key:
 
@@ -106,8 +106,8 @@ On every further machine, clone the volume from its remote instead of creating i
 1. Clone the volume and register it:
 
    ```bash
-   git clone https://example.com/logbook-work.git ~/logbook/work
-   logbook init work ~/logbook/work
+   git clone https://example.com/logbook-work.git ~/logbook/example
+   logbook init work ~/logbook/example
    ```
 
    The path is an example, as on the first machine; any folder outside the Logbook root works.

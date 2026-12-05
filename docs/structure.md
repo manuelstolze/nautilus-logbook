@@ -47,10 +47,10 @@ nautilus-logbook/
 ```
 
 - `local/volumes.toml` registers each volume by name and absolute path on this machine. The change owner chooses where each volume lives; a volume must not lie inside the Logbook root.
-- A volume holds its change documents in this layout. For example, a volume at `~/logbook/work` (an example path, outside the Logbook root):
+- A volume holds its change documents in this layout. For example, a volume at `~/logbook/example` (an example path, outside the Logbook root):
 
   ```
-  ~/logbook/work/              # own Git repository
+  ~/logbook/example/           # own Git repository
   └── <repository-id>/
       ├── repository.toml      # key record: current key and key ranges
       └── <KEY>-<NNNN>-<slug>/
@@ -467,7 +467,7 @@ Change documents live in one of any number of registered volumes. Each volume is
 Register a volume with a name and a path. The path below is an example; choose any folder outside the Logbook root:
 
 ```bash
-logbook init work ~/logbook/work
+logbook init work ~/logbook/example
 logbook volumes
 ```
 
