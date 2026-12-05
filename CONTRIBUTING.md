@@ -146,6 +146,8 @@ Approval follows [rule I of the constitution](./CONSTITUTION.md#i-only-the-chang
 
 The skill layout is in the [shared skill layout](./docs/conventions.md#skill-layout). The Logbook owns its copy of the engineering skills in `.agents/skills/engineering/`: a change to one may start in any module, and the same change follows in every other module's copy. On Windows, before cloning, turn on Developer Mode and run `git config --global core.symlinks true`. Otherwise, Git checks out the links in `.claude/skills/` as text files.
 
+Two engineering skills shape the code and its tests: [newspaper-code-structure](./.agents/skills/engineering/newspaper-code-structure/SKILL.md) orders each file from its public entry points down to its helpers, and [testing-boundaries](./.agents/skills/engineering/testing-boundaries/SKILL.md) keeps tests in memory and process calls behind the boundary files that [Tooling](#tooling) names.
+
 `grill-me` and `grill-with-docs` are shortcuts for the change owner: `grill-me` calls `grilling`, and `grill-with-docs` calls `grilling` with `domain-modeling`. Agents cannot invoke them.
 
 ## Documentation
