@@ -2,6 +2,7 @@ import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { VolumeRegistration, VolumeRegistry } from "../commands/ports.ts";
 import { CommandError } from "../domain/errors.ts";
+import { isMissingFile } from "./missing-file.ts";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE = "local/volumes.toml";
@@ -19,8 +20,9 @@ async function realPath(path: string): Promise<string> {
     try {
       return join(await realpath(current), ...missing.reverse());
     } catch (error) {
+      if (!isMissingFile(error)) throw error;
       const parent = dirname(current);
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT" || parent === current) return join(current, ...missing.reverse());
+      if (parent === current) return join(current, ...missing.reverse());
       missing.push(basename(current));
       current = parent;
     }
@@ -103,8 +105,8 @@ export class VolumeRegistryFile implements VolumeRegistry {
     try {
       text = await readFile(this.file, "utf8");
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-      throw new Error(`cannot read ${FILE}`);
+      if (isMissingFile(error)) return [];
+      throw new Error(`cannot read ${FILE}`, { cause: error });
     }
     return Promise.all(parseRegistry(text).map(async ({ name, path }) => ({ name, path, insideRoot: await this.insideRoot(path) })));
   }
@@ -128,8 +130,8 @@ export class VolumeRegistryFile implements VolumeRegistry {
       await mkdir(dirname(this.file), { recursive: true });
       await writeFile(this.file, renderRegistry(updated), "utf8");
       return { name, path: target, insideRoot: false };
-    } catch {
-      throw new Error(`could not register volume '${name}'`);
+    } catch (error) {
+      throw new Error(`could not register volume '${name}'`, { cause: error });
     }
   }
 }

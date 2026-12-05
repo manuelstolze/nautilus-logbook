@@ -17,8 +17,8 @@ export async function initVolume(
   if (!(await git.isRepository())) {
     try {
       await git.init();
-    } catch {
-      throw new Error(`cannot initialize volume '${name}' as a Git repository`);
+    } catch (error) {
+      throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
     }
   }
   return { exitCode: 0, name };

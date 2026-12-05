@@ -4,6 +4,7 @@ import type { ChangeStore } from "../commands/ports.ts";
 import { ALLOWED_FILES, DOCUMENTS, REPOSITORY_ID, TOOL_DIRS, type DocumentKind } from "../domain/change.ts";
 import { KEY_RECORD_FILE, parseKeyRecord } from "../domain/key-record.ts";
 import type { ChangeFolder, DocumentRead, RepositoryFolder, RootFolder, Snapshot } from "../domain/snapshot.ts";
+import { isMissingFile } from "./missing-file.ts";
 
 type DocumentFile = Parameters<ChangeStore["writeDocuments"]>[0][number];
 type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
@@ -14,8 +15,9 @@ type PreviousFile = Parameters<ChangeStore["restore"]>[0][number];
 async function isDirectory(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isDirectory();
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingFile(error)) return false;
+    throw error;
   }
 }
 
@@ -23,8 +25,9 @@ async function exists(path: string): Promise<boolean> {
   try {
     await stat(path);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingFile(error)) return false;
+    throw error;
   }
 }
 
@@ -37,12 +40,13 @@ function safeError(error: unknown): string {
 async function isFile(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isFile();
-  } catch {
-    return false;
+  } catch (error) {
+    if (isMissingFile(error)) return false;
+    throw error;
   }
 }
 
-/** The names of the folders in `path`, sorted. A folder that cannot be read has none. */
+/** The names of the folders in `path`, sorted. A missing folder has none. */
 async function subfolders(path: string): Promise<string[]> {
   try {
     const entries = await readdir(path, { withFileTypes: true });
@@ -50,8 +54,9 @@ async function subfolders(path: string): Promise<string[]> {
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort();
-  } catch {
-    return [];
+  } catch (error) {
+    if (isMissingFile(error)) return [];
+    throw error;
   }
 }
 
@@ -62,6 +67,7 @@ async function readDocument(path: string): Promise<DocumentRead> {
     const bytes = await readFile(path);
     return { type: "text", text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
   } catch (error) {
+    // Any read or decode failure is reported as an unreadable document.
     return { type: "unreadable", error: safeError(error) };
   }
 }
@@ -75,6 +81,7 @@ async function changeFolder(repository: string, name: string, volumeRoot: string
       .sort((left, right) => left.name.localeCompare(right.name))
       .map((entry) => ({ name: entry.name, isFile: entry.isFile() }));
   } catch (error) {
+    // Any listing failure is reported in the snapshot, which `check` shows.
     entries = { error: safeError(error) };
   }
   const documents = {} as Record<DocumentKind, DocumentRead>;
@@ -166,8 +173,9 @@ export class FileStore implements ChangeStore {
       for (let folder = dirname(this.writablePath(path)); folder !== this.volumeRoot; folder = dirname(folder)) {
         try {
           await rmdir(folder);
-        } catch {
-          break;
+        } catch (error) {
+          if (isMissingFile(error) || ["ENOTEMPTY", "EEXIST"].includes((error as NodeJS.ErrnoException).code ?? "")) break;
+          throw error;
         }
       }
     }
@@ -219,6 +227,7 @@ export class FileStore implements ChangeStore {
         .map((entry) => entry.name)
         .sort();
     } catch (error) {
+      // Any listing failure is reported in the snapshot, which `check` shows.
       return { error: safeError(error) };
     }
     const folders: RootFolder[] = [];
@@ -234,8 +243,9 @@ export class FileStore implements ChangeStore {
         .filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "__pycache__")
         .map((entry) => entry.name)
         .sort();
-    } catch {
-      return [];
+    } catch (error) {
+      if (isMissingFile(error)) return [];
+      throw error;
     }
     const repositories: RepositoryFolder[] = [];
     for (const name of names) {

@@ -112,3 +112,21 @@ test("initializes a Git repository without making a commit", async () => {
   const head = spawnSync("git", ["-C", volumePath, "rev-parse", "HEAD"], { encoding: "utf8" });
   assert.notEqual(head.status, 0);
 });
+
+test("rethrows a volume path that cannot be resolved for any reason but being missing", async () => {
+  const path = await root();
+  const loop = join(temporary, "loop");
+  await symlink(loop, loop);
+  await assert.rejects(new VolumeRegistryFile(path).register("loop", loop), { code: "ELOOP" });
+});
+
+test("rethrows a registry file that cannot be read as anything but missing", async () => {
+  const path = await root();
+  assert.deepEqual(await new VolumeRegistryFile(path).list(), []);
+  await mkdir(join(path, "local", "volumes.toml"), { recursive: true });
+  await assert.rejects(new VolumeRegistryFile(path).list(), (error: Error) => {
+    assert.match(error.message, /cannot read local\/volumes\.toml/);
+    assert.equal((error.cause as NodeJS.ErrnoException).code, "EISDIR");
+    return true;
+  });
+});

@@ -63,6 +63,7 @@ export async function syncBeforeRead(ports: VolumePorts, setting: SyncSetting): 
         await lock.release();
       }
     } catch (error) {
+      // A read never fails on sync: any failure becomes a warning.
       report.warnings.push(failureWarning(volume.name, error));
     }
   }

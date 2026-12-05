@@ -124,6 +124,7 @@ async function rewriteDependents(
       if (result.commit !== null) rewritten.push(...changed);
       warnings.push(...(result.sync?.warnings ?? []));
     } catch (error) {
+      // A failure in one volume becomes a warning; the key change itself is already done.
       const reason = error instanceof Error ? error.message : String(error);
       warnings.push(`cannot rewrite the prerequisites in volume '${volume.name}': ${reason}`);
     }

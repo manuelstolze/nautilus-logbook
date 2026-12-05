@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFile
 import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ChangesGit } from "../commands/ports.ts";
+import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
@@ -29,7 +30,10 @@ function isRunning(pid: number): boolean {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "EPERM";
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ESRCH") return false;
+    if (code === "EPERM") return true;
+    throw error;
   }
 }
 
@@ -152,8 +156,9 @@ export class GitCli implements ChangesGit {
     if (gitDir === null) return null;
     try {
       return Math.max(0, (Date.now() - statSync(join(gitDir, "FETCH_HEAD")).mtimeMs) / 1000);
-    } catch {
-      return null;
+    } catch (error) {
+      if (isMissingFile(error)) return null;
+      throw error;
     }
   }
 
@@ -253,7 +258,7 @@ export class GitCli implements ChangesGit {
         try {
           unlinkSync(join(this.changesRoot, path));
         } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+          if (!isMissingFile(error)) {
             return { type: "failed", message: lastLine(String((error as Error).message ?? error)) };
           }
         }
@@ -277,8 +282,9 @@ export class GitCli implements ChangesGit {
           release: async () => {
             try {
               if (readFileSync(path, "utf8").trim() === pid) unlinkSync(path);
-            } catch {
+            } catch (error) {
               // The lock is already gone.
+              if (!isMissingFile(error)) throw error;
             }
           },
         };
@@ -288,8 +294,9 @@ export class GitCli implements ChangesGit {
       if (this.isStale(path)) {
         try {
           unlinkSync(path);
-        } catch {
+        } catch (error) {
           // Another process removed it first.
+          if (!isMissingFile(error)) throw error;
         }
         continue;
       }
@@ -304,8 +311,10 @@ export class GitCli implements ChangesGit {
       const owner = Number.parseInt(readFileSync(path, "utf8").trim(), 10);
       if (Number.isInteger(owner) && owner > 0) return !isRunning(owner);
       return Date.now() - statSync(path).mtimeMs > EMPTY_LOCK_GRACE_MILLISECONDS;
-    } catch {
-      return false;
+    } catch (error) {
+      // The lock was released meanwhile, so it is not stale.
+      if (isMissingFile(error)) return false;
+      throw error;
     }
   }
 }

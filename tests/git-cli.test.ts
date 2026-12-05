@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -268,6 +268,21 @@ describe("GitCli", () => {
       assert.equal((await readFile(path, "utf8")).trim(), String(process.pid));
       if (second.type === "ok") await second.release();
       await assert.rejects(readFile(path), { code: "ENOENT" });
+    });
+  });
+
+  test("rethrows a FETCH_HEAD that cannot be read as anything but missing", async () => {
+    await withRemote(async ({ a }) => {
+      const path = join(a, ".git", "FETCH_HEAD");
+      await symlink(path, path);
+      await assert.rejects(new GitCli(a).secondsSinceFetch(), { code: "ELOOP" });
+    });
+  });
+
+  test("rethrows a lock that cannot be read as anything but missing", async () => {
+    await withRemote(async ({ a }) => {
+      await mkdir(join(a, ".git", "logbook.lock"));
+      await assert.rejects(new GitCli(a, { lockPollMilliseconds: 20 }).lock(1), { code: "EISDIR" });
     });
   });
 });

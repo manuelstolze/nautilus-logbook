@@ -46,6 +46,7 @@ export async function sync(ports: VolumePorts, setting: SyncSetting): Promise<Sy
       else if (pushed) results.push(result("pushed", false, true));
       else results.push(result("nothing to do"));
     } catch (error) {
+      // A failure in one volume is reported, and the other volumes still sync.
       const message = error instanceof Error ? error.message : String(error);
       warnings.push(`volume '${volume.name}': ${message}`);
       results.push(result("failed"));
