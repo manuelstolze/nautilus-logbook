@@ -132,7 +132,7 @@ logbook init <name> ~/logbook/<name>
 logbook check
 ```
 
-Repeat the first two commands for each volume. Do not copy `local/volumes.toml` between machines. It is local to each Logbook checkout.
+Repeat the first two commands for each volume. Do not copy the registry between machines. It is local to each machine and lives at `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`; `XDG_CONFIG_HOME` counts only when it is an absolute path, otherwise the folder is `~/.config`. A registry that an earlier version kept in `local/volumes.toml` of the Logbook root is copied there automatically by the first command, with one warning; the old file stays and can be deleted afterwards.
 
 Claude Code skill links are tracked in `.claude/skills/` and point to the skills in `.agents/skills/`. To add a link for a new skill, run:
 
