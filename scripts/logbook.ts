@@ -2,7 +2,8 @@
 // The composition root: it wires the adapters to the use cases.
 
 import { readFileSync, realpathSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { homedir } from "node:os";
+import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   parseCommand,
@@ -56,7 +57,18 @@ import { writeDocument } from "../src/commands/write.ts";
 import type { Volume } from "../src/commands/ports.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const registry = new VolumeRegistryFile(ROOT);
+
+/** The change owner's config folder: `XDG_CONFIG_HOME` when it is absolute, else `$HOME/.config`. */
+export function configFolder(env: NodeJS.ProcessEnv = process.env): string {
+  const configured = env.XDG_CONFIG_HOME;
+  if (configured && isAbsolute(configured)) return configured;
+  return join(env.HOME || homedir(), ".config");
+}
+
+/** The volume registry in the config folder; the install folder only serves the inside-root check. */
+export function openRegistry(env: NodeJS.ProcessEnv = process.env): VolumeRegistryFile {
+  return new VolumeRegistryFile({ root: ROOT, file: join(configFolder(env), "nautilus-logbook", "volumes.toml") });
+}
 
 /** The module's name and version from `package.json`, the one place that holds the version. */
 export function moduleInfo(): ModuleInfo {
@@ -75,6 +87,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     stderr: (text) => void process.stderr.write(text),
   };
   const { json, help, version, args } = readInvocation(argv);
+  const registry = openRegistry();
   try {
     if (help) return renderHelp(output);
     if (version) return renderVersion(output, json, moduleInfo());
