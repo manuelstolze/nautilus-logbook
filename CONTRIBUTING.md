@@ -66,6 +66,8 @@ The Logbook version describes its commands and their contract: its commands, opt
 - **Minor:** a command, option, output field, or error code is added.
 - **Patch:** a change callers cannot see, such as a fix or a documentation change.
 
+While the major version is 0, until the public release, these rules apply instead: removing a command, option, output field, or error code, or changing its meaning, raises the minor version; adding one, a fix, or any other change callers cannot see raises the patch. 1.0.0 marks the public release, and from then on the major, minor, and patch rules above apply again.
+
 Set the version in the merge request. The bump is its own commit, which changes only `package.json` and `package-lock.json`:
 
 1. Edit `version` in `package.json`.
