@@ -11,6 +11,6 @@ export function registryPath(root: string): string {
 }
 
 /** The environment variables that point a spawned Logbook at the config folder of its test root. */
-export function registryEnv(root: string): { XDG_CONFIG_HOME: string } {
+export function registryEnv(root: string): NodeJS.ProcessEnv {
   return { XDG_CONFIG_HOME: configHome(root) };
 }
