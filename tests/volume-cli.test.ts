@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
@@ -93,8 +93,8 @@ test("init resolves a relative path against the current directory and stores it 
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  const volume = resolve(current, "../data/work");
-  assert.equal(volume, join(outside, "data", "work"));
+  const volume = resolve(await realpath(current), "../data/work");
+  assert.equal(volume, resolve(await realpath(outside), "data", "work"));
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
   assert.equal(
     await readFile(join(root, "local", "volumes.toml"), "utf8"),
