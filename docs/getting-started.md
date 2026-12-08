@@ -1,6 +1,6 @@
 # Getting started
 
-This guide takes you from cloning the Logbook to a first checked change. It covers the first machine and every further machine that uses the same volume.
+This guide takes you from installing the Logbook to a first checked change. It covers the first machine and every further machine that uses the same volume.
 
 The examples use the volume name `work`, the repository ID `shop-storefront`, the change key `ABC`, and the remote `https://example.com/logbook-work.git`. Replace them with your own names. The output shown is what Logbook prints; commit hashes differ on your machine.
 
@@ -8,30 +8,28 @@ The examples use the volume name `work`, the repository ID `shop-storefront`, th
 
 You need:
 
-- **Node 26 or later.** `package.json` requires it in `engines`. With an older Node, `logbook` stops with the error code `unsupported-runtime`.
+- **Homebrew**, and SSH access to GitHub. Homebrew installs the Node that `logbook` runs on.
 - **Git** on `PATH`.
 - **Optionally, an empty Git remote for the volume**, for example a new repository on your Git host with no README and no first commit. Without a remote, the volume works locally but does not sync between machines. Do not put credentials in the remote URL; use your usual Git credential setup.
 
-The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. You choose where each volume lives: any folder outside the Logbook root, the folder you cloned. The volume registry stays on your machine, in your config folder at `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`, independent of where the Logbook is installed. A registry that an earlier version kept in `local/volumes.toml` of the Logbook root is copied there automatically, once, by the first command; the old file stays and can be deleted afterwards. See [docs/structure.md](structure.md) for the layout.
+The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. You choose where each volume lives: any folder outside the Logbook root, the folder that holds the Logbook's own files. The volume registry stays on your machine, in your config folder at `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`, independent of where the Logbook is installed. A registry that an earlier version kept in `local/volumes.toml` of the Logbook root is copied there automatically, once, by the first command; the old file stays and can be deleted afterwards. See [docs/structure.md](structure.md) for the layout.
 
-## Set up the Logbook
+## Install the Logbook
 
-Clone the repository, install the dependencies, and link the `logbook` command:
+Add the tap `manuelstolze/nautilus` and trust it with `brew trust`, as described at [manuelstolze/homebrew-nautilus](https://github.com/manuelstolze/homebrew-nautilus). The tap is not public yet, so the link does not open for outside readers. Then install the command:
 
 ```bash
-git clone https://github.com/manuelstolze/nautilus-logbook.git
-cd nautilus-logbook
-npm ci
-mkdir -p ~/.local/bin
-ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
+brew install manuelstolze/nautilus/nautilus-logbook
 logbook --version
 ```
 
-`logbook --version` prints the version, for example `logbook 0.1.0`. Make sure `~/.local/bin` is on your `PATH`. Do not use `npm link`.
+`logbook --version` prints the version, for example `logbook 0.1.1`.
 
-Run the commands below from the Logbook root, the folder you cloned.
+Update it with `brew upgrade nautilus-logbook`, and remove it with `brew uninstall nautilus-logbook`.
 
-Before you register a volume, `npm run check` still succeeds. It warns that no volume exists, and that is not an error:
+If you linked `logbook` from a checkout before, remove the old `~/.local/bin/logbook` link, before or after installing with Homebrew; otherwise it can shadow the installed command. Check with `ls -l ~/.local/bin/logbook` that it is your link, delete it with `rm ~/.local/bin/logbook`, and open a new shell.
+
+Before you register a volume, `logbook check` still succeeds. It warns that no volume exists, and that is not an error:
 
 ```text
 WARNING: no volumes are registered. Create one with: logbook init <name> <path>
@@ -101,7 +99,7 @@ OK: Logbook is valid
 
 ## Further machine
 
-On every further machine, clone the volume from its remote instead of creating it. Set up the Logbook first, as in [Set up the Logbook](#set-up-the-logbook).
+On every further machine, clone the volume from its remote instead of creating it. Install the Logbook first, as in [Install the Logbook](#install-the-logbook).
 
 1. Clone the volume and register it:
 
@@ -122,6 +120,20 @@ On every further machine, clone the volume from its remote instead of creating i
    `check` prints `OK: Logbook is valid`, and `list` shows the changes that arrived with the clone.
 
 Do not copy the registry between machines. Each machine keeps its own registry in its config folder. `logbook sync` syncs every volume at once; it prints `work: nothing to do` when the volume is up to date and `work: no remote` when it has no remote.
+
+## Development setup
+
+To change the Logbook, work in a checkout. This needs Node 26 or later:
+
+```bash
+git clone https://github.com/manuelstolze/nautilus-logbook.git
+cd nautilus-logbook
+npm ci
+npm run check
+node bin/logbook.js --version
+```
+
+Run the checkout's command with `node bin/logbook.js`. Where a caller of `logbook` supports a `NAUTILUS_*` override for the command, you can point that override at the checkout's `bin/logbook.js` instead. Do not put the checkout on `PATH`, and do not use `npm link`: the `logbook` on `PATH` stays the one Homebrew installed.
 
 ## Next steps
 
