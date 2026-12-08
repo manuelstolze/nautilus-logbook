@@ -27,7 +27,7 @@ ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
 logbook --version
 ```
 
-`logbook --version` prints the version, for example `logbook 1.2.0`. Make sure `~/.local/bin` is on your `PATH`. Do not use `npm link`.
+`logbook --version` prints the version, for example `logbook 0.1.0`. Make sure `~/.local/bin` is on your `PATH`. Do not use `npm link`.
 
 Run the commands below from the Logbook root, the folder you cloned.
 
