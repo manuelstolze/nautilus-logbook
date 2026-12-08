@@ -72,7 +72,7 @@ Set the version in the merge request. The bump is its own commit, which changes 
 2. Run `npm install --package-lock-only` so that `package-lock.json` carries the same version.
 3. Commit with `🔧 chore(<scope>): bump version to <x.y.z>`, with the scope from [Commit messages](#commit-messages).
 
-After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.yml) tags `v<version>` on `main`; do not tag by hand.
+After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.yml) tags `v<version>` on `main` only after the checks pass; do not tag by hand. A version left untagged by a failed check is tagged by the next green push to `main`.
 
 ## Branches and merge requests
 
