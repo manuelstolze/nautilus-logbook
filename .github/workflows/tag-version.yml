@@ -3,18 +3,39 @@
 # work and changes nothing when the tag already exists. There is no
 # concurrency group: it keeps only one pending run and cancels the others,
 # which could leave a version untagged; the script handles a race instead.
+# The tag job needs the check job, so a failing check leaves the version
+# untagged until the next green push to main.
 name: tag-version
 
 on:
   push:
     branches: [main]
 
-permissions:
-  contents: write
-
 jobs:
-  tag:
+  check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      XDG_CONFIG_HOME: ${{ runner.temp }}/xdg-config
+      XDG_STATE_HOME: ${{ runner.temp }}/xdg-state
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run checks
+        run: npm run check
+  tag:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v7
         with:
