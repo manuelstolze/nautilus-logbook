@@ -197,3 +197,70 @@ test("keeps the previous registry and leaves no temporary file when a write fail
   assert.equal(await readFile(registryFile(), "utf8"), before);
   assert.deepEqual(await readdir(dirname(registryFile())), ["volumes.toml"]);
 });
+
+/** A registry for the Logbook root `path` with a legacy file under `<path>/local`, and the copy notices it raised. */
+function withLegacy(path: string): { registry: VolumeRegistryFile; legacy: string; copied: string[] } {
+  const legacy = join(path, "local", "volumes.toml");
+  const copied: string[] = [];
+  const registry = new VolumeRegistryFile({
+    root: path,
+    file: registryFile(),
+    legacyFile: legacy,
+    onCopied: (file) => copied.push(file),
+  });
+  return { registry, legacy, copied };
+}
+
+test("copies the legacy registry once, leaves it unchanged, and reports the copy", async () => {
+  const path = await root();
+  const { registry, legacy, copied } = withLegacy(path);
+  const text = `[volumes]\nwork = ${JSON.stringify(join(temporary, "work"))}\n`;
+  await mkdir(dirname(legacy), { recursive: true });
+  await writeFile(legacy, text);
+
+  const first = await registry.list();
+  assert.deepEqual(first, [{ name: "work", path: join(temporary, "work"), insideRoot: false }]);
+  assert.equal(await readFile(registryFile(), "utf8"), text);
+  assert.equal(await readFile(legacy, "utf8"), text);
+  assert.deepEqual(copied, [registryFile()]);
+  assert.deepEqual(await readdir(dirname(registryFile())), ["volumes.toml"]);
+
+  assert.deepEqual(await registry.list(), first);
+  assert.deepEqual(copied, [registryFile()]);
+});
+
+test("refuses an invalid legacy registry by its own path and creates no file", async () => {
+  const path = await root();
+  const { registry, legacy, copied } = withLegacy(path);
+  await mkdir(dirname(legacy), { recursive: true });
+  await writeFile(legacy, "not toml\n");
+
+  await assert.rejects(registry.list(), (error: Error) => {
+    assert.equal(error.message, `${legacy} has invalid TOML`);
+    return true;
+  });
+  assert.deepEqual(copied, []);
+  assert.deepEqual(await readdir(temporary), ["logbook"]);
+});
+
+test("never reads the legacy registry once the registry file exists", async () => {
+  const path = await root();
+  const { registry, legacy, copied } = withLegacy(path);
+  await mkdir(dirname(legacy), { recursive: true });
+  await writeFile(legacy, "not toml\n");
+  await mkdir(dirname(registryFile()), { recursive: true });
+  await writeFile(registryFile(), `[volumes]\nwork = ${JSON.stringify(join(temporary, "work"))}\n`);
+
+  assert.deepEqual(
+    (await registry.list()).map(({ name }) => name),
+    ["work"],
+  );
+  assert.deepEqual(copied, []);
+});
+
+test("names the registry file in the error for a broken registry", async () => {
+  const path = await root();
+  await mkdir(dirname(registryFile()), { recursive: true });
+  await writeFile(registryFile(), "not toml\n");
+  await assert.rejects(registryAt(path).list(), { message: `${registryFile()} has invalid TOML` });
+});

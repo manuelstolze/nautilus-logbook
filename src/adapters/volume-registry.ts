@@ -89,16 +89,46 @@ export interface VolumeRegistryLocation {
   root: string;
   /** The registry file, in the change owner's config folder. */
   file: string;
+  /** An older registry, copied to `file` once when `file` is missing. It is never changed or deleted. */
+  legacyFile?: string;
+  /** Called with `file` after the copy, so the caller can warn once. */
+  onCopied?: (file: string) => void;
 }
 
 /** Stores named volume paths in the machine-local TOML file in the config folder. */
 export class VolumeRegistryFile implements VolumeRegistry {
   private readonly root: string;
   private readonly file: string;
+  private readonly legacyFile: string | undefined;
+  private readonly onCopied: ((file: string) => void) | undefined;
 
-  constructor({ root, file }: VolumeRegistryLocation) {
+  constructor({ root, file, legacyFile, onCopied }: VolumeRegistryLocation) {
     this.root = resolve(root);
     this.file = resolve(file);
+    this.legacyFile = legacyFile === undefined ? undefined : resolve(legacyFile);
+    this.onCopied = onCopied;
+  }
+
+  /** The registry's entries. A missing registry file triggers the one-time copy of the legacy one, if any. */
+  private async load(): Promise<Array<{ name: string; path: string }>> {
+    const text = await this.read(this.file);
+    if (text !== undefined) return parseRegistry(text, this.file);
+    const legacy = this.legacyFile === undefined ? undefined : await this.read(this.legacyFile);
+    if (legacy === undefined) return [];
+    const entries = parseRegistry(legacy, this.legacyFile!);
+    await this.write(legacy);
+    this.onCopied?.(this.file);
+    return entries;
+  }
+
+  /** The text of `file`, or `undefined` when it is missing. */
+  private async read(file: string): Promise<string | undefined> {
+    try {
+      return await readFile(file, "utf8");
+    } catch (error) {
+      if (isMissingFile(error)) return undefined;
+      throw new Error(`cannot read ${file}`, { cause: error });
+    }
   }
 
   /** Whether `path` is the Logbook root or lies inside it, after resolving `..` and symbolic links. */
@@ -108,15 +138,9 @@ export class VolumeRegistryFile implements VolumeRegistry {
   }
 
   async list(): Promise<VolumeRegistration[]> {
-    let text: string;
-    try {
-      text = await readFile(this.file, "utf8");
-    } catch (error) {
-      if (isMissingFile(error)) return [];
-      throw new Error(`cannot read ${this.file}`, { cause: error });
-    }
+    const entries = await this.load();
     return Promise.all(
-      parseRegistry(text, this.file).map(async ({ name, path }) => ({
+      entries.map(async ({ name, path }) => ({
         name,
         path,
         insideRoot: await this.insideRoot(path),

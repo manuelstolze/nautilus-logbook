@@ -66,8 +66,16 @@ export function configFolder(env: NodeJS.ProcessEnv = process.env): string {
 }
 
 /** The volume registry in the config folder; the install folder only serves the inside-root check. */
-export function openRegistry(env: NodeJS.ProcessEnv = process.env): VolumeRegistryFile {
-  return new VolumeRegistryFile({ root: ROOT, file: join(configFolder(env), "nautilus-logbook", "volumes.toml") });
+export function openRegistry(
+  env: NodeJS.ProcessEnv = process.env,
+  onCopied?: (file: string) => void,
+): VolumeRegistryFile {
+  return new VolumeRegistryFile({
+    root: ROOT,
+    file: join(configFolder(env), "nautilus-logbook", "volumes.toml"),
+    legacyFile: join(ROOT, "local", "volumes.toml"),
+    ...(onCopied ? { onCopied } : {}),
+  });
 }
 
 /** The module's name and version from `package.json`, the one place that holds the version. */
@@ -87,7 +95,11 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
     stderr: (text) => void process.stderr.write(text),
   };
   const { json, help, version, args } = readInvocation(argv);
-  const registry = openRegistry();
+  const registry = openRegistry(process.env, (file) =>
+    output.stderr(
+      `WARNING: copied the volume registry from local/volumes.toml to ${file}; the old file can be deleted\n`,
+    ),
+  );
   try {
     if (help) return renderHelp(output);
     if (version) return renderVersion(output, json, moduleInfo());
