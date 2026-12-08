@@ -9,6 +9,7 @@ import { describe, test } from "node:test";
 import { COMMANDS, type CommandSpec, type JsonSchema } from "../src/adapters/cli.ts";
 import { CommandError } from "../src/domain/errors.ts";
 import { bareRemote, git, keyRecordText, subjects } from "./helpers/git.ts";
+import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 // The write commands end to end: the CLI runs as a process in a temporary
 // Logbook whose changes/ is a real Git repository.
@@ -47,8 +48,8 @@ async function makeLogbook(root: string, changes: string = "init"): Promise<Logb
     git(root, "clone", "--quiet", "--branch", "main", changes, path);
   }
   if (changes !== "none") {
-    await mkdir(join(root, "local"), { recursive: true });
-    await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(path)}\n`);
+    await mkdir(dirname(registryPath(root)), { recursive: true });
+    await writeFile(registryPath(root), `[volumes]\nprivate = ${JSON.stringify(path)}\n`);
   }
   return { root, changes: path };
 }
@@ -67,7 +68,7 @@ function logbook(
   args: string[],
   options: { input?: string | undefined; env?: NodeJS.ProcessEnv } = {},
 ): Run {
-  const env = { ...process.env, ...options.env };
+  const env = { ...process.env, ...registryEnv(book.root), ...options.env };
   if (!options.env || !("NAUTILUS_LOGBOOK_SYNC_INTERVAL" in options.env)) delete env.NAUTILUS_LOGBOOK_SYNC_INTERVAL;
   const result = spawnSync(process.execPath, [join(book.root, "scripts", "logbook.ts"), ...args], {
     cwd: dirname(book.root),
@@ -187,7 +188,7 @@ async function addWorkVolume(book: Logbook): Promise<string> {
   git(path, "init", "--quiet", "--initial-branch=main");
   git(path, "commit", "--quiet", "--allow-empty", "-m", "start");
   await writeFile(
-    join(book.root, "local", "volumes.toml"),
+    registryPath(book.root),
     `[volumes]\nprivate = ${JSON.stringify(book.changes)}\nwork = ${JSON.stringify(path)}\n`,
   );
   return path;
@@ -879,11 +880,8 @@ describe("write commands", () => {
       await writeFile(join(folder, "spec.md"), "---\nstatus: draft\n---\n\n# Specification\n");
       await writeFile(join(folder, "plan.md"), "---\nstatus: draft\n---\n\n# Plan\n");
       await writeFile(join(book.changes, "nautilus-logbook", "repository.toml"), keyRecordText("NLO"));
-      await mkdir(join(book.root, "local"), { recursive: true });
-      await writeFile(
-        join(book.root, "local", "volumes.toml"),
-        `[volumes]\nprivate = ${JSON.stringify(book.changes)}\n`,
-      );
+      await mkdir(dirname(registryPath(book.root)), { recursive: true });
+      await writeFile(registryPath(book.root), `[volumes]\nprivate = ${JSON.stringify(book.changes)}\n`);
       const hint = "volume 'private' is not a Git repository";
       for (const { args, input } of [{ args: NEW }, ...COMMANDS]) fails(logbook(book, args, { input }), 4, hint);
       await rm(book.changes, { recursive: true });
@@ -1276,11 +1274,11 @@ describe("typed errors", () => {
         exitCode: 3,
         message: "cannot release NLO-0001: it is not claimed",
       });
-      await writeFile(join(book.root, "local", "volumes.toml"), "not toml\n");
+      await writeFile(registryPath(book.root), "not toml\n");
       failsInBothForms(book, ["list"], {
         code: "external",
         exitCode: 4,
-        message: "local/volumes.toml has invalid TOML",
+        message: `${registryPath(book.root)} has invalid TOML`,
       });
     });
   });
