@@ -64,7 +64,7 @@ Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://githu
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
-Or run the `logbook` command from any folder once [Setup](#setup) has linked it:
+Or run the `logbook` command from any folder once you have [installed](#install) it:
 
 ```bash
 logbook init <name> <path>
@@ -106,21 +106,27 @@ Use `logbook queue <change-id> --machine <name>` to record a target machine in `
 | Git and at least one registered volume | `list` and `show` behave as for an empty Logbook, and `check` gives the setup hint. Write commands need a registered volume. |
 | A remote for a volume | Commands work locally, but that volume does not sync between machines. |
 
-## Setup
+## Install
 
-New to the Logbook? [docs/getting-started.md](docs/getting-started.md) takes you from `git clone` to a first change. The commands below assume the Nautilus layout with `$NAUTILUS_HOME`.
+The Logbook installs with Homebrew from the tap `manuelstolze/nautilus`. First add the tap and trust it with `brew trust`, as described at [manuelstolze/homebrew-nautilus](https://github.com/manuelstolze/homebrew-nautilus). The tap is not public yet, so the link does not open for outside readers. Then install the command:
 
 ```bash
-cd "$NAUTILUS_HOME/nautilus-logbook"
-npm ci
-mkdir -p ~/.local/bin
-ln -sf "$PWD/bin/logbook.js" ~/.local/bin/logbook
+brew install manuelstolze/nautilus/nautilus-logbook
 logbook --version
-logbook init private ~/logbook/private   # example path, outside the Logbook root
-npm run check
 ```
 
-The link puts the `logbook` command on `PATH` when `~/.local/bin` is on it, whichever Node version nvm has active; do not use `npm link`. Link it once per machine. The command runs with plain Node and works from any folder.
+Update it with `brew upgrade nautilus-logbook`, and remove it with `brew uninstall nautilus-logbook`.
+
+If you linked `logbook` from a checkout before, remove the old `~/.local/bin/logbook` link, before or after installing with Homebrew; otherwise it can shadow the installed command. Check with `ls -l ~/.local/bin/logbook` that it is your link, delete it with `rm ~/.local/bin/logbook`, and open a new shell.
+
+## Setup
+
+New to the Logbook? [docs/getting-started.md](docs/getting-started.md) takes you from installing it to a first change. Register your first volume and check the Logbook:
+
+```bash
+logbook init private ~/logbook/private   # example path, outside the Logbook root
+logbook check
+```
 
 There is no default volume. Register a volume for each target repository group with `logbook init <name> <path>`, for example `logbook init work ~/logbook/example` and `logbook init private ~/logbook/private`; these paths are examples. The path is required. A relative path resolves against the current directory, and the registry stores the absolute path. A volume must not lie inside the Logbook root: `init` refuses such a path. To use a remote, clone it into a folder, then register that folder with `logbook init <name> <path>`. Each volume can have a different remote. With exactly one registered volume, `new` and `next` use it when you omit `--volume`. With an upstream, writes pull and push their volume. By default, reads sync each volume at most once per 30 seconds: they fast-forward, or rebase and check diverged local commits before pushing. A dirty volume is not rebased or pushed. A held lock skips sync without a warning; other failures leave the local state visible and produce a warning. The Logbook never force-pushes. `NAUTILUS_LOGBOOK_SYNC_INTERVAL` changes the interval, and `off` turns read syncing off. `logbook sync` syncs every volume at once.
 
@@ -154,7 +160,7 @@ On Windows, before cloning, turn on Developer Mode and run `git config --global 
 
 ## More
 
-- [docs/getting-started.md](docs/getting-started.md): from `git clone` to a first change.
+- [docs/getting-started.md](docs/getting-started.md): from installing to a first change.
 
 - [docs/structure.md](docs/structure.md): layout, document fields, statuses, the flow, and the `logbook` command in detail.
 - [CONSTITUTION.md](CONSTITUTION.md): the mandatory rules.

@@ -9,7 +9,7 @@ Use this skill when the change owner asks to finish or abandon a Logbook change,
 
 ## Find the change
 
-If `logbook` is not found, stop and ask the change owner to link the command as the [README](../../../README.md#setup) shows.
+If `logbook` is not found, stop and ask the change owner to install the command as the [README](../../../README.md#install) shows.
 
 1. Identify the change ID in the form `<KEY>-<NNNN>`. Ask the change owner if it is unclear.
 2. Run `logbook show <change-id>`. It prints each document's status. `logbook describe --json` lists every command and error code.
