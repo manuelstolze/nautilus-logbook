@@ -29,7 +29,7 @@ The Logbook uses the shared Nautilus toolchain:
 
 Every Nautilus module uses the same versions. A toolchain change may start in any module, and the same change follows in every other module, in that module's own change.
 
-All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Beyond `strict`, `tsconfig.json` sets `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, and `exactOptionalPropertyTypes`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#setup) shows how to link it into `~/.local/bin`.
+All tooling is TypeScript that Node runs directly: `tsconfig.json` sets `erasableSyntaxOnly`, so the type check rejects, for example, enums and parameter properties; the type check is `tsc --noEmit`, and tests use `node:test`. Beyond `strict`, `tsconfig.json` sets `noUnusedLocals`, `noUnusedParameters`, `noFallthroughCasesInSwitch`, `noImplicitOverride`, and `exactOptionalPropertyTypes`. Add a runtime dependency only when the standard library is not enough, and commit `package-lock.json` with it. `bin/logbook.js` is the `logbook` command; it checks Node before it loads the Logbook, and the [README](./README.md#development-setup) shows how to run it from a checkout.
 
 Keep production code under `src/`, the entry point and the `tag-version` script in `scripts/`, and tests under `tests/`.
 

@@ -121,6 +121,20 @@ On every further machine, clone the volume from its remote instead of creating i
 
 Do not copy the registry between machines. Each machine keeps its own registry in its config folder. `logbook sync` syncs every volume at once; it prints `work: nothing to do` when the volume is up to date and `work: no remote` when it has no remote.
 
+## Development setup
+
+To change the Logbook, work in a checkout. This needs Node 26 or later:
+
+```bash
+git clone https://github.com/manuelstolze/nautilus-logbook.git
+cd nautilus-logbook
+npm ci
+npm run check
+node bin/logbook.js --version
+```
+
+Run the checkout's command with `node bin/logbook.js`. Where a caller of `logbook` supports a `NAUTILUS_*` override for the command, you can point that override at the checkout's `bin/logbook.js` instead. Do not put the checkout on `PATH`, and do not use `npm link`: the `logbook` on `PATH` stays the one Homebrew installed.
+
 ## Next steps
 
 - Read [docs/structure.md](structure.md) for the layout, document fields, statuses, and every `logbook` command.

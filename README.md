@@ -140,6 +140,20 @@ logbook check
 
 Repeat the first two commands for each volume. Do not copy the registry between machines. It is local to each machine and lives at `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`; `XDG_CONFIG_HOME` counts only when it is an absolute path, otherwise the folder is `~/.config`. A registry that an earlier version kept in `local/volumes.toml` of the Logbook root is copied there automatically by the first command, with one warning; the old file stays and can be deleted afterwards.
 
+## Development setup
+
+To change the Logbook, work in a checkout. This needs Node 26 or later:
+
+```bash
+git clone https://github.com/manuelstolze/nautilus-logbook.git
+cd nautilus-logbook
+npm ci
+npm run check
+node bin/logbook.js --version
+```
+
+Run the checkout's command with `node bin/logbook.js`. Where a caller of `logbook` supports a `NAUTILUS_*` override for the command, you can point that override at the checkout's `bin/logbook.js` instead. Do not put the checkout on `PATH`, and do not use `npm link`: the `logbook` on `PATH` stays the one Homebrew installed.
+
 Claude Code skill links are tracked in `.claude/skills/` and point to the skills in `.agents/skills/`. To add a link for a new skill, run:
 
 ```bash
