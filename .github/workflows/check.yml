@@ -9,9 +9,6 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    env:
-      XDG_CONFIG_HOME: ${{ runner.temp }}/xdg-config
-      XDG_STATE_HOME: ${{ runner.temp }}/xdg-state
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7
@@ -22,5 +19,9 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      # The env is on the step: a job-level env cannot read runner.temp.
       - name: Run checks
         run: npm run check
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/xdg-config
+          XDG_STATE_HOME: ${{ runner.temp }}/xdg-state
