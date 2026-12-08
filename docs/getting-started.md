@@ -12,7 +12,7 @@ You need:
 - **Git** on `PATH`.
 - **Optionally, an empty Git remote for the volume**, for example a new repository on your Git host with no README and no first commit. Without a remote, the volume works locally but does not sync between machines. Do not put credentials in the remote URL; use your usual Git credential setup.
 
-The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. You choose where each volume lives: any folder outside the Logbook root, the folder you cloned. The Logbook source repository ignores everything under `local/`, so the volume registry (`local/volumes.toml`) stays on your machine. See [docs/structure.md](structure.md) for the layout.
+The Logbook keeps its data in volumes. A volume is its own Git repository that holds your change documents. You choose where each volume lives: any folder outside the Logbook root, the folder you cloned. The volume registry stays on your machine, in your config folder at `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`, independent of where the Logbook is installed. A registry that an earlier version kept in `local/volumes.toml` of the Logbook root is copied there automatically, once, by the first command; the old file stays and can be deleted afterwards. See [docs/structure.md](structure.md) for the layout.
 
 ## Set up the Logbook
 
@@ -121,7 +121,7 @@ On every further machine, clone the volume from its remote instead of creating i
 
    `check` prints `OK: Logbook is valid`, and `list` shows the changes that arrived with the clone.
 
-Do not copy `local/volumes.toml` between machines. Each Logbook checkout keeps its own registry. `logbook sync` syncs every volume at once; it prints `work: nothing to do` when the volume is up to date and `work: no remote` when it has no remote.
+Do not copy the registry between machines. Each machine keeps its own registry in its config folder. `logbook sync` syncs every volume at once; it prints `work: nothing to do` when the volume is up to date and `work: no remote` when it has no remote.
 
 ## Next steps
 
