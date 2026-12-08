@@ -60,7 +60,7 @@ ticket: ABC-12345
 
 ## Use
 
-Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://github.com/manuelstolze/nautilus-bridge) to specify, plan, and draft tasks for a change: name the target repository and say what should change. The agent writes the specification, plan, and task list with `logbook` commands and asks you to approve each one. The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, the `logbook-status` skill handles these requests:
+Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://github.com/manuelstolze/nautilus-bridge) to specify, plan, and draft tasks for a change: name the target repository and say what should change. The agent writes the specification, plan, and task list with `logbook` commands and asks you to approve each one. The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, or from [the deck](#use-the-skill-on-the-deck), the `logbook-status` skill handles these requests:
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
@@ -118,6 +118,19 @@ logbook --version
 Update it with `brew upgrade nautilus-logbook`, and remove it with `brew uninstall nautilus-logbook`.
 
 If you linked `logbook` from a checkout before, remove the old `~/.local/bin/logbook` link, before or after installing with Homebrew; otherwise it can shadow the installed command. Check with `ls -l ~/.local/bin/logbook` that it is your link, delete it with `rm ~/.local/bin/logbook`, and open a new shell.
+
+## Use the skill on the deck
+
+The deck is the folder that `bridge deck init` sets up for Nautilus agent sessions. To use the `logbook-status` skill there, run `bridge deck init` first, then find the deck path with `bridge settings` (`~/nautilus` by default). Link the installed skill into the deck's skill folders, `.agents/skills` for Pi and `.claude/skills` for Claude, with the deck path in place of `<deck>`. Write it in full, such as `$HOME/nautilus`: `~` does not expand inside quotes.
+
+```bash
+ln -sfn "$(brew --prefix)/opt/nautilus-logbook/libexec/.agents/skills/logbook-status" "<deck>/.agents/skills/logbook-status"
+ln -sfn "$(brew --prefix)/opt/nautilus-logbook/libexec/.agents/skills/logbook-status" "<deck>/.claude/skills/logbook-status"
+```
+
+Create the links once on each machine. Homebrew's `opt` path always points to the installed version, so the links survive `brew upgrade`, and a later `bridge deck init` leaves them alone. To develop the skill, point the same two links at `.agents/skills/logbook-status` in your checkout instead.
+
+Link the skill onto the deck only, not at user level in `~/.claude/skills` or `~/.agents/skills`. It sets changes to done or abandoned and releases claims, which only the change owner may confirm, so implementation agents in worktrees must not have it.
 
 ## Setup
 
