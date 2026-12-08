@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 import { git, keyRecordText } from "./helpers/git.ts";
+import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_SCRIPT = join(PROJECT_ROOT, "scripts", "logbook.ts");
@@ -41,8 +42,8 @@ async function createFixture(): Promise<Fixture> {
   git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
   await mkdir(join(volume, "demo-repo"));
   await writeFile(join(volume, "demo-repo", "repository.toml"), keyRecordText("NBR"));
-  await mkdir(join(root, "local"), { recursive: true });
-  await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
+  await mkdir(dirname(registryPath(root)), { recursive: true });
+  await writeFile(registryPath(root), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   return { root, script, outside: temp };
 }
 
@@ -79,7 +80,7 @@ async function addChange(
 }
 
 function runCli(fixture: Fixture, args: string[], extraEnv: NodeJS.ProcessEnv = {}) {
-  const env = { ...process.env, ...extraEnv };
+  const env = { ...process.env, ...registryEnv(fixture.root), ...extraEnv };
   if (!("NAUTILUS_CHARTS" in extraEnv)) delete env.NAUTILUS_CHARTS;
   if (!("NAUTILUS_HOME" in extraEnv)) delete env.NAUTILUS_HOME;
   return spawnSync(process.execPath, [fixture.script, ...args], {
@@ -152,7 +153,7 @@ test("empty Logbook passes check", async () => {
 test("a Logbook without registered volumes behaves as empty", async () => {
   await withFixture(async (fixture) => {
     await rm(join(fixture.root, VOLUME_DIR), { recursive: true });
-    await rm(join(fixture.root, "local", "volumes.toml"), { force: true });
+    await rm(registryPath(fixture.root), { force: true });
 
     const list = runCli(fixture, ["list", "--json"]);
     assert.equal(list.status, 0, list.stdout + list.stderr);
@@ -957,7 +958,7 @@ async function runLinked(fixture: Fixture, args: string[]) {
   await symlink(join(fixture.root, "bin", "logbook.js"), link);
   const cwd = join(fixture.outside, "elsewhere");
   await mkdir(cwd, { recursive: true });
-  return spawnSync(link, args, { cwd, encoding: "utf8" });
+  return spawnSync(link, args, { cwd, env: { ...process.env, ...registryEnv(fixture.root) }, encoding: "utf8" });
 }
 
 test("the logbook command runs through a symbolic link from another folder like the script", async () => {

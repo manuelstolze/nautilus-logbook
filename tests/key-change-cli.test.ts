@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { git, subjects } from "./helpers/git.ts";
+import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 // Key changes end to end: former change IDs, `key change`, reuse, the
 // prerequisite rewrite, and `check`. The CLI runs as a process in a temporary
@@ -30,7 +31,8 @@ async function makeLogbook(root: string, names: string[]): Promise<Logbook> {
     volumes[name] = path;
   }
   const lines = Object.entries(volumes).map(([name, path]) => `${name} = ${JSON.stringify(path)}`);
-  await writeFile(join(root, "local", "volumes.toml"), `[volumes]\n${lines.join("\n")}\n`);
+  await mkdir(dirname(registryPath(root)), { recursive: true });
+  await writeFile(registryPath(root), `[volumes]\n${lines.join("\n")}\n`);
   return { root, volumes };
 }
 
@@ -44,7 +46,7 @@ async function withLogbook(run: (book: Logbook) => Promise<void>, names = ["priv
 }
 
 function logbook(book: Logbook, args: string[], input = ""): Run {
-  const env = { ...process.env };
+  const env = { ...process.env, ...registryEnv(book.root) };
   delete env.NAUTILUS_LOGBOOK_SYNC_INTERVAL;
   const result = spawnSync(process.execPath, [join(book.root, "scripts", "logbook.ts"), ...args], {
     cwd: dirname(book.root),

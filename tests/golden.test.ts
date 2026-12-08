@@ -7,6 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { git } from "./helpers/git.ts";
+import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 // Golden output: every command, in text and --json, against a fixture
 // Logbook. The CLI runs as a process, so this test runs unchanged before and
@@ -54,8 +55,8 @@ async function makeFixture(): Promise<Fixture> {
   await mkdir(volume, { recursive: true });
   git(volume, "init", "--quiet", "--initial-branch=main");
   git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
-  await mkdir(join(root, "local"), { recursive: true });
-  await writeFile(join(root, "local", "volumes.toml"), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
+  await mkdir(dirname(registryPath(root)), { recursive: true });
+  await writeFile(registryPath(root), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
   await change(root, "volume/nautilus-bridge/NBR-0001-first-change", {
     spec: "status: approved\napproved: 2026-11-01\nqueued: yes\ntarget-machine: laptop-1",
     plan: "status: approved\napproved: 2026-11-01",
@@ -125,7 +126,7 @@ function withKeyRecords(item: Case): Case {
 
 const removeVolume = async ({ root }: Fixture) => {
   await rm(join(root, VOLUME_DIR), { recursive: true, force: true });
-  await rm(join(root, "local", "volumes.toml"), { force: true });
+  await rm(registryPath(root), { force: true });
 };
 
 const CASES: Record<string, Case[]> = {
@@ -154,11 +155,8 @@ const CASES: Record<string, Case[]> = {
         await mkdir(volume, { recursive: true });
         git(volume, "init", "--quiet", "--initial-branch=main");
         git(volume, "commit", "--quiet", "--allow-empty", "-m", "start");
-        await mkdir(join(fixture.root, "local"), { recursive: true });
-        await writeFile(
-          join(fixture.root, "local", "volumes.toml"),
-          `[volumes]\nprivate = ${JSON.stringify(volume)}\n`,
-        );
+        await mkdir(dirname(registryPath(fixture.root)), { recursive: true });
+        await writeFile(registryPath(fixture.root), `[volumes]\nprivate = ${JSON.stringify(volume)}\n`);
       },
     },
     {
@@ -558,7 +556,7 @@ function runCli(fixture: Fixture, argv: string[]): Promise<{ status: number | nu
   return new Promise((resolvePromise, reject) => {
     const child = spawn(process.execPath, [join(fixture.root, "scripts", "logbook.ts"), ...argv], {
       cwd: fixture.outside,
-      env: process.env,
+      env: { ...process.env, ...registryEnv(fixture.root) },
     });
     let stdout = "";
     let stderr = "";

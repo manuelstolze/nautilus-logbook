@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
 import { bareRemote, git } from "./helpers/git.ts";
+import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
 let outside: string;
@@ -27,7 +28,7 @@ async function fixture(): Promise<string> {
 function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   return spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), ...args], {
     cwd: outside,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...registryEnv(root), ...env },
     encoding: "utf8",
   });
 }
@@ -47,6 +48,7 @@ test("init without a path fails with usage and changes nothing", async () => {
       assert.match(error.message, /<path>/);
     } else assert.match(result.stderr, /^ERROR: init requires <name> <path>/);
   }
+  await assert.rejects(stat(registryPath(root)), { code: "ENOENT" });
   await assert.rejects(stat(join(root, "local", "volumes.toml")), { code: "ENOENT" });
   assert.deepEqual(await readdir(outside, { recursive: true }), before);
 });
@@ -64,7 +66,7 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
 
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
   assert.throws(() => git(volume, "rev-parse", "HEAD"));
-  const registered = await readFile(join(root, "local", "volumes.toml"), "utf8");
+  const registered = await readFile(registryPath(root), "utf8");
   assert.equal(registered, `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
 
   const listed = await run(root, ["volumes", "--json"]);
@@ -90,16 +92,14 @@ test("init resolves a relative path against the current directory and stores it 
   await mkdir(current);
   const result = spawnSync(process.execPath, [join(root, "scripts", "logbook.ts"), "init", "work", "../data/work"], {
     cwd: current,
+    env: { ...process.env, ...registryEnv(root) },
     encoding: "utf8",
   });
   assert.equal(result.status, 0, result.stdout + result.stderr);
   const volume = resolve(await realpath(current), "../data/work");
   assert.equal(volume, resolve(await realpath(outside), "data", "work"));
   assert.equal(git(volume, "rev-parse", "--is-inside-work-tree"), "true");
-  assert.equal(
-    await readFile(join(root, "local", "volumes.toml"), "utf8"),
-    `[volumes]\nwork = ${JSON.stringify(volume)}\n`,
-  );
+  assert.equal(await readFile(registryPath(root), "utf8"), `[volumes]\nwork = ${JSON.stringify(volume)}\n`);
 });
 
 test("volumes reports off from local data without contacting the remote", async () => {
@@ -160,8 +160,8 @@ test("volumes flags a registered volume inside the Logbook root and still serves
   git(inside, "init", "--quiet", "--initial-branch=main");
   assert.equal((await run(root, ["init", "outside", join(outside, "outside")])).status, 0);
   await writeFile(
-    join(root, "local", "volumes.toml"),
-    `${await readFile(join(root, "local", "volumes.toml"), "utf8")}inside = ${JSON.stringify(inside)}\n`,
+    registryPath(root),
+    `${await readFile(registryPath(root), "utf8")}inside = ${JSON.stringify(inside)}\n`,
   );
 
   const listed = await run(root, ["volumes", "--json"]);
@@ -345,4 +345,87 @@ test("new requires a volume for two unknown repositories and keeps known reposit
     workRecords.map(({ volume }) => volume),
     ["work"],
   );
+});
+
+const OLD = (volume: string) => `[volumes]\nold = ${JSON.stringify(volume)}\n`;
+
+test("init writes the registry under an absolute XDG_CONFIG_HOME and nothing under the Logbook root", async () => {
+  const root = await fixture();
+  const config = join(outside, "xdg");
+  const volume = join(outside, "work");
+  const result = await run(root, ["init", "work", volume], { XDG_CONFIG_HOME: config });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.equal(
+    await readFile(join(config, "nautilus-logbook", "volumes.toml"), "utf8"),
+    `[volumes]\nwork = ${JSON.stringify(volume)}\n`,
+  );
+  await assert.rejects(stat(join(root, "local")), { code: "ENOENT" });
+});
+
+test("init falls back to $HOME/.config when XDG_CONFIG_HOME is unset or relative", async () => {
+  const root = await fixture();
+  const home = join(outside, "home");
+  await mkdir(home);
+  for (const [name, xdg] of [
+    ["unset", undefined],
+    ["relative", "relative/config"],
+  ] as const) {
+    const env: NodeJS.ProcessEnv = { HOME: home };
+    if (xdg === undefined) env.XDG_CONFIG_HOME = undefined;
+    else env.XDG_CONFIG_HOME = xdg;
+    const result = await run(root, ["init", name, join(outside, name)], env);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const registered = await readFile(join(home, ".config", "nautilus-logbook", "volumes.toml"), "utf8");
+  assert.equal(
+    registered,
+    `[volumes]\nunset = ${JSON.stringify(join(outside, "unset"))}\nrelative = ${JSON.stringify(join(outside, "relative"))}\n`,
+  );
+  await assert.rejects(stat(join(root, "relative")), { code: "ENOENT" });
+  await assert.rejects(stat(join(root, "local")), { code: "ENOENT" });
+});
+
+test("copies the old registry once with a single warning and leaves the old file unchanged", async () => {
+  const root = await fixture();
+  const volume = join(outside, "old-volume");
+  await mkdir(volume);
+  git(volume, "init", "--quiet", "--initial-branch=main");
+  await mkdir(join(root, "local"));
+  const old = OLD(volume);
+  await writeFile(join(root, "local", "volumes.toml"), old);
+
+  const first = await run(root, ["volumes", "--json"]);
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.deepEqual(
+    JSON.parse(first.stdout).map((entry: { name: string }) => entry.name),
+    ["old"],
+  );
+  assert.equal(first.stderr.match(/WARNING/g)?.length, 1, first.stderr);
+  assert.ok(first.stderr.includes(registryPath(root)), first.stderr);
+  assert.equal(await readFile(registryPath(root), "utf8"), old);
+  assert.equal(await readFile(join(root, "local", "volumes.toml"), "utf8"), old);
+
+  const second = await run(root, ["volumes", "--json"]);
+  assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.equal(second.stderr, "");
+});
+
+test("lists only the new registry's volumes, without a warning, when both files exist", async () => {
+  const root = await fixture();
+  for (const name of ["old", "new"]) {
+    await mkdir(join(outside, name));
+    git(join(outside, name), "init", "--quiet", "--initial-branch=main");
+  }
+  await mkdir(join(root, "local"));
+  await writeFile(join(root, "local", "volumes.toml"), OLD(join(outside, "old")));
+  await mkdir(dirname(registryPath(root)), { recursive: true });
+  await writeFile(registryPath(root), `[volumes]\nnew = ${JSON.stringify(join(outside, "new"))}\n`);
+
+  const listed = await run(root, ["volumes", "--json"]);
+  assert.equal(listed.status, 0, listed.stdout + listed.stderr);
+  assert.deepEqual(
+    JSON.parse(listed.stdout).map((entry: { name: string }) => entry.name),
+    ["new"],
+  );
+  assert.equal(listed.stderr, "");
 });

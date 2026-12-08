@@ -1,11 +1,10 @@
-import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, resolve, sep } from "node:path";
 import type { VolumeRegistration, VolumeRegistry } from "../commands/ports.ts";
 import { CommandError } from "../domain/errors.ts";
 import { isMissingFile } from "./missing-file.ts";
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const FILE = "local/volumes.toml";
 const INSIDE_ROOT = "a volume must not lie inside the Logbook root";
 
 /**
@@ -42,7 +41,7 @@ function stripComment(line: string): string {
   return line;
 }
 
-function parseRegistry(text: string): Array<{ name: string; path: string }> {
+function parseRegistry(text: string, label: string): Array<{ name: string; path: string }> {
   const lines = text.split(/\r?\n/);
   const entries = new Map<string, string>();
   let inVolumes = false;
@@ -50,30 +49,30 @@ function parseRegistry(text: string): Array<{ name: string; path: string }> {
     const line = stripComment(rawLine).trim();
     if (!line) continue;
     if (line === "[volumes]") {
-      if (inVolumes) throw new Error(`${FILE} has a repeated volumes table`);
+      if (inVolumes) throw new Error(`${label} has a repeated volumes table`);
       inVolumes = true;
       continue;
     }
-    if (!inVolumes) throw new Error(`${FILE} has invalid TOML`);
+    if (!inVolumes) throw new Error(`${label} has invalid TOML`);
     const match = /^([a-z0-9]+(?:-[a-z0-9]+)*)\s*=\s*("(?:[^"\\]|\\.)*")$/.exec(line);
-    if (!match) throw new Error(`${FILE} has invalid TOML`);
+    if (!match) throw new Error(`${label} has invalid TOML`);
     const name = match[1];
-    if (entries.has(name)) throw new Error(`${FILE} registers volume ${JSON.stringify(name)} more than once`);
+    if (entries.has(name)) throw new Error(`${label} registers volume ${JSON.stringify(name)} more than once`);
     let path: unknown;
     try {
       path = JSON.parse(match[2]);
     } catch {
-      throw new Error(`${FILE} has invalid TOML`);
+      throw new Error(`${label} has invalid TOML`);
     }
     if (!NAME.test(name) || typeof path !== "string" || !isAbsolute(path)) {
-      throw new Error(`${FILE} has an invalid volume entry`);
+      throw new Error(`${label} has an invalid volume entry`);
     }
     entries.set(name, resolve(path));
   }
-  if (entries.size > 0 && !inVolumes) throw new Error(`${FILE} has no volumes table`);
+  if (entries.size > 0 && !inVolumes) throw new Error(`${label} has no volumes table`);
   const seenPaths = new Set<string>();
   for (const path of entries.values()) {
-    if (seenPaths.has(path)) throw new Error(`${FILE} registers one path under more than one name`);
+    if (seenPaths.has(path)) throw new Error(`${label} registers one path under more than one name`);
     seenPaths.add(path);
   }
   return [...entries].map(([name, path]) => ({ name, path }));
@@ -84,14 +83,52 @@ function renderRegistry(entries: Array<{ name: string; path: string }>): string 
   return `[volumes]\n${rows.length > 0 ? `${rows.join("\n")}\n` : ""}`;
 }
 
-/** Stores named volume paths in the ignored, machine-local TOML file. */
+/** Where the registry lives, and where an older one may still sit. */
+export interface VolumeRegistryLocation {
+  /** The Logbook's install folder; it only decides which volume paths are refused. */
+  root: string;
+  /** The registry file, in the change owner's config folder. */
+  file: string;
+  /** An older registry, copied to `file` once when `file` is missing. It is never changed or deleted. */
+  legacyFile?: string;
+  /** Called with `file` after the copy, so the caller can warn once. */
+  onCopied?: (file: string) => void;
+}
+
+/** Stores named volume paths in the machine-local TOML file in the config folder. */
 export class VolumeRegistryFile implements VolumeRegistry {
   private readonly root: string;
   private readonly file: string;
+  private readonly legacyFile: string | undefined;
+  private readonly onCopied: ((file: string) => void) | undefined;
 
-  constructor(root: string) {
+  constructor({ root, file, legacyFile, onCopied }: VolumeRegistryLocation) {
     this.root = resolve(root);
-    this.file = resolve(this.root, FILE);
+    this.file = resolve(file);
+    this.legacyFile = legacyFile === undefined ? undefined : resolve(legacyFile);
+    this.onCopied = onCopied;
+  }
+
+  /** The registry's entries. A missing registry file triggers the one-time copy of the legacy one, if any. */
+  private async load(): Promise<Array<{ name: string; path: string }>> {
+    const text = await this.read(this.file);
+    if (text !== undefined) return parseRegistry(text, this.file);
+    const legacy = this.legacyFile === undefined ? undefined : await this.read(this.legacyFile);
+    if (legacy === undefined) return [];
+    const entries = parseRegistry(legacy, this.legacyFile!);
+    await this.write(legacy);
+    this.onCopied?.(this.file);
+    return entries;
+  }
+
+  /** The text of `file`, or `undefined` when it is missing. */
+  private async read(file: string): Promise<string | undefined> {
+    try {
+      return await readFile(file, "utf8");
+    } catch (error) {
+      if (isMissingFile(error)) return undefined;
+      throw new Error(`cannot read ${file}`, { cause: error });
+    }
   }
 
   /** Whether `path` is the Logbook root or lies inside it, after resolving `..` and symbolic links. */
@@ -101,15 +138,13 @@ export class VolumeRegistryFile implements VolumeRegistry {
   }
 
   async list(): Promise<VolumeRegistration[]> {
-    let text: string;
-    try {
-      text = await readFile(this.file, "utf8");
-    } catch (error) {
-      if (isMissingFile(error)) return [];
-      throw new Error(`cannot read ${FILE}`, { cause: error });
-    }
+    const entries = await this.load();
     return Promise.all(
-      parseRegistry(text).map(async ({ name, path }) => ({ name, path, insideRoot: await this.insideRoot(path) })),
+      entries.map(async ({ name, path }) => ({
+        name,
+        path,
+        insideRoot: await this.insideRoot(path),
+      })),
     );
   }
 
@@ -129,11 +164,23 @@ export class VolumeRegistryFile implements VolumeRegistry {
     try {
       await mkdir(target, { recursive: true });
       const updated = [...entries, { name, path: target }];
-      await mkdir(dirname(this.file), { recursive: true });
-      await writeFile(this.file, renderRegistry(updated), "utf8");
+      await this.write(renderRegistry(updated));
       return { name, path: target, insideRoot: false };
     } catch (error) {
       throw new Error(`could not register volume '${name}'`, { cause: error });
+    }
+  }
+
+  /** Writes the registry through a temporary file, so a failed write leaves the previous file and no temporary one. */
+  private async write(text: string): Promise<void> {
+    await mkdir(dirname(this.file), { recursive: true });
+    const temporary = `${this.file}.${process.pid}.tmp`;
+    try {
+      await writeFile(temporary, text, "utf8");
+      await rename(temporary, this.file);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
     }
   }
 }

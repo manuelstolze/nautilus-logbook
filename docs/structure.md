@@ -16,8 +16,6 @@ New here? [Getting started](getting-started.md) takes you from `git clone` to a 
 
 ```
 nautilus-logbook/
-├── local/                  # ignored, machine-local volume registry
-│   └── volumes.toml
 ├── brand/                  # logos for the README
 ├── templates/
 │   ├── spec.md
@@ -52,7 +50,7 @@ nautilus-logbook/
 └── tsconfig.json
 ```
 
-- `local/volumes.toml` registers each volume by name and absolute path on this machine. The change owner chooses where each volume lives; a volume must not lie inside the Logbook root.
+- The volume registry, `${XDG_CONFIG_HOME:-~/.config}/nautilus-logbook/volumes.toml`, registers each volume by name and absolute path on this machine. `XDG_CONFIG_HOME` counts only when it is an absolute path; otherwise the config folder is `~/.config`. The registry is written through a temporary file and a rename, and the config folder is created when it is missing. When the registry is missing and an earlier version's `local/volumes.toml` exists in the Logbook root, the first command that loads the registry checks the old file, copies it to the new location, and prints one warning that names the new file. The old file is never changed or deleted, and once the new file exists it is never read again; the change owner can delete it. The change owner chooses where each volume lives; a volume must not lie inside the Logbook root, the folder the Logbook is installed in.
 - A volume holds its change documents in this layout. For example, a volume at `~/logbook/example` (an example path, outside the Logbook root):
 
   ```
@@ -419,7 +417,7 @@ A volume diverges when its local commits and its remote both have commits the ot
 
 This recipe and [Moving a repository to another volume](#moving-a-repository-to-another-volume) are the only exceptions to "no Git in a volume". Only the change owner runs them, never an agent. Agents stop and name the volume and the warning to the change owner.
 
-1. Find the volume's path in `local/volumes.toml` of the Logbook root. Make sure no `logbook` command is running.
+1. Find the volume's path in the volume registry. Make sure no `logbook` command is running.
 2. Run `git -C <volume> status`. If a rebase is still in progress, run `git -C <volume> rebase --abort`.
 3. Run `git -C <volume> fetch`, then `git -C <volume> log --oneline --left-right HEAD...@{upstream}` to see the local commits (`<`) and the remote commits (`>`).
 4. Run `git -C <volume> rebase @{upstream}`. For each conflicting document, keep the text both sides meant, run `git -C <volume> add <document>`, and run `git -C <volume> rebase --continue`. To give up instead, run `git -C <volume> rebase --abort`.
@@ -456,8 +454,8 @@ A claim keeps two machines from delegating the same change. The claiming machine
 The Logbook uses lean hexagonal architecture ([ADR 0001](adr/0001-hexagonal-architecture.md)). [Rule VI of the constitution](../CONSTITUTION.md#vi-the-core-does-no-io) sets the dependency rule, and `tests/architecture.test.ts` enforces it.
 
 - **Core:** `src/domain/` holds the Logbook rules: names, documents, statuses, fields, frontmatter, change records, key records, next change IDs, the validation of `check`, splitting and joining documents, the edits of each write command, the commit messages, and the error codes in `src/domain/errors.ts`. `src/commands/` holds one use case per command, the shared write flow, and the sync rules. Each use case returns data and an exit status. The use cases get today's date, the sync setting, and standard input as values.
-- **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes `local/volumes.toml`. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents and key records, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
-- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on `local/volumes.toml`. `src/adapters/missing-file.ts` tells a missing file from other file-system errors, which the adapters rethrow. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
+- **Ports:** `src/commands/ports.ts` defines the `VolumeRegistry`, `ChangeStore`, and `ChangesGit` ports. `VolumeRegistry` reads and writes the volume registry in the config folder. Each `ChangeStore` loads one volume and the Logbook root, reads templates, writes documents and key records, and restores them. Each `ChangesGit` runs Git and holds a lock for one volume.
+- **Adapters:** `src/adapters/file-store.ts` implements the change store on the file system. `src/adapters/git-cli.ts` implements `ChangesGit` with the `git` command. `src/adapters/volume-registry.ts` implements `VolumeRegistry` on the registry file in the config folder, with the one-time copy of the old registry. `src/adapters/missing-file.ts` tells a missing file from other file-system errors, which the adapters rethrow. `src/adapters/cli.ts` holds the command table that the parser, the help text, and `describe` read; it reads standard input and the sync setting, and renders text, JSON, and errors with their exit codes.
 - **Composition root:** `scripts/logbook.ts` wires the adapters to the use cases and reads the version from `package.json`. `bin/logbook.js` checks the Node version and then runs it.
 
 Use-case tests use the in-memory store and the fake Git port in `tests/fakes/`. Each port's contract suite in `tests/contracts/` runs against its fake and its real adapter, so a fake cannot drift from the adapter it stands in for. `tests/git-cli.test.ts`, `tests/commands-cli.test.ts`, and the claim tests in `tests/sync.test.ts` run the real adapters against a local bare repository as the remote. `tests/golden.test.ts` compares the output of every command with the recorded files in `tests/golden/`.
