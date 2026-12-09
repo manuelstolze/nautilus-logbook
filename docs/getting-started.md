@@ -45,14 +45,13 @@ OK: Logbook is valid
 
 ## First machine
 
-1. Create the volume. `logbook init <name> <path>` always needs a path. A relative path resolves against the current directory, and a volume must not lie inside the Logbook root. This guide uses `~/logbook/example` as an example path; choose any folder outside the Logbook root. Clone the empty remote into that folder, then register it:
+1. Create the volume. `logbook init <name> <path>` always needs a path. A relative path resolves against the current directory, and a volume must not lie inside the Logbook root. This guide uses `~/logbook/example` as an example path; choose any folder outside the Logbook root. To use the optional empty remote, pass it to `init`:
 
    ```bash
-   git clone https://example.com/logbook-work.git ~/logbook/example
-   logbook init work ~/logbook/example
+   logbook init work ~/logbook/example --remote https://example.com/logbook-work.git
    ```
 
-   Logbook prints `Registered volume work`. Without a remote, run only `logbook init work ~/logbook/example`. Logbook then creates the folder and its Git repository itself.
+   Logbook creates the volume, makes an initial commit, pushes it, and prints `Registered volume work`. Without a remote, run only `logbook init work ~/logbook/example`. Logbook then creates the folder and its Git repository itself.
 
 2. Record the key of the repository the change targets. The repository ID, `shop-storefront` here, is the name of that repository, and `ABC` is its key:
 
@@ -94,7 +93,7 @@ OK: Logbook is valid
    logbook volumes
    ```
 
-   It prints one line per volume. After the first change, it prints `work repositories=1 changes=1 git=yes upstream=yes`. Without a remote it prints `upstream=no`. Run it only after the first change: a volume cloned from an empty remote has no commit yet, and `volumes` fails until `logbook key add` creates one.
+   It prints one line per volume. The remote setup above prints `work repositories=0 changes=0 git=yes upstream=yes`. Without a remote it prints `upstream=no`. A volume cloned from an empty remote has no commit yet; `volumes` works after `logbook key add` creates its first commit.
 
 7. When you approve a change, record it. Only the change owner approves; see [rule I of the constitution](../CONSTITUTION.md#i-only-the-change-owner-approves):
 
@@ -108,20 +107,20 @@ OK: Logbook is valid
 
 On every further machine, clone the volume from its remote instead of creating it. Install the Logbook first, as in [Install the Logbook](#install-the-logbook).
 
-1. Clone the volume and register it:
+1. Clone and register the volume in one command:
 
    ```bash
-   git clone https://example.com/logbook-work.git ~/logbook/example
-   logbook init work ~/logbook/example
+   logbook clone work ~/logbook/example --remote https://example.com/logbook-work.git
    ```
 
-   The path is an example, as on the first machine; any folder outside the Logbook root works.
+   The path is an example, as on the first machine; any folder outside the Logbook root works. The remote must be reachable, and the target folder must be missing or empty.
 
 2. Check the result:
 
    ```bash
    logbook check
    logbook list
+   logbook volumes
    ```
 
    `check` prints `OK: Logbook is valid`, and `list` shows the changes that arrived with the clone.
