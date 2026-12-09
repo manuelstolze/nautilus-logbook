@@ -61,6 +61,45 @@ test("has no default volume location", async () => {
   assert.deepEqual(await registry.list(), []);
 });
 
+test("validates volume names and paths without writing", async () => {
+  const path = await root();
+  const registry = registryAt(path);
+  const target = join(temporary, "work");
+
+  await assert.rejects(registry.validate("Bad_Name", target), {
+    code: "usage",
+    message: "invalid volume name: use lowercase kebab-case",
+  });
+  await assert.rejects(registry.validate("work", path), {
+    code: "usage",
+    message: "a volume must not lie inside the Logbook root",
+  });
+  assert.deepEqual(await readdir(temporary), ["logbook"]);
+
+  const first = await registry.register("work", target);
+  await assert.rejects(registry.validate("work", join(temporary, "other")), {
+    code: "refused",
+    message: 'volume name "work" is already registered',
+  });
+  await assert.rejects(registry.validate("private", first.path), {
+    code: "refused",
+    message: 'path is already registered as volume "work"',
+  });
+  assert.deepEqual(await registry.list(), [first]);
+});
+
+test("unregisters only the matching volume path and leaves its folder in place", async () => {
+  const path = await root();
+  const registry = registryAt(path);
+  const volumePath = join(temporary, "work");
+  await registry.register("work", volumePath);
+
+  await assert.rejects(registry.unregister("work", join(temporary, "other")), /different path/);
+  await registry.unregister("work", volumePath);
+  assert.deepEqual(await registry.list(), []);
+  assert.deepEqual(await readdir(volumePath), []);
+});
+
 test("refuses the Logbook root and every path inside it, also through .. and symbolic links", async () => {
   const path = await root();
   const registry = registryAt(path);

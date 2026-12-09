@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
@@ -209,6 +209,98 @@ describe("GitCli", () => {
       assert.equal((await adapter.fetchRemote()).type, "unreachable");
       assert.equal((await adapter.push()).type, "unreachable");
     });
+  });
+
+  test("refuses a non-empty clone target without changing it", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+    const target = join(outside, "target");
+    await mkdir(target);
+    await put(join(target, "keep.txt"), "keep\n");
+    try {
+      assert.deepEqual(await new GitCli(target).clone("unused"), { type: "not-empty" });
+      assert.equal(await readFile(join(target, "keep.txt"), "utf8"), "keep\n");
+
+      const empty = join(outside, "empty");
+      await mkdir(empty);
+      assert.equal((await new GitCli(empty).clone(join(outside, "missing.git"))).type, "unreachable");
+      assert.deepEqual(await readdir(empty), []);
+
+      const missing = join(outside, "missing-target");
+      assert.equal((await new GitCli(missing).clone(join(outside, "missing.git"))).type, "unreachable");
+      assert.equal(existsSync(missing), false);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  test("commits an empty tree and keeps staged files out of the initial commit", async () => {
+    await withRemote(async ({ a }) => {
+      const before = git(a, "rev-parse", "HEAD");
+      await put(join(a, "staged.md"), "staged\n");
+      git(a, "add", "staged.md");
+      const adapter = new GitCli(a);
+      assert.equal((await adapter.commitEmpty("start")).type, "ok");
+      assert.equal(git(a, "show", "--format=", "--name-only", "HEAD"), "");
+      assert.equal(git(a, "status", "--porcelain"), "A  staged.md");
+      assert.deepEqual(await adapter.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(git(a, "rev-parse", "HEAD"), before);
+      assert.equal(git(a, "status", "--porcelain"), "A  staged.md");
+    });
+  });
+
+  test("rolls back init after a failed push and preserves a pre-existing repository", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+    try {
+      const created = join(outside, "created");
+      const fresh = new GitCli(created);
+      await fresh.init();
+      assert.equal((await fresh.setRemote(join(outside, "missing.git"))).type, "ok");
+      assert.equal((await fresh.commitEmpty("start")).type, "ok");
+      assert.equal((await fresh.pushUpstream()).type, "unreachable");
+      assert.deepEqual(await fresh.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(existsSync(created), false);
+
+      const existing = join(outside, "existing");
+      await mkdir(existing);
+      git(existing, "init", "--quiet", "--initial-branch=main");
+      const before = new GitCli(existing);
+      assert.equal((await before.commitEmpty("start")).type, "ok");
+      assert.deepEqual(await before.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(await before.isRepository(), true);
+      await assert.rejects(before.head(), /volume has no commit/);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
+  test("rolls back a clone and preserves a pre-existing empty folder", async () => {
+    await withRemote(async ({ outside, remote }) => {
+      const created = join(outside, "created");
+      const fresh = new GitCli(created);
+      assert.deepEqual(await fresh.clone(remote), { type: "ok", changed: true });
+      assert.deepEqual(await fresh.rollbackClone(), { type: "ok", changed: true });
+      assert.equal(existsSync(created), false);
+
+      const existing = join(outside, "existing");
+      await mkdir(existing);
+      const existingAdapter = new GitCli(existing);
+      assert.deepEqual(await existingAdapter.clone(remote), { type: "ok", changed: true });
+      assert.deepEqual(await existingAdapter.rollbackClone(), { type: "ok", changed: true });
+      assert.equal(existsSync(existing), true);
+      assert.deepEqual(await readdir(existing), []);
+    });
+  });
+
+  test("remote commit probe reports an unreachable remote without throwing", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+    try {
+      const adapter = new GitCli(join(outside, "volume"), { timeoutSeconds: 1 });
+      const result = await adapter.remoteHasCommits(join(outside, "missing.git"));
+      assert.equal(result.type, "failed");
+      if (result.type === "failed") assert.notEqual(result.message, "");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 
   test("follows the time of FETCH_HEAD", async () => {

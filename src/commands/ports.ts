@@ -12,7 +12,11 @@ export type VolumeRegistration = { name: string; path: string; insideRoot: boole
 /** Reads and registers volumes in the machine-local registry. Paths are not command output. */
 export interface VolumeRegistry {
   list(): Promise<VolumeRegistration[]>;
+  /** Checks whether a volume name and path can be registered without changing the registry. */
+  validate(name: string, path: string): Promise<VolumeRegistration>;
   register(name: string, path: string): Promise<VolumeRegistration>;
+  /** Removes a registration only when its path still matches. */
+  unregister(name: string, path: string): Promise<void>;
 }
 
 /** Reads the Logbook root and one volume, and writes documents and key records relative to that volume. */
@@ -48,7 +52,22 @@ type GitOutcome =
   | { type: "timeout" }
   | { type: "failed"; message: string };
 
+type CloneOutcome =
+  | { type: "ok"; changed: true }
+  | { type: "not-empty" }
+  | { type: "unreachable"; message: string }
+  | { type: "timeout" }
+  | { type: "failed"; message: string };
+
+type SetRemoteOutcome =
+  { type: "ok"; changed: boolean } | { type: "different-origin" } | { type: "failed"; message: string };
+type OriginOutcome = { type: "ok"; remote: string | null } | { type: "failed"; message: string };
+
 type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };
+
+type RemoteCommitsOutcome =
+  | { type: "ok"; hasCommits: boolean }
+  | { type: "failed"; reason: "unreachable" | "timeout" | "invalid-output"; message: string };
 
 type LockOutcome = { type: "ok"; release(): Promise<void> } | { type: "locked"; lock: string };
 
@@ -84,8 +103,24 @@ export interface ChangesGit {
    * working tree.
    */
   undoLastCommit(): Promise<GitOutcome>;
+  /** Clones a remote into this volume path, refusing a non-empty path. */
+  clone(remote: string): Promise<CloneOutcome>;
+  /** Removes the clone made by this adapter and restores a pre-existing empty folder. */
+  rollbackClone(): Promise<GitOutcome>;
+  /** The URL configured as `origin`, or null when it is not configured. */
+  origin(): Promise<OriginOutcome>;
+  /** Sets `origin`, or reports when it already points to a different remote. */
+  setRemote(remote: string): Promise<SetRemoteOutcome>;
   /** Creates an empty Git repository at this volume path when it has none. */
   init(): Promise<void>;
+  /** Makes an empty commit. */
+  commitEmpty(message: string): Promise<CommitOutcome>;
+  /** Undoes the init, origin, and empty commit this adapter made. */
+  rollbackInit(): Promise<GitOutcome>;
+  /** Pushes the current branch and sets its upstream to `origin`. */
+  pushUpstream(): Promise<GitOutcome>;
+  /** Whether a remote has any branch or tag refs. */
+  remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome>;
   /** Takes the lock in this volume, waiting up to `timeoutSeconds`. */
   lock(timeoutSeconds: number): Promise<LockOutcome>;
 }

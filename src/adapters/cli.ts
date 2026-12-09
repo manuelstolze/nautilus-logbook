@@ -7,7 +7,7 @@ import type { NewOptions } from "../commands/new.ts";
 import type { NextOptions, NextResult } from "../commands/next.ts";
 import type { ShowDocumentResult, ShowResult } from "../commands/show.ts";
 import type { SyncResult } from "../commands/sync-command.ts";
-import type { InitVolumeResult, ListVolumesResult } from "../commands/volume-admin.ts";
+import type { CloneVolumeResult, InitVolumeResult, ListVolumesResult } from "../commands/volume-admin.ts";
 import { DEFAULT_SYNC_SETTING, type SyncReport, type SyncSetting } from "../commands/sync.ts";
 import type { WriteResult } from "../commands/write-flow.ts";
 import {
@@ -53,7 +53,8 @@ export type Command =
   | { name: "unqueue" | "release"; changeId: string }
   | ({ name: "claim"; changeId: string } & ClaimValues)
   | { name: "sync" }
-  | { name: "init"; volumeName: string; path: string }
+  | { name: "init"; volumeName: string; path: string; remote?: string }
+  | { name: "clone"; volumeName: string; path: string; remote: string }
   | { name: "volumes" }
   | ({ name: "key add" } & KeyAddOptions)
   | ({ name: "key change" } & KeyChangeOptions)
@@ -145,6 +146,44 @@ export function parseShowOptions(args: string[]): Extract<Command, { name: "show
     name: "show",
     changeId: values[0],
     ...(options.document === undefined ? {} : { document: parseDocument(options.document) }),
+  };
+}
+
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: true,
+): {
+  volumeName: string;
+  path: string;
+  remote: string;
+};
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: false,
+): {
+  volumeName: string;
+  path: string;
+  remote?: string;
+};
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: boolean,
+): {
+  volumeName: string;
+  path: string;
+  remote?: string;
+} {
+  const { values, rest } = positionals(args);
+  if (values.length !== 2) throw new CommandError(`${command} requires <name> <path>`, "usage");
+  const options = parseOptions(command, rest, ["remote"]);
+  if (remoteRequired && options.remote === undefined) throw new CommandError(`${command} needs --remote`, "usage");
+  return {
+    volumeName: values[0],
+    path: values[1],
+    ...(options.remote === undefined ? {} : { remote: options.remote }),
   };
 }
 
@@ -335,8 +374,8 @@ function changeOnly(name: "done" | "queue" | "unqueue" | "release"): (args: stri
 export const COMMANDS: CommandSpec[] = [
   {
     name: "init",
-    usage: "<name> <path>",
-    summary: "Registers a volume and initializes Git in it when needed.",
+    usage: "<name> <path> [--remote <url>]",
+    summary: "Registers a volume and initializes Git in it; with --remote it pushes an initial commit.",
     arguments: positionalSchema([
       { ...text("the volume name, lowercase kebab-case"), title: "name" },
       {
@@ -344,14 +383,26 @@ export const COMMANDS: CommandSpec[] = [
         title: "path",
       },
     ]),
-    options: optionsSchema(),
+    options: optionsSchema({ remote: text("the remote URL to set as origin and push to") }),
     output: { type: "object", fields: { name: "the registered volume" } },
-    errors: ["usage", "refused", "external"],
-    parse: (args) => {
-      if (args.length !== 2 || args.some((arg) => arg.startsWith("--")))
-        throw new CommandError("init requires <name> <path>", "usage");
-      return { name: "init", volumeName: args[0], path: args[1] };
-    },
+    errors: ["usage", "refused", "remote-has-commits", "remote-mismatch", "remote-unreachable", "external"],
+    parse: (args) => ({ name: "init", ...parseVolumeSetup("init", args, false) }),
+  },
+  {
+    name: "clone",
+    usage: "<name> <path> --remote <url>",
+    summary: "Clones and registers a volume from a remote.",
+    arguments: positionalSchema([
+      { ...text("the volume name, lowercase kebab-case"), title: "name" },
+      {
+        ...text("the volume folder outside the Logbook root; a relative path resolves against the current directory"),
+        title: "path",
+      },
+    ]),
+    options: optionsSchema({ remote: text("the remote URL to clone") }, ["remote"]),
+    output: { type: "object", fields: { name: "the registered volume" } },
+    errors: ["usage", "refused", "volume-not-empty", "remote-unreachable", "external"],
+    parse: (args) => ({ name: "clone", ...parseVolumeSetup("clone", args, true) }),
   },
   {
     name: "volumes",
@@ -968,6 +1019,12 @@ export function renderShowDocument(output: Output, json: boolean, result: ShowDo
 export function renderInitVolume(output: Output, json: boolean, result: InitVolumeResult): number {
   if (json) writeJson(output, { name: result.name });
   else output.stdout(`Registered volume ${result.name}\n`);
+  return result.exitCode;
+}
+
+export function renderCloneVolume(output: Output, json: boolean, result: CloneVolumeResult): number {
+  if (json) writeJson(output, { name: result.name });
+  else output.stdout(`Cloned volume ${result.name}\n`);
   return result.exitCode;
 }
 

@@ -1,12 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ChangesGit } from "../commands/ports.ts";
 import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
+type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
+type SetRemoteOutcome = Awaited<ReturnType<ChangesGit["setRemote"]>>;
+type OriginOutcome = Awaited<ReturnType<ChangesGit["origin"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
+type RemoteCommitsOutcome = Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
 type Run = { status: number | null; stdout: string; stderr: string; timedOut: boolean };
 
@@ -23,6 +28,18 @@ const EMPTY_LOCK_GRACE_MILLISECONDS = 2000;
 
 function lastLine(text: string): string {
   return text.trim().split("\n").at(-1)?.trim() || "unknown error";
+}
+
+function safeLastLine(text: string): string {
+  return lastLine(text).replace(/\/\/[^/@\s]+@/g, "//");
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function outcomeMessage(outcome: Exclude<GitOutcome, { type: "ok" }>): string {
+  return "message" in outcome ? outcome.message : outcome.type;
 }
 
 function isRunning(pid: number): boolean {
@@ -48,9 +65,15 @@ export class GitCli implements ChangesGit {
   private readonly timeoutSeconds: number;
   private readonly lockPollMilliseconds: number;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly targetExistedAtOpen: boolean;
+  private cloneTargetExisted: boolean | null = null;
+  private initAttempted = false;
+  private originAddedByInit = false;
+  private emptyCommitParent: string | null | undefined;
 
   constructor(changesRoot: string, options: GitCliOptions = {}) {
     this.changesRoot = resolve(changesRoot);
+    this.targetExistedAtOpen = existsSync(this.changesRoot);
     this.timeoutSeconds = options.timeoutSeconds ?? 60;
     this.lockPollMilliseconds = options.lockPollMilliseconds ?? 100;
     const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
@@ -97,6 +120,23 @@ export class GitCli implements ChangesGit {
     return result.status === 0 ? result.stdout.trim() : null;
   }
 
+  private runOutsideRepository(args: string[], remote = false): Run {
+    const env = { ...this.env };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    const result = spawnSync("git", args, {
+      cwd: dirname(this.changesRoot),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: remote ? this.timeoutSeconds * 1000 : undefined,
+      killSignal: "SIGKILL",
+    });
+    const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+    const stderr = safeLastLine(result.stderr ?? String(result.error ?? ""));
+    return { status: result.status, stdout: result.stdout ?? "", stderr, timedOut };
+  }
+
   private gitDir(): string | null {
     return this.ok(["rev-parse", "--absolute-git-dir"]);
   }
@@ -118,8 +158,72 @@ export class GitCli implements ChangesGit {
     return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
   }
 
+  async clone(remote: string): Promise<CloneOutcome> {
+    let targetExisted: boolean;
+    try {
+      const entries = await readdir(this.changesRoot);
+      targetExisted = true;
+      if (entries.length > 0) return { type: "not-empty" };
+    } catch (error) {
+      if (!isMissingFile(error)) return { type: "failed", message: errorMessage(error) };
+      targetExisted = false;
+    }
+
+    this.cloneTargetExisted = targetExisted;
+    const result = this.runOutsideRepository(["clone", "--quiet", "--", remote, this.changesRoot], true);
+    if (result.status === 0) return { type: "ok", changed: true };
+    const failure: CloneOutcome = result.timedOut
+      ? { type: "timeout" }
+      : { type: "unreachable", message: safeLastLine(result.stderr) };
+    const rollback = await this.rollbackClone();
+    if (rollback.type !== "ok")
+      return { type: "failed", message: `clone failed and cleanup failed: ${outcomeMessage(rollback)}` };
+    return failure;
+  }
+
+  async rollbackClone(): Promise<GitOutcome> {
+    if (this.cloneTargetExisted === null) return { type: "failed", message: "there is no clone to undo" };
+    try {
+      if (this.cloneTargetExisted) {
+        const entries = await readdir(this.changesRoot);
+        await Promise.all(entries.map((entry) => rm(join(this.changesRoot, entry), { recursive: true })));
+      } else {
+        await rm(this.changesRoot, { recursive: true, force: true });
+      }
+      this.cloneTargetExisted = null;
+      return { type: "ok", changed: true };
+    } catch (error) {
+      return { type: "failed", message: errorMessage(error) };
+    }
+  }
+
+  async origin(): Promise<OriginOutcome> {
+    const remotes = this.run(["remote"]);
+    if (remotes.status !== 0) return { type: "failed", message: safeLastLine(remotes.stderr) };
+    if (!remotes.stdout.split("\n").includes("origin")) return { type: "ok", remote: null };
+    const result = this.run(["remote", "get-url", "origin"]);
+    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr) };
+    return { type: "ok", remote: result.stdout.trim() };
+  }
+
+  async setRemote(remote: string): Promise<SetRemoteOutcome> {
+    const current = await this.origin();
+    if (current.type === "failed") return current;
+    if (current.remote !== null) {
+      if (current.remote !== remote) return { type: "different-origin" };
+      return { type: "ok", changed: false };
+    }
+    const result = this.run(["remote", "add", "origin", remote]);
+    if (result.status === 0) {
+      this.originAddedByInit = true;
+      return { type: "ok", changed: true };
+    }
+    return { type: "failed", message: safeLastLine(result.stderr) };
+  }
+
   async init(): Promise<void> {
     if (existsSync(join(this.changesRoot, ".git"))) throw new Error("volume already contains Git metadata");
+    this.initAttempted = true;
     const env = { ...this.env };
     delete env.GIT_DIR;
     delete env.GIT_WORK_TREE;
@@ -130,6 +234,76 @@ export class GitCli implements ChangesGit {
       stdio: ["ignore", "pipe", "pipe"],
     });
     if (result.status !== 0) throw new Error(`cannot initialize Git repository: ${lastLine(result.stderr ?? "")}`);
+  }
+
+  async commitEmpty(message: string): Promise<CommitOutcome> {
+    const parent = this.ok(["rev-parse", "HEAD"]);
+    const result = this.run(["commit", "--quiet", "--allow-empty", "--only", "-m", message]);
+    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr || result.stdout) };
+    this.emptyCommitParent = parent;
+    return { type: "ok", commit: await this.head() };
+  }
+
+  async rollbackInit(): Promise<GitOutcome> {
+    let changed = false;
+    if (this.initAttempted) {
+      try {
+        await rm(join(this.changesRoot, ".git"), { recursive: true, force: true });
+        if (!this.targetExistedAtOpen) {
+          const entries = await readdir(this.changesRoot).catch((error: unknown) => {
+            if (isMissingFile(error)) return [];
+            throw error;
+          });
+          if (entries.length === 0) await rm(this.changesRoot, { recursive: true });
+        }
+        this.initAttempted = false;
+        this.originAddedByInit = false;
+        this.emptyCommitParent = undefined;
+        return { type: "ok", changed: true };
+      } catch (error) {
+        return { type: "failed", message: errorMessage(error) };
+      }
+    }
+
+    if (this.emptyCommitParent !== undefined) {
+      if (this.emptyCommitParent === null) {
+        const branch = this.ok(["symbolic-ref", "--quiet", "HEAD"]);
+        if (branch === null) return { type: "failed", message: "cannot find the branch of the initial commit" };
+        const remove = this.run(["update-ref", "-d", branch]);
+        if (remove.status !== 0) return { type: "failed", message: safeLastLine(remove.stderr) };
+      } else {
+        const undo = await this.undoLastCommit();
+        if (undo.type !== "ok") return undo;
+      }
+      this.emptyCommitParent = undefined;
+      changed = true;
+    }
+    if (this.originAddedByInit) {
+      const remove = this.run(["remote", "remove", "origin"]);
+      if (remove.status !== 0) return { type: "failed", message: safeLastLine(remove.stderr) };
+      this.originAddedByInit = false;
+      changed = true;
+    }
+    return { type: "ok", changed };
+  }
+
+  async pushUpstream(): Promise<GitOutcome> {
+    const result = this.run(["push", "--porcelain", "--set-upstream", "origin", "HEAD"], true);
+    if (result.timedOut) return { type: "timeout" };
+    if (result.status === 0) return { type: "ok", changed: true };
+    if (/^!/m.test(result.stdout)) return { type: "rejected" };
+    return { type: "unreachable", message: safeLastLine(result.stderr) };
+  }
+
+  async remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome> {
+    const result = this.runOutsideRepository(["ls-remote", "--heads", "--tags", "--", remote], true);
+    if (result.timedOut) return { type: "failed", reason: "timeout", message: "checking the remote timed out" };
+    if (result.status !== 0) return { type: "failed", reason: "unreachable", message: safeLastLine(result.stderr) };
+    const lines = result.stdout.trim() === "" ? [] : result.stdout.trim().split("\n");
+    if (lines.some((line) => !/^[0-9a-f]{40,64}\trefs\/(heads|tags)\//.test(line))) {
+      return { type: "failed", reason: "invalid-output", message: "git ls-remote returned invalid refs" };
+    }
+    return { type: "ok", hasCommits: lines.length > 0 };
   }
 
   async upstream(): Promise<string | null> {
