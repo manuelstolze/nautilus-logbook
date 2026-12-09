@@ -8,7 +8,7 @@ The examples use the volume name `work`, the repository ID `shop-storefront`, th
 
 You need:
 
-- **Homebrew**, and SSH access to GitHub. Homebrew installs the Node that `logbook` runs on.
+- **Homebrew**; SSH is not needed to install the Logbook. Homebrew installs the Node that `logbook` runs on.
 - **Git** on `PATH`.
 - **Optionally, an empty Git remote for the volume**, for example a new repository on your Git host with no README and no first commit. Without a remote, the volume works locally but does not sync between machines. Do not put credentials in the remote URL; use your usual Git credential setup.
 
@@ -16,7 +16,14 @@ The Logbook keeps its data in volumes. A volume is its own Git repository that h
 
 ## Install the Logbook
 
-Add the tap `manuelstolze/nautilus` and trust it with `brew trust`, as described at [manuelstolze/homebrew-nautilus](https://github.com/manuelstolze/homebrew-nautilus). The tap is not public yet, so the link does not open for outside readers. Then install the command:
+Add and trust the public tap `manuelstolze/nautilus`. The [tap repository](https://github.com/manuelstolze/homebrew-nautilus) is a reference; these steps are complete without its README:
+
+```bash
+brew tap manuelstolze/nautilus
+brew trust --tap manuelstolze/nautilus
+```
+
+Then install the command:
 
 ```bash
 brew install manuelstolze/nautilus/nautilus-logbook
@@ -140,4 +147,4 @@ Run the checkout's command with `node bin/logbook.js`. Where a caller of `logboo
 - Read [docs/structure.md](structure.md) for the layout, document fields, statuses, and every `logbook` command.
 - Run `logbook describe --json` for the full command contract.
 - Read [CONTRIBUTING.md](../CONTRIBUTING.md) before you change the Logbook itself.
-- Specifying, planning, and implementing changes with an agent is the job of the companion module `nautilus-bridge`, which is not public yet.
+- Specifying, planning, and implementing changes with an agent is the job of the public companion module [nautilus-bridge](https://github.com/manuelstolze/nautilus-bridge).
