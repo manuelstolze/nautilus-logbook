@@ -59,7 +59,8 @@ type CloneOutcome =
   | { type: "timeout" }
   | { type: "failed"; message: string };
 
-type SetRemoteOutcome = { type: "ok"; changed: boolean } | { type: "different-origin" } | { type: "failed"; message: string };
+type SetRemoteOutcome =
+  { type: "ok"; changed: boolean } | { type: "different-origin" } | { type: "failed"; message: string };
 type OriginOutcome = { type: "ok"; remote: string | null } | { type: "failed"; message: string };
 
 type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };

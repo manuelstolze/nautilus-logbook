@@ -297,10 +297,8 @@ export class GitCli implements ChangesGit {
 
   async remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome> {
     const result = this.runOutsideRepository(["ls-remote", "--heads", "--tags", "--", remote], true);
-    if (result.timedOut)
-      return { type: "failed", reason: "timeout", message: "checking the remote timed out" };
-    if (result.status !== 0)
-      return { type: "failed", reason: "unreachable", message: safeLastLine(result.stderr) };
+    if (result.timedOut) return { type: "failed", reason: "timeout", message: "checking the remote timed out" };
+    if (result.status !== 0) return { type: "failed", reason: "unreachable", message: safeLastLine(result.stderr) };
     const lines = result.stdout.trim() === "" ? [] : result.stdout.trim().split("\n");
     if (lines.some((line) => !/^[0-9a-f]{40,64}\trefs\/(heads|tags)\//.test(line))) {
       return { type: "failed", reason: "invalid-output", message: "git ls-remote returned invalid refs" };

@@ -149,17 +149,29 @@ export function parseShowOptions(args: string[]): Extract<Command, { name: "show
   };
 }
 
-function parseVolumeSetup(command: string, args: string[], remoteRequired: true): {
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: true,
+): {
   volumeName: string;
   path: string;
   remote: string;
 };
-function parseVolumeSetup(command: string, args: string[], remoteRequired: false): {
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: false,
+): {
   volumeName: string;
   path: string;
   remote?: string;
 };
-function parseVolumeSetup(command: string, args: string[], remoteRequired: boolean): {
+function parseVolumeSetup(
+  command: string,
+  args: string[],
+  remoteRequired: boolean,
+): {
   volumeName: string;
   path: string;
   remote?: string;

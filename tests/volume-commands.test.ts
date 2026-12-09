@@ -93,11 +93,17 @@ describe("clone volume", () => {
     assert.deepEqual(steps, ["clone", "register"]);
     assert.deepEqual(registry.registrations, [{ name: "copy", path: "/volumes/copy", insideRoot: false }]);
     assert.equal(await git.upstream(), "origin/main");
-    assert.equal((await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume: () => ({ store, git }) }))
-      .volumes[0].has_upstream, true);
+    assert.equal(
+      (await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume: () => ({ store, git }) })).volumes[0]
+        .has_upstream,
+      true,
+    );
 
     const result = await list({ rootStore: new MemoryStore("root"), volumes: [{ name: "copy", store, git }] });
-    assert.deepEqual(result.records.map(({ id, volume }) => [id, volume]), [["ABC-0001", "copy"]]);
+    assert.deepEqual(
+      result.records.map(({ id, volume }) => [id, volume]),
+      [["ABC-0001", "copy"]],
+    );
   });
 
   test("clones an empty remote as a registered volume with an upstream", async () => {
@@ -171,7 +177,10 @@ describe("clone volume", () => {
       },
       unregister: async () => {},
     };
-    await assert.rejects(cloneVolume({ registry, openGit: () => git }, "copy", "/volumes/copy", "remote"), /registry unavailable/);
+    await assert.rejects(
+      cloneVolume({ registry, openGit: () => git }, "copy", "/volumes/copy", "remote"),
+      /registry unavailable/,
+    );
     assert.equal(git.repository, false);
     assert.equal(await git.upstream(), null);
     assert.ok(git.calls.includes("rollbackClone"));

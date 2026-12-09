@@ -115,7 +115,10 @@ test("clone registers a remote volume and reports errors without leaving a targe
   assert.equal(JSON.parse(failed.stdout).error.code, "remote-unreachable");
   await assert.rejects(stat(join(outside, "failed")), { code: "ENOENT" });
   const volumes = JSON.parse((await run(root, ["volumes", "--json"])).stdout);
-  assert.deepEqual(volumes.map(({ name }: { name: string }) => name), ["copy"]);
+  assert.deepEqual(
+    volumes.map(({ name }: { name: string }) => name),
+    ["copy"],
+  );
 });
 
 test("init with remote pushes an empty-volume commit and refuses unsafe remotes", async () => {
@@ -147,9 +150,7 @@ test("init with remote pushes an empty-volume commit and refuses unsafe remotes"
   assert.equal(mismatch.status, 3, mismatch.stdout + mismatch.stderr);
   assert.equal(JSON.parse(mismatch.stdout).error.code, "remote-mismatch");
   assert.equal(git(existing, "remote", "get-url", "origin"), "another-remote");
-  const names = JSON.parse((await run(root, ["volumes", "--json"])).stdout).map(
-    ({ name }: { name: string }) => name,
-  );
+  const names = JSON.parse((await run(root, ["volumes", "--json"])).stdout).map(({ name }: { name: string }) => name);
   assert.deepEqual(names, ["work"]);
 });
 
@@ -170,7 +171,10 @@ test("clones changes and pushes an initialized volume and its first new change",
   assert.equal(JSON.parse(cloned.stdout).name, "copy");
   assert.equal(git(clonedVolume, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main");
   const changes = JSON.parse((await run(root, ["list", "--volume", "copy", "--json"])).stdout);
-  assert.deepEqual(changes.map(({ id }: { id: string }) => id), ["ABC-0001"]);
+  assert.deepEqual(
+    changes.map(({ id }: { id: string }) => id),
+    ["ABC-0001"],
+  );
 
   const initRemote = join(outside, "initialized.git");
   git(outside, "init", "--quiet", "--bare", "--initial-branch=main", initRemote);

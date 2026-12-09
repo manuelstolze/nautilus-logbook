@@ -32,7 +32,8 @@ export async function initVolume(
   const git = ports.openGit(registration.path);
   const remoteState = await git.remoteHasCommits(remote);
   if (remoteState.type === "failed") {
-    const code = remoteState.reason === "unreachable" || remoteState.reason === "timeout" ? "remote-unreachable" : "external";
+    const code =
+      remoteState.reason === "unreachable" || remoteState.reason === "timeout" ? "remote-unreachable" : "external";
     throw new LogbookError(code, `cannot check the remote for volume '${name}': ${remoteState.message}`);
   }
   if (remoteState.hasCommits) {
@@ -64,7 +65,10 @@ export async function initVolume(
     }
     const initialCommit = await git.commitEmpty("🔧 chore(logbook): initialize volume");
     if (initialCommit.type !== "ok")
-      throw new LogbookError("external", `cannot make an initial commit for volume '${name}': ${initialCommit.message}`);
+      throw new LogbookError(
+        "external",
+        `cannot make an initial commit for volume '${name}': ${initialCommit.message}`,
+      );
     const pushed = await git.pushUpstream();
     if (pushed.type !== "ok") {
       const reason = "message" in pushed ? pushed.message : pushed.type;
@@ -73,7 +77,8 @@ export async function initVolume(
   } catch (error) {
     const cleanupErrors: string[] = [];
     const rollback = await git.rollbackInit();
-    if (rollback.type !== "ok") cleanupErrors.push(`Git cleanup failed: ${"message" in rollback ? rollback.message : rollback.type}`);
+    if (rollback.type !== "ok")
+      cleanupErrors.push(`Git cleanup failed: ${"message" in rollback ? rollback.message : rollback.type}`);
     try {
       await ports.registry.unregister(name, registration.path);
     } catch (unregisterError) {
@@ -83,10 +88,7 @@ export async function initVolume(
     }
     if (cleanupErrors.length > 0) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw new LogbookError(
-        "external",
-        `cannot initialize volume '${name}': ${reason}; ${cleanupErrors.join("; ")}`,
-      );
+      throw new LogbookError("external", `cannot initialize volume '${name}': ${reason}; ${cleanupErrors.join("; ")}`);
     }
     throw error;
   }

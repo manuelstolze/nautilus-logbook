@@ -120,12 +120,7 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return renderCloneVolume(
         output,
         json,
-        await cloneVolume(
-          { registry, openGit: (path) => new GitCli(path) },
-          command.volumeName,
-          path,
-          command.remote,
-        ),
+        await cloneVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path, command.remote),
       );
     }
     if (command.name === "volumes") {
