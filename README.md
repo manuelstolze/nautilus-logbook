@@ -60,7 +60,7 @@ ticket: ABC-12345
 
 ## Use
 
-Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://github.com/manuelstolze/nautilus-bridge) to specify, plan, and draft tasks for a change: name the target repository and say what should change. The agent writes the specification, plan, and task list with `logbook` commands and asks you to approve each one. The companion modules `nautilus-bridge` and `nautilus-library` are not public yet, so links to them do not open for outside readers. From this repository, or from [the deck](#use-the-skill-on-the-deck), the `logbook-status` skill handles these requests:
+Ask an agent, for example Pi or Claude, in a clone of the [Bridge](https://github.com/manuelstolze/nautilus-bridge) to specify, plan, and draft tasks for a change: name the target repository and say what should change. The agent writes the specification, plan, and task list with `logbook` commands and asks you to approve each one. The public companion modules are [nautilus-bridge](https://github.com/manuelstolze/nautilus-bridge) and [nautilus-library](https://github.com/manuelstolze/nautilus-library). From this repository, or from [the deck](#use-the-skill-on-the-deck), the `logbook-status` skill handles these requests:
 
 - "Mark `<change-id>` as done", "Abandon `<change-id>` because …", or "Release the claim on `<change-id>`" asks you to confirm before it changes the change.
 
@@ -108,7 +108,14 @@ Use `logbook queue <change-id> --machine <name>` to record a target machine in `
 
 ## Install
 
-The Logbook installs with Homebrew from the tap `manuelstolze/nautilus`. First add the tap and trust it with `brew trust`, as described at [manuelstolze/homebrew-nautilus](https://github.com/manuelstolze/homebrew-nautilus). The tap is not public yet, so the link does not open for outside readers. Then install the command:
+The Logbook installs with Homebrew from the public tap `manuelstolze/nautilus`. Add the tap and trust it, as described at [manuelstolze/homebrew-nautilus](https://github.com/manuelstolze/homebrew-nautilus):
+
+```bash
+brew tap manuelstolze/nautilus
+brew trust --tap manuelstolze/nautilus
+```
+
+Then install the command:
 
 ```bash
 brew install manuelstolze/nautilus/nautilus-logbook
