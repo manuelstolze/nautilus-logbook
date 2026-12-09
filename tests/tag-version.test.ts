@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmod, mkdtemp, rm } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
@@ -32,8 +32,11 @@ async function release(clone: string, version: string): Promise<string> {
   return git(clone, "rev-parse", "HEAD");
 }
 
-function tagVersion(clone: string) {
-  return spawnSync(process.execPath, [SCRIPT], { cwd: clone, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+function tagVersion(clone: string, outputPath?: string) {
+  const env: NodeJS.ProcessEnv = { ...process.env, LC_ALL: "C" };
+  delete env.GITHUB_OUTPUT;
+  if (outputPath) env.GITHUB_OUTPUT = outputPath;
+  return spawnSync(process.execPath, [SCRIPT], { cwd: clone, encoding: "utf8", env });
 }
 
 /** Installs a pre-receive hook with the shell `body` in the bare remote. */
@@ -52,10 +55,12 @@ describe("tag-version script", () => {
   test("creates and pushes v<version> on HEAD when the remote has no such tag", async () => {
     await withClone(async ({ remote, clone }) => {
       const head = await release(clone, "1.2.3");
-      const result = tagVersion(clone);
+      const outputPath = join(clone, "github-output");
+      const result = tagVersion(clone, outputPath);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(remoteTags(remote), `${head} refs/tags/v1.2.3`);
       assert.match(result.stdout, new RegExp(`tagged ${head} with v1\\.2\\.3`));
+      assert.equal(await readFile(outputPath, "utf8"), "created=true\ntag=v1.2.3\n");
     });
   });
 
@@ -65,10 +70,12 @@ describe("tag-version script", () => {
       git(clone, "tag", "v1.2.3");
       git(clone, "push", "--quiet", "origin", "v1.2.3");
       const before = remoteTags(remote);
-      const result = tagVersion(clone);
+      const outputPath = join(clone, "github-output");
+      const result = tagVersion(clone, outputPath);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(remoteTags(remote), before);
       assert.match(result.stdout, /v1\.2\.3 already exists on origin/);
+      assert.equal(await readFile(outputPath, "utf8"), "created=false\ntag=v1.2.3\n");
     });
   });
 
@@ -96,10 +103,24 @@ describe("tag-version script", () => {
       await release(clone, "1.2.3");
       // The remote takes the other run's tag and refuses this run's push.
       await hook(remote, `env -u GIT_QUARANTINE_PATH git update-ref refs/tags/v1.2.3 ${first}\nexit 1\n`);
-      const result = tagVersion(clone);
+      const outputPath = join(clone, "github-output");
+      const result = tagVersion(clone, outputPath);
       assert.equal(result.status, 0, result.stderr);
       assert.equal(remoteTags(remote), `${first} refs/tags/v1.2.3`);
       assert.match(result.stdout, /v1\.2\.3 was pushed to origin meanwhile/);
+      assert.equal(await readFile(outputPath, "utf8"), "created=false\ntag=v1.2.3\n");
+    });
+  });
+
+  test("does not write an output file when GITHUB_OUTPUT is unset", async () => {
+    await withClone(async ({ remote, clone }) => {
+      await release(clone, "1.2.3");
+      const outputPath = join(clone, "github-output");
+      const result = tagVersion(clone);
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /tagged .* with v1\.2\.3 and pushed it/);
+      await assert.rejects(readFile(outputPath), { code: "ENOENT" });
+      assert.equal(remoteTags(remote), `${git(clone, "rev-parse", "HEAD")} refs/tags/v1.2.3`);
     });
   });
 
