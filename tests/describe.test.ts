@@ -14,6 +14,9 @@ const R6_CODES = [
   "claim-raced",
   "push-rejected",
   "remote-unreachable",
+  "remote-has-commits",
+  "remote-mismatch",
+  "volume-not-empty",
   "invalid-document",
   "approval-order",
   "unsupported-runtime",
@@ -76,7 +79,10 @@ describe("describe", () => {
   test("prints the module and a prose list of commands without --json", () => {
     const result = run(["describe"]);
     assert.equal(result.status, 0, result.stderr);
-    assert.match(result.stdout, /^logbook \S+\nCommands:\n  init <name> <path>\n      Registers a volume/);
+    assert.match(
+      result.stdout,
+      /^logbook \S+\nCommands:\n  init <name> <path> \[--remote <url>\]\n      Registers a volume/,
+    );
     assert.match(result.stdout, /\nError codes:\n  usage \(exit 1\): /);
   });
 
@@ -180,17 +186,23 @@ describe("describe", () => {
           name: string;
           usage: string;
           arguments: { prefixItems: Array<{ title: string }>; minItems: number; maxItems: number };
+          options: { properties: Record<string, unknown>; required: string[] };
         }>;
       }
     ).commands;
     const init = commands.find(({ name }) => name === "init")!;
-    assert.equal(init.usage, "<name> <path>");
+    assert.equal(init.usage, "<name> <path> [--remote <url>]");
     assert.deepEqual(
       init.arguments.prefixItems.map(({ title }) => title),
       ["name", "path"],
     );
     assert.equal(init.arguments.minItems, 2);
     assert.equal(init.arguments.maxItems, 2);
+    assert.deepEqual(Object.keys(init.options.properties), ["remote"]);
+    assert.deepEqual(init.options.required, []);
+    const clone = commands.find(({ name }) => name === "clone")!;
+    assert.equal(clone.usage, "<name> <path> --remote <url>");
+    assert.deepEqual(clone.options.required, ["remote"]);
   });
 
   test("lists the inside_logbook_root field of volumes", () => {

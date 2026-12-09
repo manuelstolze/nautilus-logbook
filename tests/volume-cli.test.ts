@@ -86,6 +86,73 @@ test("init creates an uncommitted volume and volumes lists it without a path", a
   assert.equal((await run(root, ["volumes"])).stdout, "work repositories=0 changes=0 git=yes upstream=no\n");
 });
 
+test("clone registers a remote volume and reports errors without leaving a target", async () => {
+  const root = await fixture();
+  const remote = await bareRemote(outside);
+  const volume = join(outside, "copy");
+
+  const missingRemote = await run(root, ["clone", "copy", volume, "--json"]);
+  assert.equal(missingRemote.status, 1);
+  assert.equal(JSON.parse(missingRemote.stdout).error.code, "usage");
+
+  const cloned = await run(root, ["clone", "copy", volume, "--remote", remote]);
+  assert.equal(cloned.status, 0, cloned.stdout + cloned.stderr);
+  assert.equal(cloned.stdout, "Cloned volume copy\n");
+  assert.equal(git(volume, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main");
+  assert.equal(JSON.parse((await run(root, ["volumes", "--json"])).stdout)[0].has_upstream, true);
+
+  const nonEmpty = join(outside, "non-empty");
+  await mkdir(nonEmpty);
+  await writeFile(join(nonEmpty, "keep.txt"), "keep\n");
+  const refused = await run(root, ["clone", "occupied", nonEmpty, "--remote", remote, "--json"]);
+  assert.equal(refused.status, 3, refused.stdout + refused.stderr);
+  assert.equal(JSON.parse(refused.stdout).error.code, "volume-not-empty");
+  assert.equal(await readFile(join(nonEmpty, "keep.txt"), "utf8"), "keep\n");
+
+  const missing = join(outside, "missing.git");
+  const failed = await run(root, ["clone", "failed", join(outside, "failed"), "--remote", missing, "--json"]);
+  assert.equal(failed.status, 4, failed.stdout + failed.stderr);
+  assert.equal(JSON.parse(failed.stdout).error.code, "remote-unreachable");
+  await assert.rejects(stat(join(outside, "failed")), { code: "ENOENT" });
+  const volumes = JSON.parse((await run(root, ["volumes", "--json"])).stdout);
+  assert.deepEqual(volumes.map(({ name }: { name: string }) => name), ["copy"]);
+});
+
+test("init with remote pushes an empty-volume commit and refuses unsafe remotes", async () => {
+  const root = await fixture();
+  const emptyRemote = join(outside, "empty.git");
+  git(outside, "init", "--quiet", "--bare", "--initial-branch=main", emptyRemote);
+  const volume = join(outside, "work");
+  const created = await run(root, ["init", "work", volume, "--remote", emptyRemote, "--json"]);
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  assert.deepEqual(JSON.parse(created.stdout), { name: "work" });
+  assert.ok(git(emptyRemote, "for-each-ref", "--format=%(refname)").includes("refs/heads/"));
+  assert.notEqual(git(volume, "rev-parse", "--abbrev-ref", "@{upstream}"), "");
+  assert.equal(JSON.parse((await run(root, ["volumes", "--json"])).stdout)[0].has_upstream, true);
+
+  const seededRemote = await bareRemote(outside, "seeded.git");
+  const hasCommits = await run(root, ["init", "seeded", join(outside, "seeded"), "--remote", seededRemote, "--json"]);
+  assert.equal(hasCommits.status, 3, hasCommits.stdout + hasCommits.stderr);
+  assert.equal(JSON.parse(hasCommits.stdout).error.code, "remote-has-commits");
+  assert.match(JSON.parse(hasCommits.stdout).error.message, /logbook clone/);
+  await assert.rejects(stat(join(outside, "seeded")), { code: "ENOENT" });
+
+  const otherRemote = join(outside, "other.git");
+  git(outside, "init", "--quiet", "--bare", "--initial-branch=main", otherRemote);
+  const existing = join(outside, "existing");
+  await mkdir(existing);
+  git(existing, "init", "--quiet", "--initial-branch=main");
+  git(existing, "remote", "add", "origin", "another-remote");
+  const mismatch = await run(root, ["init", "existing", existing, "--remote", otherRemote, "--json"]);
+  assert.equal(mismatch.status, 3, mismatch.stdout + mismatch.stderr);
+  assert.equal(JSON.parse(mismatch.stdout).error.code, "remote-mismatch");
+  assert.equal(git(existing, "remote", "get-url", "origin"), "another-remote");
+  const names = JSON.parse((await run(root, ["volumes", "--json"])).stdout).map(
+    ({ name }: { name: string }) => name,
+  );
+  assert.deepEqual(names, ["work"]);
+});
+
 test("init resolves a relative path against the current directory and stores it absolute", async () => {
   const root = await fixture();
   const current = join(outside, "current");

@@ -11,6 +11,7 @@ import {
   readInvocation,
   readText,
   renderCheck,
+  renderCloneVolume,
   renderDescribe,
   renderError,
   renderHelp,
@@ -43,7 +44,7 @@ import { addKey } from "../src/commands/key-add.ts";
 import { changeRepositoryKey } from "../src/commands/key-change.ts";
 import { listKeys } from "../src/commands/key-list.ts";
 import { list } from "../src/commands/list.ts";
-import { initVolume, listVolumes } from "../src/commands/volume-admin.ts";
+import { cloneVolume, initVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import { createChange } from "../src/commands/new.ts";
 import { next } from "../src/commands/next.ts";
 import { prerequisites } from "../src/commands/prerequisites.ts";
@@ -111,7 +112,20 @@ export async function main(argv = process.argv.slice(2)): Promise<number> {
       return renderInitVolume(
         output,
         json,
-        await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path),
+        await initVolume({ registry, openGit: (path) => new GitCli(path) }, command.volumeName, path, command.remote),
+      );
+    }
+    if (command.name === "clone") {
+      const path = resolve(process.cwd(), command.path);
+      return renderCloneVolume(
+        output,
+        json,
+        await cloneVolume(
+          { registry, openGit: (path) => new GitCli(path) },
+          command.volumeName,
+          path,
+          command.remote,
+        ),
       );
     }
     if (command.name === "volumes") {
