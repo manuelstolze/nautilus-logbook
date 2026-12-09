@@ -7,7 +7,7 @@
 // version.
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 
 /**
  * Prints why a Git command failed and exits with its status.
@@ -42,6 +42,7 @@ if (typeof version !== "string" || !/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?$/.te
 
 const tag = `v${version}`;
 const onOrigin = () => git("ls-remote", "--tags", "origin", `refs/tags/${tag}`) !== "";
+let created = false;
 if (onOrigin()) {
   console.log(`tag-version: ${tag} already exists on origin; nothing to do`);
 } else {
@@ -50,7 +51,11 @@ if (onOrigin()) {
   const push = spawnSync("git", pushArgs, { encoding: "utf8" });
   // Runs of two quick pushes to main may race; the one that pushes second
   // finds the tag on origin and changes nothing, as if it had run later.
-  if (push.status === 0) console.log(`tag-version: tagged ${git("rev-parse", "HEAD")} with ${tag} and pushed it`);
-  else if (onOrigin()) console.log(`tag-version: ${tag} was pushed to origin meanwhile; nothing to do`);
+  if (push.status === 0) {
+    created = true;
+    console.log(`tag-version: tagged ${git("rev-parse", "HEAD")} with ${tag} and pushed it`);
+  } else if (onOrigin()) console.log(`tag-version: ${tag} was pushed to origin meanwhile; nothing to do`);
   else fail(pushArgs, push);
 }
+
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `created=${created}\ntag=${tag}\n`);
