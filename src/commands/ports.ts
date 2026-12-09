@@ -12,6 +12,8 @@ export type VolumeRegistration = { name: string; path: string; insideRoot: boole
 /** Reads and registers volumes in the machine-local registry. Paths are not command output. */
 export interface VolumeRegistry {
   list(): Promise<VolumeRegistration[]>;
+  /** Checks whether a volume name and path can be registered without changing the registry. */
+  validate(name: string, path: string): Promise<VolumeRegistration>;
   register(name: string, path: string): Promise<VolumeRegistration>;
 }
 

@@ -148,8 +148,28 @@ export class VolumeRegistryFile implements VolumeRegistry {
     );
   }
 
+  /** Checks the name and path without creating a folder or changing the registry. */
+  async validate(name: string, path: string): Promise<VolumeRegistration> {
+    return (await this.checkedRegistration(name, path)).registration;
+  }
+
   /** Registers a volume at `path`, which the caller has already resolved to an absolute path. */
   async register(name: string, path: string): Promise<VolumeRegistration> {
+    const { entries, registration } = await this.checkedRegistration(name, path);
+    try {
+      await mkdir(registration.path, { recursive: true });
+      const updated = [...entries, { name, path: registration.path }];
+      await this.write(renderRegistry(updated));
+      return registration;
+    } catch (error) {
+      throw new Error(`could not register volume '${name}'`, { cause: error });
+    }
+  }
+
+  private async checkedRegistration(
+    name: string,
+    path: string,
+  ): Promise<{ entries: Array<{ name: string; path: string }>; registration: VolumeRegistration }> {
     if (!NAME.test(name)) throw new CommandError("invalid volume name: use lowercase kebab-case", "usage");
     const entries = await this.list();
     if (entries.some((entry) => entry.name === name)) {
@@ -157,18 +177,11 @@ export class VolumeRegistryFile implements VolumeRegistry {
     }
     const target = resolve(path);
     if (await this.insideRoot(target)) throw new CommandError(INSIDE_ROOT, "usage");
-    if (entries.some((entry) => entry.path === target)) {
-      const existing = entries.find((entry) => entry.path === target)!;
+    const existing = entries.find((entry) => entry.path === target);
+    if (existing) {
       throw new CommandError(`path is already registered as volume ${JSON.stringify(existing.name)}`, "refused");
     }
-    try {
-      await mkdir(target, { recursive: true });
-      const updated = [...entries, { name, path: target }];
-      await this.write(renderRegistry(updated));
-      return { name, path: target, insideRoot: false };
-    } catch (error) {
-      throw new Error(`could not register volume '${name}'`, { cause: error });
-    }
+    return { entries, registration: { name, path: target, insideRoot: false } };
   }
 
   /** Writes the registry through a temporary file, so a failed write leaves the previous file and no temporary one. */

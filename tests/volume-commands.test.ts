@@ -13,6 +13,7 @@ import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { writeDocument } from "../src/commands/write.ts";
 import { cloneVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import type { VolumeRegistration, VolumeRegistry } from "../src/commands/ports.ts";
+import { LogbookError } from "../src/domain/errors.ts";
 import { failure } from "./helpers/errors.ts";
 import type { VolumePorts } from "../src/commands/ports.ts";
 import { FakeGit } from "./fakes/fake-git.ts";
@@ -54,6 +55,7 @@ function memoryRegistry(): VolumeRegistry & { registrations: VolumeRegistration[
   return {
     registrations,
     list: async () => [...registrations],
+    validate: async (name, path) => ({ name, path, insideRoot: false }),
     register: async (name, path) => {
       const registration = { name, path, insideRoot: false };
       registrations.push(registration);
@@ -109,10 +111,56 @@ describe("clone volume", () => {
     assert.deepEqual(git.local, []);
   });
 
+  test("uses registry errors before calling Git", async () => {
+    const refusals = [
+      { name: "Bad_Name", path: "/volumes/bad", code: "usage" as const, message: "invalid volume name" },
+      { name: "copy", path: "/volumes/copy", code: "refused" as const, message: "volume name is taken" },
+      { name: "copy", path: "/logbook/copy", code: "usage" as const, message: "path is inside the Logbook root" },
+      { name: "copy", path: "/volumes/work", code: "refused" as const, message: "path is already registered" },
+    ];
+    for (const refusal of refusals) {
+      const git = new FakeGit();
+      const registry: VolumeRegistry = {
+        list: async () => [],
+        validate: async () => {
+          throw new LogbookError(refusal.code, refusal.message);
+        },
+        register: async () => {
+          throw new Error("must not register");
+        },
+      };
+      await assert.rejects(
+        cloneVolume({ registry, openGit: () => git }, refusal.name, refusal.path, "remote"),
+        failure(refusal.message, refusal.code),
+      );
+      assert.deepEqual(git.calls, []);
+    }
+  });
+
+  test("reports a non-empty path and an unreachable remote without registering", async () => {
+    const registry = memoryRegistry();
+    const notEmptyGit = new FakeGit();
+    notEmptyGit.clone = async () => ({ type: "not-empty" });
+    await assert.rejects(
+      cloneVolume({ registry, openGit: () => notEmptyGit }, "copy", "/volumes/copy", "remote"),
+      failure("cannot clone volume 'copy': target path is not empty", "volume-not-empty"),
+    );
+    assert.deepEqual(registry.registrations, []);
+
+    const unreachableGit = new FakeGit();
+    unreachableGit.unreachable = true;
+    await assert.rejects(
+      cloneVolume({ registry, openGit: () => unreachableGit }, "copy", "/volumes/copy", "remote"),
+      failure("cannot clone volume 'copy': remote not found", "remote-unreachable"),
+    );
+    assert.deepEqual(registry.registrations, []);
+  });
+
   test("removes a clone when registration fails", async () => {
     const git = new FakeGit();
     const registry: VolumeRegistry = {
       list: async () => [],
+      validate: async (name, path) => ({ name, path, insideRoot: false }),
       register: async () => {
         throw new Error("registry unavailable");
       },
@@ -145,6 +193,7 @@ describe("volume summary", () => {
 
     const registry: VolumeRegistry = {
       list: async () => registrations,
+      validate: async (name, path) => ({ name, path, insideRoot: false }),
       register: async (): Promise<VolumeRegistration> => {
         throw new Error("not used");
       },

@@ -1,5 +1,5 @@
 import { CHANGE_NAME } from "../domain/change.ts";
-import { CommandError, LogbookError } from "../domain/errors.ts";
+import { LogbookError } from "../domain/errors.ts";
 import type { SyncSetting } from "./sync.ts";
 import type { ChangesGit, ChangeStore, VolumeRegistration, VolumeRegistry } from "./ports.ts";
 
@@ -29,17 +29,21 @@ export async function cloneVolume(
   path: string,
   remote: string,
 ): Promise<CloneVolumeResult> {
-  const git = ports.openGit(path);
+  const registration = await ports.registry.validate(name, path);
+  const git = ports.openGit(registration.path);
   const cloned = await git.clone(remote);
   if (cloned.type !== "ok") {
-    if (cloned.type === "not-empty")
-      throw new CommandError(`cannot clone volume '${name}': target path is not empty`, "refused");
+    if (cloned.type === "not-empty") {
+      throw new LogbookError("volume-not-empty", `cannot clone volume '${name}': target path is not empty`);
+    }
+    if (cloned.type === "unreachable")
+      throw new LogbookError("remote-unreachable", `cannot clone volume '${name}': ${cloned.message}`);
     const reason = "message" in cloned ? cloned.message : cloned.type;
-    throw new CommandError(`cannot clone volume '${name}': ${reason}`, "external");
+    throw new LogbookError("external", `cannot clone volume '${name}': ${reason}`);
   }
 
   try {
-    await ports.registry.register(name, path);
+    await ports.registry.register(name, registration.path);
   } catch (error) {
     const rollback = await git.rollbackClone();
     if (rollback.type !== "ok") {
