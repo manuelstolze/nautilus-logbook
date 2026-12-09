@@ -1,6 +1,7 @@
 import type { ChangesGit } from "../../src/commands/ports.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
+type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
 
@@ -18,6 +19,7 @@ export class FakeGit implements ChangesGit {
   upstreamName: string | null = "origin/main";
   remoteUrl = "git@example.test:repo.git";
   originUrl: string | null = "git@example.test:repo.git";
+  cloneCreated = false;
   local = ["base"];
   tracking = ["base"];
   remote = ["base"];
@@ -46,15 +48,28 @@ export class FakeGit implements ChangesGit {
     return this.repository;
   }
 
-  async clone(remote: string): Promise<GitOutcome> {
+  async clone(remote: string): Promise<CloneOutcome> {
     this.calls.push("clone");
-    if (this.unreachable) return { type: "failed", message: "remote not found" };
+    if (this.unreachable) return { type: "unreachable", message: "remote not found" };
+    this.cloneCreated = true;
     this.repository = true;
     this.originUrl = remote;
     this.remoteUrl = remote;
     this.upstreamName = "origin/main";
     this.local = [...this.remote];
     this.tracking = [...this.remote];
+    return { type: "ok", changed: true };
+  }
+
+  async rollbackClone(): Promise<GitOutcome> {
+    this.calls.push("rollbackClone");
+    if (!this.cloneCreated) return { type: "failed", message: "there is no clone to undo" };
+    this.cloneCreated = false;
+    this.repository = false;
+    this.originUrl = null;
+    this.upstreamName = null;
+    this.local = [];
+    this.tracking = [];
     return { type: "ok", changed: true };
   }
 

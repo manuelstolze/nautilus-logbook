@@ -11,7 +11,7 @@ import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { writeDocument } from "../src/commands/write.ts";
-import { listVolumes } from "../src/commands/volume-admin.ts";
+import { cloneVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import type { VolumeRegistration, VolumeRegistry } from "../src/commands/ports.ts";
 import { failure } from "./helpers/errors.ts";
 import type { VolumePorts } from "../src/commands/ports.ts";
@@ -48,6 +48,81 @@ const APPROVED = {
   spec: "status: approved\napproved: 2026-11-01",
   plan: "status: approved\napproved: 2026-11-01",
 };
+
+function memoryRegistry(): VolumeRegistry & { registrations: VolumeRegistration[] } {
+  const registrations: VolumeRegistration[] = [];
+  return {
+    registrations,
+    list: async () => [...registrations],
+    register: async (name, path) => {
+      const registration = { name, path, insideRoot: false };
+      registrations.push(registration);
+      return registration;
+    },
+  };
+}
+
+describe("clone volume", () => {
+  test("clones before registering and exposes the upstream and changes", async () => {
+    const git = new FakeGit();
+    git.remote = ["base", "remote-change"];
+    const store = new MemoryStore("copy").addChange("sample-repo", "ABC-0001-change");
+    const registry = memoryRegistry();
+    const steps: string[] = [];
+    const clone = git.clone.bind(git);
+    git.clone = async (remote) => {
+      steps.push("clone");
+      return clone(remote);
+    };
+    const register = registry.register.bind(registry);
+    registry.register = async (name, path) => {
+      steps.push("register");
+      return register(name, path);
+    };
+
+    assert.deepEqual(await cloneVolume({ registry, openGit: () => git }, "copy", "/volumes/copy", "remote"), {
+      exitCode: 0,
+      name: "copy",
+    });
+    assert.deepEqual(steps, ["clone", "register"]);
+    assert.deepEqual(registry.registrations, [{ name: "copy", path: "/volumes/copy", insideRoot: false }]);
+    assert.equal(await git.upstream(), "origin/main");
+    assert.equal((await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume: () => ({ store, git }) }))
+      .volumes[0].has_upstream, true);
+
+    const result = await list({ rootStore: new MemoryStore("root"), volumes: [{ name: "copy", store, git }] });
+    assert.deepEqual(result.records.map(({ id, volume }) => [id, volume]), [["ABC-0001", "copy"]]);
+  });
+
+  test("clones an empty remote as a registered volume with an upstream", async () => {
+    const git = new FakeGit();
+    git.repository = false;
+    git.upstreamName = null;
+    git.originUrl = null;
+    git.remote = [];
+    git.local = [];
+    git.tracking = [];
+    const registry = memoryRegistry();
+    await cloneVolume({ registry, openGit: () => git }, "empty", "/volumes/empty", "empty-remote");
+    assert.deepEqual(registry.registrations, [{ name: "empty", path: "/volumes/empty", insideRoot: false }]);
+    assert.equal(await git.upstream(), "origin/main");
+    assert.deepEqual(git.local, []);
+  });
+
+  test("removes a clone when registration fails", async () => {
+    const git = new FakeGit();
+    const registry: VolumeRegistry = {
+      list: async () => [],
+      register: async () => {
+        throw new Error("registry unavailable");
+      },
+    };
+    await assert.rejects(cloneVolume({ registry, openGit: () => git }, "copy", "/volumes/copy", "remote"), /registry unavailable/);
+    assert.equal(git.repository, false);
+    assert.equal(await git.upstream(), null);
+    assert.ok(git.calls.includes("rollbackClone"));
+  });
+});
 
 describe("volume summary", () => {
   test("reports each cached sync state without fetching", async () => {

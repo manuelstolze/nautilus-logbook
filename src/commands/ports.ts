@@ -48,6 +48,13 @@ type GitOutcome =
   | { type: "timeout" }
   | { type: "failed"; message: string };
 
+type CloneOutcome =
+  | { type: "ok"; changed: true }
+  | { type: "not-empty" }
+  | { type: "unreachable"; message: string }
+  | { type: "timeout" }
+  | { type: "failed"; message: string };
+
 type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };
 
 type RemoteCommitsOutcome = { type: "ok"; hasCommits: boolean } | { type: "failed"; message: string };
@@ -86,8 +93,10 @@ export interface ChangesGit {
    * working tree.
    */
   undoLastCommit(): Promise<GitOutcome>;
-  /** Clones a remote into this volume path. */
-  clone(remote: string): Promise<GitOutcome>;
+  /** Clones a remote into this volume path, refusing a non-empty path. */
+  clone(remote: string): Promise<CloneOutcome>;
+  /** Removes the clone made by this adapter and restores a pre-existing empty folder. */
+  rollbackClone(): Promise<GitOutcome>;
   /** Sets `origin`, or refuses to replace a different origin. */
   setRemote(remote: string): Promise<GitOutcome>;
   /** Creates an empty Git repository at this volume path when it has none. */

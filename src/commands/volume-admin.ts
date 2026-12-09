@@ -1,9 +1,11 @@
 import { CHANGE_NAME } from "../domain/change.ts";
+import { CommandError, LogbookError } from "../domain/errors.ts";
 import type { SyncSetting } from "./sync.ts";
 import type { ChangesGit, ChangeStore, VolumeRegistration, VolumeRegistry } from "./ports.ts";
 
 export type InitVolumePorts = { registry: VolumeRegistry; openGit(path: string): ChangesGit };
 export type InitVolumeResult = { exitCode: 0; name: string };
+export type CloneVolumeResult = { exitCode: 0; name: string };
 
 /** Registers a volume and initializes Git only when the folder is not already a repository. */
 export async function initVolume(ports: InitVolumePorts, name: string, path: string): Promise<InitVolumeResult> {
@@ -16,6 +18,39 @@ export async function initVolume(ports: InitVolumePorts, name: string, path: str
     } catch (error) {
       throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
     }
+  }
+  return { exitCode: 0, name };
+}
+
+/** Clones a remote first, then registers the completed volume. */
+export async function cloneVolume(
+  ports: InitVolumePorts,
+  name: string,
+  path: string,
+  remote: string,
+): Promise<CloneVolumeResult> {
+  const git = ports.openGit(path);
+  const cloned = await git.clone(remote);
+  if (cloned.type !== "ok") {
+    if (cloned.type === "not-empty")
+      throw new CommandError(`cannot clone volume '${name}': target path is not empty`, "refused");
+    const reason = "message" in cloned ? cloned.message : cloned.type;
+    throw new CommandError(`cannot clone volume '${name}': ${reason}`, "external");
+  }
+
+  try {
+    await ports.registry.register(name, path);
+  } catch (error) {
+    const rollback = await git.rollbackClone();
+    if (rollback.type !== "ok") {
+      const reason = "message" in rollback ? rollback.message : rollback.type;
+      throw new LogbookError(
+        "external",
+        `could not register volume '${name}' and could not remove its clone: ${reason}`,
+        { cause: error instanceof Error ? error.message : String(error) },
+      );
+    }
+    throw error;
   }
   return { exitCode: 0, name };
 }

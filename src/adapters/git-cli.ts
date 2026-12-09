@@ -1,11 +1,13 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { readdir, rm } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { ChangesGit } from "../commands/ports.ts";
 import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
+type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type RemoteCommitsOutcome = Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
@@ -28,6 +30,14 @@ function lastLine(text: string): string {
 
 function safeLastLine(text: string): string {
   return lastLine(text).replace(/\/\/[^/@\s]+@/g, "//");
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function outcomeMessage(outcome: Exclude<GitOutcome, { type: "ok" }>): string {
+  return "message" in outcome ? outcome.message : outcome.type;
 }
 
 function isRunning(pid: number): boolean {
@@ -53,6 +63,7 @@ export class GitCli implements ChangesGit {
   private readonly timeoutSeconds: number;
   private readonly lockPollMilliseconds: number;
   private readonly env: NodeJS.ProcessEnv;
+  private cloneTargetExisted: boolean | null = null;
 
   constructor(changesRoot: string, options: GitCliOptions = {}) {
     this.changesRoot = resolve(changesRoot);
@@ -140,11 +151,43 @@ export class GitCli implements ChangesGit {
     return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
   }
 
-  async clone(remote: string): Promise<GitOutcome> {
+  async clone(remote: string): Promise<CloneOutcome> {
+    let targetExisted: boolean;
+    try {
+      const entries = await readdir(this.changesRoot);
+      targetExisted = true;
+      if (entries.length > 0) return { type: "not-empty" };
+    } catch (error) {
+      if (!isMissingFile(error)) return { type: "failed", message: errorMessage(error) };
+      targetExisted = false;
+    }
+
+    this.cloneTargetExisted = targetExisted;
     const result = this.runOutsideRepository(["clone", "--quiet", "--", remote, this.changesRoot], true);
-    if (result.timedOut) return { type: "timeout" };
     if (result.status === 0) return { type: "ok", changed: true };
-    return { type: "unreachable", message: safeLastLine(result.stderr) };
+    const failure: CloneOutcome = result.timedOut
+      ? { type: "timeout" }
+      : { type: "unreachable", message: safeLastLine(result.stderr) };
+    const rollback = await this.rollbackClone();
+    if (rollback.type !== "ok")
+      return { type: "failed", message: `clone failed and cleanup failed: ${outcomeMessage(rollback)}` };
+    return failure;
+  }
+
+  async rollbackClone(): Promise<GitOutcome> {
+    if (this.cloneTargetExisted === null) return { type: "failed", message: "there is no clone to undo" };
+    try {
+      if (this.cloneTargetExisted) {
+        const entries = await readdir(this.changesRoot);
+        await Promise.all(entries.map((entry) => rm(join(this.changesRoot, entry), { recursive: true })));
+      } else {
+        await rm(this.changesRoot, { recursive: true, force: true });
+      }
+      this.cloneTargetExisted = null;
+      return { type: "ok", changed: true };
+    } catch (error) {
+      return { type: "failed", message: errorMessage(error) };
+    }
   }
 
   async setRemote(remote: string): Promise<GitOutcome> {

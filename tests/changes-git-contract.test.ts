@@ -15,6 +15,9 @@ changesGitContract("FakeGit", {
     fake.remote = [];
     fake.local = [];
     fake.tracking = [];
+    fake.repository = false;
+    fake.upstreamName = null;
+    fake.originUrl = null;
     return fakeSubject(fake);
   },
   plainFolder: async () => {
