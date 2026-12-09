@@ -74,7 +74,7 @@ Set the version in the merge request. The bump is its own commit, which changes 
 2. Run `npm install --package-lock-only` so that `package-lock.json` carries the same version.
 3. Commit with `🔧 chore(<scope>): bump version to <x.y.z>`, with the scope from [Commit messages](#commit-messages).
 
-After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.yml) tags `v<version>` on `main` only after the checks pass; do not tag by hand. A version left untagged by a failed check is tagged by the next green push to `main`.
+After the merge, the [`tag-version` workflow](./.github/workflows/tag-version.yml) tags `v<version>` on `main` only after the checks pass; do not tag by hand. A version left untagged by a failed check is tagged by the next green push to `main`. Each new tag also sends a `module-released` notice to the `homebrew-nautilus` tap through `notify-tap`. This job needs the repository secret `NAUTILUS_TAP_TOKEN`. If the notice fails, run `scripts/bump` in the tap as the manual fallback.
 
 ## Branches and merge requests
 
