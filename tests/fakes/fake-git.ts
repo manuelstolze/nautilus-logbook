@@ -17,6 +17,7 @@ export class FakeGit implements ChangesGit {
   repository = true;
   upstreamName: string | null = "origin/main";
   remoteUrl = "git@example.test:repo.git";
+  originUrl: string | null = "git@example.test:repo.git";
   local = ["base"];
   tracking = ["base"];
   remote = ["base"];
@@ -45,9 +46,47 @@ export class FakeGit implements ChangesGit {
     return this.repository;
   }
 
+  async clone(remote: string): Promise<GitOutcome> {
+    this.calls.push("clone");
+    if (this.unreachable) return { type: "failed", message: "remote not found" };
+    this.repository = true;
+    this.originUrl = remote;
+    this.remoteUrl = remote;
+    this.upstreamName = "origin/main";
+    this.local = [...this.remote];
+    this.tracking = [...this.remote];
+    return { type: "ok", changed: true };
+  }
+
+  async setRemote(remote: string): Promise<GitOutcome> {
+    this.calls.push("setRemote");
+    if (this.originUrl !== null && this.originUrl !== remote)
+      return { type: "failed", message: "origin already points to a different remote" };
+    const changed = this.originUrl === null;
+    this.originUrl = remote;
+    this.remoteUrl = remote;
+    return { type: "ok", changed };
+  }
+
   async init(): Promise<void> {
     this.calls.push("init");
     this.repository = true;
+  }
+
+  async commitEmpty(message: string): Promise<CommitOutcome> {
+    return this.commit([], message);
+  }
+
+  async pushUpstream(): Promise<GitOutcome> {
+    this.calls.push("pushUpstream");
+    this.upstreamName = "origin/main";
+    return this.push();
+  }
+
+  async remoteHasCommits(_remote: string): Promise<Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>> {
+    this.calls.push("remoteHasCommits");
+    if (this.unreachable) return { type: "failed", message: "remote not found" };
+    return { type: "ok", hasCommits: this.remote.length > 0 };
   }
 
   async upstream(): Promise<string | null> {

@@ -211,6 +211,18 @@ describe("GitCli", () => {
     });
   });
 
+  test("remote commit probe reports an unreachable remote without throwing", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+    try {
+      const adapter = new GitCli(join(outside, "volume"), { timeoutSeconds: 1 });
+      const result = await adapter.remoteHasCommits(join(outside, "missing.git"));
+      assert.equal(result.type, "failed");
+      if (result.type === "failed") assert.notEqual(result.message, "");
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
   test("follows the time of FETCH_HEAD", async () => {
     await withRemote(async ({ a }) => {
       const adapter = new GitCli(a);

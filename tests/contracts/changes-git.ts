@@ -8,6 +8,7 @@ import type { ChangesGit } from "../../src/commands/ports.ts";
 
 export type GitSubject = {
   git: ChangesGit;
+  remoteUrl: string;
   /** Changes or adds a file in the volume without committing it. */
   edit(path: string): Promise<void>;
   /** Adds a commit to the remote; a conflicting one changes `notes/a.md`, which `commitLocal` changes too. */
@@ -20,6 +21,8 @@ export type GitSubject = {
 export type GitFactory = {
   /** A clone of the remote, in step with it. */
   clone(): Promise<GitSubject>;
+  /** An empty folder and empty remote. */
+  emptyRemote(): Promise<GitSubject>;
   /** A folder that is not a Git repository yet. */
   plainFolder(): Promise<GitSubject>;
 };
@@ -33,6 +36,38 @@ export function changesGitContract(name: string, factory: GitFactory): void {
         assert.equal(await git.upstream(), "origin/main");
         assert.deepEqual(await git.aheadBehind(), { ahead: 0, behind: 0 });
         assert.equal(await git.secondsSinceFetch(), null);
+      });
+    });
+
+    test("clones an empty remote, commits, and pushes with upstream tracking", async () => {
+      await using(factory.emptyRemote, async ({ git, remoteUrl }) => {
+        assert.deepEqual(await git.remoteHasCommits(remoteUrl), { type: "ok", hasCommits: false });
+        assert.deepEqual(await git.clone(remoteUrl), { type: "ok", changed: true });
+        assert.equal(await git.isRepository(), true);
+        assert.equal(await git.upstream(), "origin/main");
+        const initial = await git.commitEmpty("start");
+        assert.equal(initial.type, "ok");
+        assert.deepEqual(await git.pushUpstream(), { type: "ok", changed: true });
+        assert.deepEqual(await git.remoteHasCommits(remoteUrl), { type: "ok", hasCommits: true });
+        assert.equal((await git.publishedHead())?.commit, await git.head());
+      });
+    });
+
+    test("reports commits on a seeded remote", async () => {
+      await using(factory.clone, async ({ git, remoteUrl }) => {
+        assert.deepEqual(await git.remoteHasCommits(remoteUrl), { type: "ok", hasCommits: true });
+      });
+    });
+
+    test("sets origin without replacing a different remote", async () => {
+      await using(factory.plainFolder, async ({ git, remoteUrl }) => {
+        await git.init();
+        assert.deepEqual(await git.setRemote(remoteUrl), { type: "ok", changed: true });
+        assert.deepEqual(await git.setRemote(remoteUrl), { type: "ok", changed: false });
+        assert.deepEqual(await git.setRemote("git@example.test:other.git"), {
+          type: "failed",
+          message: "origin already points to a different remote",
+        });
       });
     });
 
@@ -152,6 +187,7 @@ export function changesGitContract(name: string, factory: GitFactory): void {
         const { git } = subject;
         await subject.breakRemote();
         await commitLocal(subject);
+        assert.equal((await git.remoteHasCommits(subject.remoteUrl)).type, "failed");
         assert.equal((await git.fetchRemote()).type, "unreachable");
         assert.equal((await git.push()).type, "unreachable");
       });

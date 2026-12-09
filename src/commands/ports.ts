@@ -50,6 +50,8 @@ type GitOutcome =
 
 type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };
 
+type RemoteCommitsOutcome = { type: "ok"; hasCommits: boolean } | { type: "failed"; message: string };
+
 type LockOutcome = { type: "ok"; release(): Promise<void> } | { type: "locked"; lock: string };
 
 /** Git for one volume, including the lock that its write commands hold. */
@@ -84,8 +86,18 @@ export interface ChangesGit {
    * working tree.
    */
   undoLastCommit(): Promise<GitOutcome>;
+  /** Clones a remote into this volume path. */
+  clone(remote: string): Promise<GitOutcome>;
+  /** Sets `origin`, or refuses to replace a different origin. */
+  setRemote(remote: string): Promise<GitOutcome>;
   /** Creates an empty Git repository at this volume path when it has none. */
   init(): Promise<void>;
+  /** Makes an empty commit. */
+  commitEmpty(message: string): Promise<CommitOutcome>;
+  /** Pushes the current branch and sets its upstream to `origin`. */
+  pushUpstream(): Promise<GitOutcome>;
+  /** Whether a remote has any branch or tag refs. */
+  remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome>;
   /** Takes the lock in this volume, waiting up to `timeoutSeconds`. */
   lock(timeoutSeconds: number): Promise<LockOutcome>;
 }

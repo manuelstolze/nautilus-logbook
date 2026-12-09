@@ -7,6 +7,7 @@ import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
+type RemoteCommitsOutcome = Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
 type Run = { status: number | null; stdout: string; stderr: string; timedOut: boolean };
 
@@ -23,6 +24,10 @@ const EMPTY_LOCK_GRACE_MILLISECONDS = 2000;
 
 function lastLine(text: string): string {
   return text.trim().split("\n").at(-1)?.trim() || "unknown error";
+}
+
+function safeLastLine(text: string): string {
+  return lastLine(text).replace(/\/\/[^/@\s]+@/g, "//");
 }
 
 function isRunning(pid: number): boolean {
@@ -97,6 +102,23 @@ export class GitCli implements ChangesGit {
     return result.status === 0 ? result.stdout.trim() : null;
   }
 
+  private runOutsideRepository(args: string[], remote = false): Run {
+    const env = { ...this.env };
+    delete env.GIT_DIR;
+    delete env.GIT_WORK_TREE;
+    const result = spawnSync("git", args, {
+      cwd: dirname(this.changesRoot),
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: remote ? this.timeoutSeconds * 1000 : undefined,
+      killSignal: "SIGKILL",
+    });
+    const timedOut = (result.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+    const stderr = safeLastLine(result.stderr ?? String(result.error ?? ""));
+    return { status: result.status, stdout: result.stdout ?? "", stderr, timedOut };
+  }
+
   private gitDir(): string | null {
     return this.ok(["rev-parse", "--absolute-git-dir"]);
   }
@@ -118,6 +140,29 @@ export class GitCli implements ChangesGit {
     return this.ok(["rev-parse", "--is-inside-work-tree"]) === "true";
   }
 
+  async clone(remote: string): Promise<GitOutcome> {
+    const result = this.runOutsideRepository(["clone", "--quiet", "--", remote, this.changesRoot], true);
+    if (result.timedOut) return { type: "timeout" };
+    if (result.status === 0) return { type: "ok", changed: true };
+    return { type: "unreachable", message: safeLastLine(result.stderr) };
+  }
+
+  async setRemote(remote: string): Promise<GitOutcome> {
+    const remotes = this.run(["remote"]);
+    if (remotes.status !== 0) return { type: "failed", message: safeLastLine(remotes.stderr) };
+    if (remotes.stdout.split("\n").includes("origin")) {
+      const current = this.run(["remote", "get-url", "origin"]);
+      if (current.status !== 0) return { type: "failed", message: safeLastLine(current.stderr) };
+      if (current.stdout.trim() !== remote)
+        return { type: "failed", message: "origin already points to a different remote" };
+      return { type: "ok", changed: false };
+    }
+    const result = this.run(["remote", "add", "origin", remote]);
+    return result.status === 0
+      ? { type: "ok", changed: true }
+      : { type: "failed", message: safeLastLine(result.stderr) };
+  }
+
   async init(): Promise<void> {
     if (existsSync(join(this.changesRoot, ".git"))) throw new Error("volume already contains Git metadata");
     const env = { ...this.env };
@@ -130,6 +175,31 @@ export class GitCli implements ChangesGit {
       stdio: ["ignore", "pipe", "pipe"],
     });
     if (result.status !== 0) throw new Error(`cannot initialize Git repository: ${lastLine(result.stderr ?? "")}`);
+  }
+
+  async commitEmpty(message: string): Promise<CommitOutcome> {
+    const result = this.run(["commit", "--quiet", "--allow-empty", "-m", message]);
+    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr || result.stdout) };
+    return { type: "ok", commit: await this.head() };
+  }
+
+  async pushUpstream(): Promise<GitOutcome> {
+    const result = this.run(["push", "--porcelain", "--set-upstream", "origin", "HEAD"], true);
+    if (result.timedOut) return { type: "timeout" };
+    if (result.status === 0) return { type: "ok", changed: true };
+    if (/^!/m.test(result.stdout)) return { type: "rejected" };
+    return { type: "unreachable", message: safeLastLine(result.stderr) };
+  }
+
+  async remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome> {
+    const result = this.runOutsideRepository(["ls-remote", "--heads", "--tags", "--", remote], true);
+    if (result.timedOut) return { type: "failed", message: "checking the remote timed out" };
+    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr) };
+    const lines = result.stdout.trim() === "" ? [] : result.stdout.trim().split("\n");
+    if (lines.some((line) => !/^[0-9a-f]{40,64}\trefs\/(heads|tags)\//.test(line))) {
+      return { type: "failed", message: "git ls-remote returned invalid refs" };
+    }
+    return { type: "ok", hasCommits: lines.length > 0 };
   }
 
   async upstream(): Promise<string | null> {
