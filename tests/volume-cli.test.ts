@@ -4,7 +4,7 @@ import { cp, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, test } from "node:test";
-import { bareRemote, git } from "./helpers/git.ts";
+import { bareRemote, cloneRemote, git, put } from "./helpers/git.ts";
 import { registryEnv, registryPath } from "./helpers/registry.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
@@ -151,6 +151,62 @@ test("init with remote pushes an empty-volume commit and refuses unsafe remotes"
     ({ name }: { name: string }) => name,
   );
   assert.deepEqual(names, ["work"]);
+});
+
+test("clones changes and pushes an initialized volume and its first new change", async () => {
+  const root = await fixture();
+  const sourceRemote = await bareRemote(outside, "source.git", { "sample-repo": "ABC" });
+  const seed = cloneRemote(sourceRemote, join(outside, "edit-source"));
+  const change = "sample-repo/ABC-0001-seed";
+  await put(join(seed, change, "spec.md"), "---\nstatus: draft\n---\n\n# Seed\n");
+  await put(join(seed, change, "plan.md"), "---\nstatus: draft\n---\n\n# Seed plan\n");
+  git(seed, "add", ".");
+  git(seed, "commit", "--quiet", "-m", "seed change");
+  git(seed, "push", "--quiet");
+
+  const clonedVolume = join(outside, "copy");
+  const cloned = await run(root, ["clone", "copy", clonedVolume, "--remote", sourceRemote, "--json"]);
+  assert.equal(cloned.status, 0, cloned.stdout + cloned.stderr);
+  assert.equal(JSON.parse(cloned.stdout).name, "copy");
+  assert.equal(git(clonedVolume, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main");
+  const changes = JSON.parse((await run(root, ["list", "--volume", "copy", "--json"])).stdout);
+  assert.deepEqual(changes.map(({ id }: { id: string }) => id), ["ABC-0001"]);
+
+  const initRemote = join(outside, "initialized.git");
+  git(outside, "init", "--quiet", "--bare", "--initial-branch=main", initRemote);
+  const initializedVolume = join(outside, "initialized");
+  const initialized = await run(root, ["init", "initialized", initializedVolume, "--remote", initRemote, "--json"]);
+  assert.equal(initialized.status, 0, initialized.stdout + initialized.stderr);
+  const summaries = JSON.parse((await run(root, ["volumes", "--json"])).stdout);
+  assert.deepEqual(
+    summaries.map(({ name, has_upstream }: { name: string; has_upstream: boolean }) => [name, has_upstream]),
+    [
+      ["copy", true],
+      ["initialized", true],
+    ],
+  );
+
+  const key = await run(root, ["key", "add", "XYZ", "--repo", "new-repo", "--volume", "initialized"]);
+  assert.equal(key.status, 0, key.stdout + key.stderr);
+  const created = await run(root, [
+    "new",
+    "XYZ",
+    "--repo",
+    "new-repo",
+    "--slug",
+    "first",
+    "--title",
+    "First change",
+    "--volume",
+    "initialized",
+    "--json",
+  ]);
+  assert.equal(created.status, 0, created.stdout + created.stderr);
+  assert.equal(JSON.parse(created.stdout).id, "XYZ-0001");
+
+  const remoteRef = git(initRemote, "for-each-ref", "--format=%(refname)").split("\n")[0];
+  assert.ok(remoteRef);
+  assert.equal(git(initRemote, "rev-parse", remoteRef), git(initializedVolume, "rev-parse", "HEAD"));
 });
 
 test("init resolves a relative path against the current directory and stores it absolute", async () => {
