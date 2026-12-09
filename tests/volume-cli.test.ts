@@ -170,6 +170,9 @@ test("clones changes and pushes an initialized volume and its first new change",
   assert.equal(cloned.status, 0, cloned.stdout + cloned.stderr);
   assert.equal(JSON.parse(cloned.stdout).name, "copy");
   assert.equal(git(clonedVolume, "rev-parse", "--abbrev-ref", "@{upstream}"), "origin/main");
+  const checked = await run(root, ["check", "--json"]);
+  assert.equal(checked.status, 0, checked.stdout + checked.stderr);
+  assert.equal(JSON.parse(checked.stdout).ok, true);
   const changes = JSON.parse((await run(root, ["list", "--volume", "copy", "--json"])).stdout);
   assert.deepEqual(
     changes.map(({ id }: { id: string }) => id),
