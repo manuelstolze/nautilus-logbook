@@ -14,22 +14,58 @@ export async function initVolume(
   path: string,
   remote?: string,
 ): Promise<InitVolumeResult> {
-  // The registry throws typed errors for an invalid or taken name or path.
-  const registration: VolumeRegistration = await ports.registry.register(name, path);
+  if (remote === undefined) {
+    // The registry throws typed errors for an invalid or taken name or path.
+    const registration: VolumeRegistration = await ports.registry.register(name, path);
+    const git = ports.openGit(registration.path);
+    if (!(await git.isRepository())) {
+      try {
+        await git.init();
+      } catch (error) {
+        throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
+      }
+    }
+    return { exitCode: 0, name };
+  }
+
+  const registration = await ports.registry.validate(name, path);
   const git = ports.openGit(registration.path);
-  if (!(await git.isRepository())) {
+  const remoteState = await git.remoteHasCommits(remote);
+  if (remoteState.type === "failed") {
+    const code = remoteState.reason === "unreachable" || remoteState.reason === "timeout" ? "remote-unreachable" : "external";
+    throw new LogbookError(code, `cannot check the remote for volume '${name}': ${remoteState.message}`);
+  }
+  if (remoteState.hasCommits) {
+    throw new LogbookError(
+      "remote-has-commits",
+      `the remote for volume '${name}' already has commits; use logbook clone`,
+    );
+  }
+
+  const isRepository = await git.isRepository();
+  if (isRepository) {
+    const origin = await git.origin();
+    if (origin.type === "failed")
+      throw new LogbookError("external", `cannot read the origin for volume '${name}': ${origin.message}`);
+    if (origin.remote !== null && origin.remote !== remote) {
+      throw new LogbookError("remote-mismatch", `volume '${name}' already has a different origin`);
+    }
+  }
+
+  await ports.registry.register(name, registration.path);
+  if (!isRepository) {
     try {
       await git.init();
     } catch (error) {
       throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
     }
   }
-  if (remote === undefined) return { exitCode: 0, name };
 
   const origin = await git.setRemote(remote);
   if (origin.type !== "ok") {
-    const reason = origin.type === "different-origin" ? "origin already points to a different remote" : origin.message;
-    throw new LogbookError("external", `cannot set the remote for volume '${name}': ${reason}`);
+    if (origin.type === "different-origin")
+      throw new LogbookError("remote-mismatch", `volume '${name}' already has a different origin`);
+    throw new LogbookError("external", `cannot set the remote for volume '${name}': ${origin.message}`);
   }
   const initialCommit = await git.commitEmpty("🔧 chore(logbook): initialize volume");
   if (initialCommit.type !== "ok")

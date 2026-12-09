@@ -3,6 +3,7 @@ import type { ChangesGit } from "../../src/commands/ports.ts";
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
 type SetRemoteOutcome = Awaited<ReturnType<ChangesGit["setRemote"]>>;
+type OriginOutcome = Awaited<ReturnType<ChangesGit["origin"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
 
@@ -74,6 +75,11 @@ export class FakeGit implements ChangesGit {
     return { type: "ok", changed: true };
   }
 
+  async origin(): Promise<OriginOutcome> {
+    this.calls.push("origin");
+    return { type: "ok", remote: this.originUrl };
+  }
+
   async setRemote(remote: string): Promise<SetRemoteOutcome> {
     this.calls.push("setRemote");
     if (this.originUrl !== null && this.originUrl !== remote) return { type: "different-origin" };
@@ -100,7 +106,7 @@ export class FakeGit implements ChangesGit {
 
   async remoteHasCommits(_remote: string): Promise<Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>> {
     this.calls.push("remoteHasCommits");
-    if (this.unreachable) return { type: "failed", message: "remote not found" };
+    if (this.unreachable) return { type: "failed", reason: "unreachable", message: "remote not found" };
     return { type: "ok", hasCommits: this.remote.length > 0 };
   }
 

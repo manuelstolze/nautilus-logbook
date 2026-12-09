@@ -22,6 +22,8 @@ export const ERROR_CODES = {
   "change-not-found": { category: "not-found", meaning: "no change has this change ID" },
   "volume-not-found": { category: "not-found", meaning: "no volume with this name is registered" },
   "volume-not-empty": { category: "refused", meaning: "the target folder for a volume is not empty" },
+  "remote-has-commits": { category: "refused", meaning: "the remote already has commits; clone it instead" },
+  "remote-mismatch": { category: "refused", meaning: "the volume's origin points to a different remote" },
   refused: { category: "refused", meaning: "a rule of the Logbook refuses the command" },
   "claim-held": { category: "refused", meaning: "a machine already holds the claim of this change" },
   "claim-raced": { category: "refused", meaning: "the remote changed the claim while this claim was pushed" },

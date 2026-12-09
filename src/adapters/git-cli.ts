@@ -9,6 +9,7 @@ import { isMissingFile } from "./missing-file.ts";
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
 type SetRemoteOutcome = Awaited<ReturnType<ChangesGit["setRemote"]>>;
+type OriginOutcome = Awaited<ReturnType<ChangesGit["origin"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type RemoteCommitsOutcome = Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
@@ -191,13 +192,20 @@ export class GitCli implements ChangesGit {
     }
   }
 
-  async setRemote(remote: string): Promise<SetRemoteOutcome> {
+  async origin(): Promise<OriginOutcome> {
     const remotes = this.run(["remote"]);
     if (remotes.status !== 0) return { type: "failed", message: safeLastLine(remotes.stderr) };
-    if (remotes.stdout.split("\n").includes("origin")) {
-      const current = this.run(["remote", "get-url", "origin"]);
-      if (current.status !== 0) return { type: "failed", message: safeLastLine(current.stderr) };
-      if (current.stdout.trim() !== remote) return { type: "different-origin" };
+    if (!remotes.stdout.split("\n").includes("origin")) return { type: "ok", remote: null };
+    const result = this.run(["remote", "get-url", "origin"]);
+    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr) };
+    return { type: "ok", remote: result.stdout.trim() };
+  }
+
+  async setRemote(remote: string): Promise<SetRemoteOutcome> {
+    const current = await this.origin();
+    if (current.type === "failed") return current;
+    if (current.remote !== null) {
+      if (current.remote !== remote) return { type: "different-origin" };
       return { type: "ok", changed: false };
     }
     const result = this.run(["remote", "add", "origin", remote]);
@@ -236,11 +244,13 @@ export class GitCli implements ChangesGit {
 
   async remoteHasCommits(remote: string): Promise<RemoteCommitsOutcome> {
     const result = this.runOutsideRepository(["ls-remote", "--heads", "--tags", "--", remote], true);
-    if (result.timedOut) return { type: "failed", message: "checking the remote timed out" };
-    if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr) };
+    if (result.timedOut)
+      return { type: "failed", reason: "timeout", message: "checking the remote timed out" };
+    if (result.status !== 0)
+      return { type: "failed", reason: "unreachable", message: safeLastLine(result.stderr) };
     const lines = result.stdout.trim() === "" ? [] : result.stdout.trim().split("\n");
     if (lines.some((line) => !/^[0-9a-f]{40,64}\trefs\/(heads|tags)\//.test(line))) {
-      return { type: "failed", message: "git ls-remote returned invalid refs" };
+      return { type: "failed", reason: "invalid-output", message: "git ls-remote returned invalid refs" };
     }
     return { type: "ok", hasCommits: lines.length > 0 };
   }

@@ -200,6 +200,41 @@ describe("init volume with remote", () => {
   });
 });
 
+describe("init remote refusals", () => {
+  test("refuses a remote with commits before creating or registering a volume", async () => {
+    const git = new FakeGit();
+    git.repository = false;
+    git.remote = ["existing-commit"];
+    git.local = [];
+    git.tracking = [];
+    git.upstreamName = null;
+    git.originUrl = null;
+    const registry = memoryRegistry();
+    await assert.rejects(
+      initVolume({ registry, openGit: () => git }, "work", "/volumes/work", "remote"),
+      failure("the remote for volume 'work' already has commits; use logbook clone", "remote-has-commits"),
+    );
+    assert.deepEqual(registry.registrations, []);
+    assert.deepEqual(git.calls, ["remoteHasCommits"]);
+  });
+
+  test("refuses a different origin without changing the repository or registry", async () => {
+    const git = new FakeGit();
+    git.remote = [];
+    git.originUrl = "another-remote";
+    const registry = memoryRegistry();
+    await assert.rejects(
+      initVolume({ registry, openGit: () => git }, "work", "/volumes/work", "remote"),
+      failure("volume 'work' already has a different origin", "remote-mismatch"),
+    );
+    assert.deepEqual(registry.registrations, []);
+    assert.equal(git.originUrl, "another-remote");
+    assert.deepEqual(git.calls, ["remoteHasCommits", "isRepository", "origin"]);
+    assert.equal(git.calls.includes("init"), false);
+    assert.equal(git.calls.includes("setRemote"), false);
+  });
+});
+
 describe("volume summary", () => {
   test("reports each cached sync state without fetching", async () => {
     const names = ["synced", "ahead", "behind", "diverged", "off", "none"];
