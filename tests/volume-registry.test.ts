@@ -88,6 +88,18 @@ test("validates volume names and paths without writing", async () => {
   assert.deepEqual(await registry.list(), [first]);
 });
 
+test("unregisters only the matching volume path and leaves its folder in place", async () => {
+  const path = await root();
+  const registry = registryAt(path);
+  const volumePath = join(temporary, "work");
+  await registry.register("work", volumePath);
+
+  await assert.rejects(registry.unregister("work", join(temporary, "other")), /different path/);
+  await registry.unregister("work", volumePath);
+  assert.deepEqual(await registry.list(), []);
+  assert.deepEqual(await readdir(volumePath), []);
+});
+
 test("refuses the Logbook root and every path inside it, also through .. and symbolic links", async () => {
   const path = await root();
   const registry = registryAt(path);

@@ -233,6 +233,46 @@ describe("GitCli", () => {
     }
   });
 
+  test("commits an empty tree and keeps staged files out of the initial commit", async () => {
+    await withRemote(async ({ a }) => {
+      const before = git(a, "rev-parse", "HEAD");
+      await put(join(a, "staged.md"), "staged\n");
+      git(a, "add", "staged.md");
+      const adapter = new GitCli(a);
+      assert.equal((await adapter.commitEmpty("start")).type, "ok");
+      assert.equal(git(a, "show", "--format=", "--name-only", "HEAD"), "");
+      assert.equal(git(a, "status", "--porcelain"), "A  staged.md");
+      assert.deepEqual(await adapter.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(git(a, "rev-parse", "HEAD"), before);
+      assert.equal(git(a, "status", "--porcelain"), "A  staged.md");
+    });
+  });
+
+  test("rolls back init after a failed push and preserves a pre-existing repository", async () => {
+    const outside = await mkdtemp(join(tmpdir(), "logbook-git-"));
+    try {
+      const created = join(outside, "created");
+      const fresh = new GitCli(created);
+      await fresh.init();
+      assert.equal((await fresh.setRemote(join(outside, "missing.git"))).type, "ok");
+      assert.equal((await fresh.commitEmpty("start")).type, "ok");
+      assert.equal((await fresh.pushUpstream()).type, "unreachable");
+      assert.deepEqual(await fresh.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(existsSync(created), false);
+
+      const existing = join(outside, "existing");
+      await mkdir(existing);
+      git(existing, "init", "--quiet", "--initial-branch=main");
+      const before = new GitCli(existing);
+      assert.equal((await before.commitEmpty("start")).type, "ok");
+      assert.deepEqual(await before.rollbackInit(), { type: "ok", changed: true });
+      assert.equal(await before.isRepository(), true);
+      await assert.rejects(before.head(), /volume has no commit/);
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
+  });
+
   test("rolls back a clone and preserves a pre-existing empty folder", async () => {
     await withRemote(async ({ outside, remote }) => {
       const created = join(outside, "created");

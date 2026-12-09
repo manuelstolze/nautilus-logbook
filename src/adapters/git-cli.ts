@@ -65,10 +65,15 @@ export class GitCli implements ChangesGit {
   private readonly timeoutSeconds: number;
   private readonly lockPollMilliseconds: number;
   private readonly env: NodeJS.ProcessEnv;
+  private readonly targetExistedAtOpen: boolean;
   private cloneTargetExisted: boolean | null = null;
+  private initAttempted = false;
+  private originAddedByInit = false;
+  private emptyCommitParent: string | null | undefined;
 
   constructor(changesRoot: string, options: GitCliOptions = {}) {
     this.changesRoot = resolve(changesRoot);
+    this.targetExistedAtOpen = existsSync(this.changesRoot);
     this.timeoutSeconds = options.timeoutSeconds ?? 60;
     this.lockPollMilliseconds = options.lockPollMilliseconds ?? 100;
     const env: NodeJS.ProcessEnv = { ...(options.env ?? process.env) };
@@ -209,13 +214,16 @@ export class GitCli implements ChangesGit {
       return { type: "ok", changed: false };
     }
     const result = this.run(["remote", "add", "origin", remote]);
-    return result.status === 0
-      ? { type: "ok", changed: true }
-      : { type: "failed", message: safeLastLine(result.stderr) };
+    if (result.status === 0) {
+      this.originAddedByInit = true;
+      return { type: "ok", changed: true };
+    }
+    return { type: "failed", message: safeLastLine(result.stderr) };
   }
 
   async init(): Promise<void> {
     if (existsSync(join(this.changesRoot, ".git"))) throw new Error("volume already contains Git metadata");
+    this.initAttempted = true;
     const env = { ...this.env };
     delete env.GIT_DIR;
     delete env.GIT_WORK_TREE;
@@ -229,9 +237,54 @@ export class GitCli implements ChangesGit {
   }
 
   async commitEmpty(message: string): Promise<CommitOutcome> {
-    const result = this.run(["commit", "--quiet", "--allow-empty", "-m", message]);
+    const parent = this.ok(["rev-parse", "HEAD"]);
+    const result = this.run(["commit", "--quiet", "--allow-empty", "--only", "-m", message]);
     if (result.status !== 0) return { type: "failed", message: safeLastLine(result.stderr || result.stdout) };
+    this.emptyCommitParent = parent;
     return { type: "ok", commit: await this.head() };
+  }
+
+  async rollbackInit(): Promise<GitOutcome> {
+    let changed = false;
+    if (this.initAttempted) {
+      try {
+        await rm(join(this.changesRoot, ".git"), { recursive: true, force: true });
+        if (!this.targetExistedAtOpen) {
+          const entries = await readdir(this.changesRoot).catch((error: unknown) => {
+            if (isMissingFile(error)) return [];
+            throw error;
+          });
+          if (entries.length === 0) await rm(this.changesRoot, { recursive: true });
+        }
+        this.initAttempted = false;
+        this.originAddedByInit = false;
+        this.emptyCommitParent = undefined;
+        return { type: "ok", changed: true };
+      } catch (error) {
+        return { type: "failed", message: errorMessage(error) };
+      }
+    }
+
+    if (this.emptyCommitParent !== undefined) {
+      if (this.emptyCommitParent === null) {
+        const branch = this.ok(["symbolic-ref", "--quiet", "HEAD"]);
+        if (branch === null) return { type: "failed", message: "cannot find the branch of the initial commit" };
+        const remove = this.run(["update-ref", "-d", branch]);
+        if (remove.status !== 0) return { type: "failed", message: safeLastLine(remove.stderr) };
+      } else {
+        const undo = await this.undoLastCommit();
+        if (undo.type !== "ok") return undo;
+      }
+      this.emptyCommitParent = undefined;
+      changed = true;
+    }
+    if (this.originAddedByInit) {
+      const remove = this.run(["remote", "remove", "origin"]);
+      if (remove.status !== 0) return { type: "failed", message: safeLastLine(remove.stderr) };
+      this.originAddedByInit = false;
+      changed = true;
+    }
+    return { type: "ok", changed };
   }
 
   async pushUpstream(): Promise<GitOutcome> {

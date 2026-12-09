@@ -15,6 +15,8 @@ export interface VolumeRegistry {
   /** Checks whether a volume name and path can be registered without changing the registry. */
   validate(name: string, path: string): Promise<VolumeRegistration>;
   register(name: string, path: string): Promise<VolumeRegistration>;
+  /** Removes a registration only when its path still matches. */
+  unregister(name: string, path: string): Promise<void>;
 }
 
 /** Reads the Logbook root and one volume, and writes documents and key records relative to that volume. */
@@ -112,6 +114,8 @@ export interface ChangesGit {
   init(): Promise<void>;
   /** Makes an empty commit. */
   commitEmpty(message: string): Promise<CommitOutcome>;
+  /** Undoes the init, origin, and empty commit this adapter made. */
+  rollbackInit(): Promise<GitOutcome>;
   /** Pushes the current branch and sets its upstream to `origin`. */
   pushUpstream(): Promise<GitOutcome>;
   /** Whether a remote has any branch or tag refs. */

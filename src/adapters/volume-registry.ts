@@ -166,6 +166,14 @@ export class VolumeRegistryFile implements VolumeRegistry {
     }
   }
 
+  async unregister(name: string, path: string): Promise<void> {
+    const entries = await this.load();
+    const existing = entries.find((entry) => entry.name === name);
+    if (!existing) return;
+    if (existing.path !== resolve(path)) throw new Error(`cannot remove volume '${name}' at a different path`);
+    await this.write(renderRegistry(entries.filter((entry) => entry.name !== name)));
+  }
+
   private async checkedRegistration(
     name: string,
     path: string,

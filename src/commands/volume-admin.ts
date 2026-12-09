@@ -53,27 +53,42 @@ export async function initVolume(
   }
 
   await ports.registry.register(name, registration.path);
-  if (!isRepository) {
-    try {
-      await git.init();
-    } catch (error) {
-      throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
-    }
-  }
+  try {
+    if (!isRepository) await git.init();
 
-  const origin = await git.setRemote(remote);
-  if (origin.type !== "ok") {
-    if (origin.type === "different-origin")
-      throw new LogbookError("remote-mismatch", `volume '${name}' already has a different origin`);
-    throw new LogbookError("external", `cannot set the remote for volume '${name}': ${origin.message}`);
-  }
-  const initialCommit = await git.commitEmpty("🔧 chore(logbook): initialize volume");
-  if (initialCommit.type !== "ok")
-    throw new LogbookError("external", `cannot make an initial commit for volume '${name}': ${initialCommit.message}`);
-  const pushed = await git.pushUpstream();
-  if (pushed.type !== "ok") {
-    const reason = "message" in pushed ? pushed.message : pushed.type;
-    throw new LogbookError("external", `cannot push the initial commit for volume '${name}': ${reason}`);
+    const origin = await git.setRemote(remote);
+    if (origin.type !== "ok") {
+      if (origin.type === "different-origin")
+        throw new LogbookError("remote-mismatch", `volume '${name}' already has a different origin`);
+      throw new LogbookError("external", `cannot set the remote for volume '${name}': ${origin.message}`);
+    }
+    const initialCommit = await git.commitEmpty("🔧 chore(logbook): initialize volume");
+    if (initialCommit.type !== "ok")
+      throw new LogbookError("external", `cannot make an initial commit for volume '${name}': ${initialCommit.message}`);
+    const pushed = await git.pushUpstream();
+    if (pushed.type !== "ok") {
+      const reason = "message" in pushed ? pushed.message : pushed.type;
+      throw new LogbookError("external", `cannot push the initial commit for volume '${name}': ${reason}`);
+    }
+  } catch (error) {
+    const cleanupErrors: string[] = [];
+    const rollback = await git.rollbackInit();
+    if (rollback.type !== "ok") cleanupErrors.push(`Git cleanup failed: ${"message" in rollback ? rollback.message : rollback.type}`);
+    try {
+      await ports.registry.unregister(name, registration.path);
+    } catch (unregisterError) {
+      cleanupErrors.push(
+        `registry cleanup failed: ${unregisterError instanceof Error ? unregisterError.message : String(unregisterError)}`,
+      );
+    }
+    if (cleanupErrors.length > 0) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new LogbookError(
+        "external",
+        `cannot initialize volume '${name}': ${reason}; ${cleanupErrors.join("; ")}`,
+      );
+    }
+    throw error;
   }
   return { exitCode: 0, name };
 }

@@ -61,6 +61,10 @@ function memoryRegistry(): VolumeRegistry & { registrations: VolumeRegistration[
       registrations.push(registration);
       return registration;
     },
+    unregister: async (name, path) => {
+      const index = registrations.findIndex((entry) => entry.name === name && entry.path === path);
+      if (index >= 0) registrations.splice(index, 1);
+    },
   };
 }
 
@@ -128,6 +132,7 @@ describe("clone volume", () => {
         register: async () => {
           throw new Error("must not register");
         },
+        unregister: async () => {},
       };
       await assert.rejects(
         cloneVolume({ registry, openGit: () => git }, refusal.name, refusal.path, "remote"),
@@ -164,6 +169,7 @@ describe("clone volume", () => {
       register: async () => {
         throw new Error("registry unavailable");
       },
+      unregister: async () => {},
     };
     await assert.rejects(cloneVolume({ registry, openGit: () => git }, "copy", "/volumes/copy", "remote"), /registry unavailable/);
     assert.equal(git.repository, false);
@@ -235,6 +241,54 @@ describe("init remote refusals", () => {
   });
 });
 
+describe("init remote rollback", () => {
+  test("removes a new repository and registration after a failed push, then retries cleanly", async () => {
+    const git = new FakeGit();
+    git.repository = false;
+    git.upstreamName = null;
+    git.originUrl = null;
+    git.local = [];
+    git.tracking = [];
+    git.remote = [];
+    git.pushUnreachable = true;
+    const registry = memoryRegistry();
+    const ports = { registry, openGit: () => git };
+
+    await assert.rejects(initVolume(ports, "work", "/volumes/work", "remote"), /cannot push the initial commit/);
+    assert.deepEqual(registry.registrations, []);
+    assert.equal(git.repository, false);
+    assert.deepEqual(git.local, []);
+    assert.deepEqual(git.remote, []);
+
+    git.pushUnreachable = false;
+    assert.deepEqual(await initVolume(ports, "work", "/volumes/work", "remote"), { exitCode: 0, name: "work" });
+    assert.deepEqual(registry.registrations, [{ name: "work", path: "/volumes/work", insideRoot: false }]);
+    assert.equal(git.repository, true);
+    assert.equal(await git.upstream(), "origin/main");
+  });
+
+  test("keeps a repository that existed before a failed push", async () => {
+    const git = new FakeGit();
+    git.local = ["base"];
+    git.tracking = ["base"];
+    git.remote = [];
+    git.upstreamName = null;
+    git.originUrl = null;
+    git.pushUnreachable = true;
+    const registry = memoryRegistry();
+
+    await assert.rejects(
+      initVolume({ registry, openGit: () => git }, "work", "/volumes/work", "remote"),
+      /cannot push the initial commit/,
+    );
+    assert.deepEqual(registry.registrations, []);
+    assert.equal(git.repository, true);
+    assert.deepEqual(git.local, ["base"]);
+    assert.deepEqual(git.commits, []);
+    assert.equal(git.originUrl, null);
+  });
+});
+
 describe("volume summary", () => {
   test("reports each cached sync state without fetching", async () => {
     const names = ["synced", "ahead", "behind", "diverged", "off", "none"];
@@ -260,6 +314,7 @@ describe("volume summary", () => {
       register: async (): Promise<VolumeRegistration> => {
         throw new Error("not used");
       },
+      unregister: async () => {},
     };
     const openVolume = (name: string) => ({ store: stores.get(name)!, git: gits.get(name)! });
     const active = await listVolumes({ registry, setting: DEFAULT_SYNC_SETTING, openVolume });

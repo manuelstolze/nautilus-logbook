@@ -22,6 +22,9 @@ export class FakeGit implements ChangesGit {
   remoteUrl = "git@example.test:repo.git";
   originUrl: string | null = "git@example.test:repo.git";
   cloneCreated = false;
+  initCreated = false;
+  emptyCommitPrevious: { local: string[]; commitCount: number } | null = null;
+  originBeforeSet: { originUrl: string | null; remoteUrl: string; upstreamName: string | null } | null = null;
   local = ["base"];
   tracking = ["base"];
   remote = ["base"];
@@ -29,6 +32,7 @@ export class FakeGit implements ChangesGit {
   dirty = new Set<string>();
   fetchAge: number | null = null;
   unreachable = false;
+  pushUnreachable = false;
   /** How many pushes the remote rejects. Each rejection first adds a commit from another clone to the remote. */
   rejectPushes = 0;
   /** Whether a rebase conflicts. */
@@ -84,6 +88,13 @@ export class FakeGit implements ChangesGit {
     this.calls.push("setRemote");
     if (this.originUrl !== null && this.originUrl !== remote) return { type: "different-origin" };
     const changed = this.originUrl === null;
+    if (changed) {
+      this.originBeforeSet = {
+        originUrl: this.originUrl,
+        remoteUrl: this.remoteUrl,
+        upstreamName: this.upstreamName,
+      };
+    }
     this.originUrl = remote;
     this.remoteUrl = remote;
     return { type: "ok", changed };
@@ -91,11 +102,46 @@ export class FakeGit implements ChangesGit {
 
   async init(): Promise<void> {
     this.calls.push("init");
+    this.initCreated = !this.repository;
     this.repository = true;
   }
 
   async commitEmpty(message: string): Promise<CommitOutcome> {
-    return this.commit([], message);
+    const previous = { local: [...this.local], commitCount: this.commits.length };
+    const result = await this.commit([], message);
+    if (result.type === "ok") this.emptyCommitPrevious = previous;
+    return result;
+  }
+
+  async rollbackInit(): Promise<GitOutcome> {
+    this.calls.push("rollbackInit");
+    if (this.initCreated) {
+      this.initCreated = false;
+      this.repository = false;
+      this.upstreamName = null;
+      this.originUrl = null;
+      this.local = [];
+      this.tracking = [];
+      this.commits.splice(0);
+      this.emptyCommitPrevious = null;
+      this.originBeforeSet = null;
+      return { type: "ok", changed: true };
+    }
+    let changed = false;
+    if (this.emptyCommitPrevious !== null) {
+      this.local = [...this.emptyCommitPrevious.local];
+      this.commits.splice(this.emptyCommitPrevious.commitCount);
+      this.emptyCommitPrevious = null;
+      changed = true;
+    }
+    if (this.originBeforeSet !== null) {
+      this.originUrl = this.originBeforeSet.originUrl;
+      this.remoteUrl = this.originBeforeSet.remoteUrl;
+      this.upstreamName = this.originBeforeSet.upstreamName;
+      this.originBeforeSet = null;
+      changed = true;
+    }
+    return { type: "ok", changed };
   }
 
   async pushUpstream(): Promise<GitOutcome> {
@@ -171,7 +217,7 @@ export class FakeGit implements ChangesGit {
   /** Pushes like Git without force: the remote accepts only a branch that contains its history. */
   async push(): Promise<GitOutcome> {
     this.calls.push("push");
-    if (this.unreachable) return { type: "unreachable", message: "remote not found" };
+    if (this.unreachable || this.pushUnreachable) return { type: "unreachable", message: "remote not found" };
     if (this.rejectPushes > 0) {
       this.rejectPushes -= 1;
       this.others += 1;
