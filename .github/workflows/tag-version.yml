@@ -37,8 +37,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      created: ${{ steps.tag.outputs.created }}
+      tag: ${{ steps.tag.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-tags: true
-      - run: node scripts/tag-version.mjs
+      - id: tag
+        run: node scripts/tag-version.mjs
+  notify-tap:
+    needs: tag
+    if: needs.tag.outputs.created == 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Notify Homebrew tap
+        env:
+          GH_TOKEN: ${{ secrets.NAUTILUS_TAP_TOKEN }}
+          TAG: ${{ needs.tag.outputs.tag }}
+        run: >-
+          gh api --method POST repos/manuelstolze/homebrew-nautilus/dispatches
+          -f event_type=module-released
+          -f 'client_payload[formula]=nautilus-logbook'
+          -f "client_payload[tag]=$TAG"
