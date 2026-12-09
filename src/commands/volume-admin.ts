@@ -8,7 +8,12 @@ export type InitVolumeResult = { exitCode: 0; name: string };
 export type CloneVolumeResult = { exitCode: 0; name: string };
 
 /** Registers a volume and initializes Git only when the folder is not already a repository. */
-export async function initVolume(ports: InitVolumePorts, name: string, path: string): Promise<InitVolumeResult> {
+export async function initVolume(
+  ports: InitVolumePorts,
+  name: string,
+  path: string,
+  remote?: string,
+): Promise<InitVolumeResult> {
   // The registry throws typed errors for an invalid or taken name or path.
   const registration: VolumeRegistration = await ports.registry.register(name, path);
   const git = ports.openGit(registration.path);
@@ -18,6 +23,21 @@ export async function initVolume(ports: InitVolumePorts, name: string, path: str
     } catch (error) {
       throw new Error(`cannot initialize volume '${name}' as a Git repository`, { cause: error });
     }
+  }
+  if (remote === undefined) return { exitCode: 0, name };
+
+  const origin = await git.setRemote(remote);
+  if (origin.type !== "ok") {
+    const reason = origin.type === "different-origin" ? "origin already points to a different remote" : origin.message;
+    throw new LogbookError("external", `cannot set the remote for volume '${name}': ${reason}`);
+  }
+  const initialCommit = await git.commitEmpty("🔧 chore(logbook): initialize volume");
+  if (initialCommit.type !== "ok")
+    throw new LogbookError("external", `cannot make an initial commit for volume '${name}': ${initialCommit.message}`);
+  const pushed = await git.pushUpstream();
+  if (pushed.type !== "ok") {
+    const reason = "message" in pushed ? pushed.message : pushed.type;
+    throw new LogbookError("external", `cannot push the initial commit for volume '${name}': ${reason}`);
   }
   return { exitCode: 0, name };
 }

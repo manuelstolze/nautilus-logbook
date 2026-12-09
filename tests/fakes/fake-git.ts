@@ -2,6 +2,7 @@ import type { ChangesGit } from "../../src/commands/ports.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
+type SetRemoteOutcome = Awaited<ReturnType<ChangesGit["setRemote"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
 
@@ -73,10 +74,9 @@ export class FakeGit implements ChangesGit {
     return { type: "ok", changed: true };
   }
 
-  async setRemote(remote: string): Promise<GitOutcome> {
+  async setRemote(remote: string): Promise<SetRemoteOutcome> {
     this.calls.push("setRemote");
-    if (this.originUrl !== null && this.originUrl !== remote)
-      return { type: "failed", message: "origin already points to a different remote" };
+    if (this.originUrl !== null && this.originUrl !== remote) return { type: "different-origin" };
     const changed = this.originUrl === null;
     this.originUrl = remote;
     this.remoteUrl = remote;

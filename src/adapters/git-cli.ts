@@ -8,6 +8,7 @@ import { isMissingFile } from "./missing-file.ts";
 
 type GitOutcome = Awaited<ReturnType<ChangesGit["fetchRemote"]>>;
 type CloneOutcome = Awaited<ReturnType<ChangesGit["clone"]>>;
+type SetRemoteOutcome = Awaited<ReturnType<ChangesGit["setRemote"]>>;
 type CommitOutcome = Awaited<ReturnType<ChangesGit["commit"]>>;
 type RemoteCommitsOutcome = Awaited<ReturnType<ChangesGit["remoteHasCommits"]>>;
 type LockOutcome = Awaited<ReturnType<ChangesGit["lock"]>>;
@@ -190,14 +191,13 @@ export class GitCli implements ChangesGit {
     }
   }
 
-  async setRemote(remote: string): Promise<GitOutcome> {
+  async setRemote(remote: string): Promise<SetRemoteOutcome> {
     const remotes = this.run(["remote"]);
     if (remotes.status !== 0) return { type: "failed", message: safeLastLine(remotes.stderr) };
     if (remotes.stdout.split("\n").includes("origin")) {
       const current = this.run(["remote", "get-url", "origin"]);
       if (current.status !== 0) return { type: "failed", message: safeLastLine(current.stderr) };
-      if (current.stdout.trim() !== remote)
-        return { type: "failed", message: "origin already points to a different remote" };
+      if (current.stdout.trim() !== remote) return { type: "different-origin" };
       return { type: "ok", changed: false };
     }
     const result = this.run(["remote", "add", "origin", remote]);

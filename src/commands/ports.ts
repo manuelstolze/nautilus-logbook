@@ -57,6 +57,8 @@ type CloneOutcome =
   | { type: "timeout" }
   | { type: "failed"; message: string };
 
+type SetRemoteOutcome = { type: "ok"; changed: boolean } | { type: "different-origin" } | { type: "failed"; message: string };
+
 type CommitOutcome = { type: "ok"; commit: string } | { type: "failed"; message: string };
 
 type RemoteCommitsOutcome = { type: "ok"; hasCommits: boolean } | { type: "failed"; message: string };
@@ -99,8 +101,8 @@ export interface ChangesGit {
   clone(remote: string): Promise<CloneOutcome>;
   /** Removes the clone made by this adapter and restores a pre-existing empty folder. */
   rollbackClone(): Promise<GitOutcome>;
-  /** Sets `origin`, or refuses to replace a different origin. */
-  setRemote(remote: string): Promise<GitOutcome>;
+  /** Sets `origin`, or reports when it already points to a different remote. */
+  setRemote(remote: string): Promise<SetRemoteOutcome>;
   /** Creates an empty Git repository at this volume path when it has none. */
   init(): Promise<void>;
   /** Makes an empty commit. */

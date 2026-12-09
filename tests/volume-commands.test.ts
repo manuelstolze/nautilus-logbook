@@ -11,7 +11,7 @@ import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { sync } from "../src/commands/sync-command.ts";
 import { DEFAULT_SYNC_SETTING } from "../src/commands/sync.ts";
 import { writeDocument } from "../src/commands/write.ts";
-import { cloneVolume, listVolumes } from "../src/commands/volume-admin.ts";
+import { cloneVolume, initVolume, listVolumes } from "../src/commands/volume-admin.ts";
 import type { VolumeRegistration, VolumeRegistry } from "../src/commands/ports.ts";
 import { LogbookError } from "../src/domain/errors.ts";
 import { failure } from "./helpers/errors.ts";
@@ -169,6 +169,34 @@ describe("clone volume", () => {
     assert.equal(git.repository, false);
     assert.equal(await git.upstream(), null);
     assert.ok(git.calls.includes("rollbackClone"));
+  });
+});
+
+describe("init volume with remote", () => {
+  test("makes and pushes an initial commit, then pushes the first change", async () => {
+    const git = new FakeGit();
+    git.repository = false;
+    git.upstreamName = null;
+    git.originUrl = null;
+    git.local = [];
+    git.tracking = [];
+    git.remote = [];
+    const registry = memoryRegistry();
+    const ports = { registry, openGit: () => git };
+
+    assert.deepEqual(await initVolume(ports, "work", "/volumes/work", "remote"), { exitCode: 0, name: "work" });
+    assert.deepEqual(git.remote, ["commit-1"]);
+    assert.equal(await git.upstream(), "origin/main");
+    assert.equal(git.originUrl, "remote");
+
+    const store = new MemoryStore("work").setKeyRecord("sample-repo", "ABC");
+    const result = await createChange(
+      { rootStore: new MemoryStore("root"), volumes: [{ name: "work", store, git }] },
+      DEFAULT_SYNC_SETTING,
+      { key: "ABC", repository: "sample-repo", slug: "first", title: "First change" },
+    );
+    assert.equal(result.volume, "work");
+    assert.deepEqual(git.remote, ["commit-1", "commit-2"]);
   });
 });
 

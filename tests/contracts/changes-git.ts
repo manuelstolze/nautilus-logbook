@@ -64,10 +64,7 @@ export function changesGitContract(name: string, factory: GitFactory): void {
         await git.init();
         assert.deepEqual(await git.setRemote(remoteUrl), { type: "ok", changed: true });
         assert.deepEqual(await git.setRemote(remoteUrl), { type: "ok", changed: false });
-        assert.deepEqual(await git.setRemote("git@example.test:other.git"), {
-          type: "failed",
-          message: "origin already points to a different remote",
-        });
+        assert.deepEqual(await git.setRemote("git@example.test:other.git"), { type: "different-origin" });
       });
     });
 
