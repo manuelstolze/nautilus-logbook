@@ -25,7 +25,7 @@ import {
   type ChangeRecord,
   type DocumentKind,
 } from "../domain/change.ts";
-import type { ClaimValues, ImplementationValues } from "../domain/edits.ts";
+import type { ClaimValues, RecordValues } from "../domain/edits.ts";
 import type { KeyRange } from "../domain/key-record.ts";
 import { ERROR_CATEGORIES, ERROR_CODES, exitCodeOf, LogbookError, type ErrorCode } from "../domain/errors.ts";
 import type { ListFilters } from "../domain/records.ts";
@@ -47,7 +47,7 @@ export type Command =
   | { name: "approve"; changeId: string; documents: string[] }
   | { name: "done"; changeId: string }
   | { name: "abandon"; changeId: string; reason?: string }
-  | { name: "record"; changeId: string; values: ImplementationValues }
+  | { name: "record"; changeId: string; values: RecordValues }
   | { name: "prerequisites"; changeId: string; prerequisites: string[] }
   | { name: "queue"; changeId: string; machine?: string }
   | { name: "unqueue" | "release"; changeId: string }
@@ -581,8 +581,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "record",
     usage:
-      "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]",
-    summary: "Records implementation fields and keeps every approval.",
+      "<change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]",
+    summary: "Records implementation fields or the ticket and keeps every approval.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA]),
     options: {
       ...optionsSchema({
@@ -605,6 +605,11 @@ export const COMMANDS: CommandSpec[] = [
           pattern: HARNESS_MODEL.source,
         },
         "review-request": { type: "string", description: "whether to request an advisory review", enum: ["yes", "no"] },
+        ticket: {
+          type: "string",
+          description: "a ticket ID; none removes the ticket; refused on a claimed change",
+          anyOf: [{ pattern: TICKET.source }, { const: "none" }],
+        },
       }),
       minProperties: 1,
     },
@@ -615,7 +620,7 @@ export const COMMANDS: CommandSpec[] = [
         "record",
         args,
         "<change-id>",
-        [...IMPLEMENTATION_FIELDS],
+        [...IMPLEMENTATION_FIELDS, "ticket"],
         (count) => count === 0,
       );
       return { name: "record", changeId: parsed.changeId, values: parsed.options };

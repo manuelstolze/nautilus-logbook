@@ -619,6 +619,63 @@ describe("approve, done, abandon, and record", () => {
     });
   });
 
+  test("record --ticket sets, replaces, and removes the ticket and keeps every approval", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      const approvedDate = (await read(book, "spec")).match(/^approved: (.+)$/m)?.[1];
+      const show = () => JSON.parse(ok(logbook(book, ["show", "NLO-0001", "--json"])).stdout);
+      const result = JSON.parse(ok(logbook(book, ["record", "NLO-0001", "--ticket", "ABC-12", "--json"])).stdout);
+      assert.deepEqual(result.statuses, { spec: "approved", plan: "approved", tasks: "approved" });
+      assert.equal(show().ticket, "ABC-12");
+      assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): record ticket ABC-12 for NLO-0001");
+      ok(logbook(book, ["record", "NLO-0001", "--ticket", "ABC-34"]));
+      assert.equal(show().ticket, "ABC-34");
+      ok(logbook(book, ["record", "NLO-0001", "--ticket", "none"]));
+      assert.equal(show().ticket, null);
+      assert.equal(subjects(book.changes)[0], "🔗 chore(logbook): remove ticket from NLO-0001");
+      assert.equal(
+        JSON.parse(ok(logbook(book, ["record", "NLO-0001", "--ticket", "none", "--json"])).stdout).commit,
+        null,
+      );
+      assert.equal((await read(book, "spec")).match(/^approved: (.+)$/m)?.[1], approvedDate);
+      assert.match(await read(book, "spec"), /^---\nstatus: approved\n/);
+    });
+  });
+
+  test("record --ticket with a malformed ticket exits with usage and changes nothing", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book, false);
+      const before = await readFile(join(book.changes, FOLDER, "spec.md"));
+      const head = git(book.changes, "rev-parse", "HEAD");
+      for (const ticket of ["abc-1", "ABC"]) {
+        fails(logbook(book, ["record", "NLO-0001", "--ticket", ticket]), 1, "ticket must look like ABC-123");
+        assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+        assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+      }
+    });
+  });
+
+  test("record --ticket on a claimed change exits with refused and changes nothing, also with --branch", async () => {
+    await withLogbook(async (book) => {
+      approvedChange(book);
+      ok(logbook(book, ["record", "NLO-0001", "--ticket", "ABC-12"]));
+      ok(logbook(book, ["claim", "NLO-0001", "--machine", "m1", "--branch", "feat/ABC-12"]));
+      const before = await readFile(join(book.changes, FOLDER, "spec.md"));
+      const head = git(book.changes, "rev-parse", "HEAD");
+      for (const extra of [[], ["--branch", "feat/ABC-34"]]) {
+        fails(
+          logbook(book, ["record", "NLO-0001", "--ticket", "ABC-34", ...extra]),
+          3,
+          "cannot change the ticket of NLO-0001: it is claimed by m1",
+        );
+        assert.deepEqual(await readFile(join(book.changes, FOLDER, "spec.md")), before);
+        assert.equal(git(book.changes, "rev-parse", "HEAD"), head);
+      }
+      ok(logbook(book, ["record", "NLO-0001", "--branch", "feat/ABC-12-x"]));
+      assert.match(await read(book, "spec"), /branch: feat\/ABC-12-x/);
+    });
+  });
+
   test("record with an invalid harness type exits with code 1 and changes nothing", async () => {
     await withLogbook(async (book) => {
       approvedChange(book, false);

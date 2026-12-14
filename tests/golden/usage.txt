@@ -16,7 +16,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -50,7 +50,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -84,7 +84,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -118,7 +118,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -152,7 +152,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -186,7 +186,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -220,7 +220,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
@@ -254,7 +254,7 @@ Commands:
   approve <change-id> <spec plan|tasks>
   done <change-id>
   abandon <change-id> --reason <reason>
-  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>]
+  record <change-id> [--remote <url>] [--branch <name>] [--merge-request <url>] [--merge-request-status <status>] [--harness-type <name>] [--harness-model <id>] [--review-request <yes|no>] [--ticket <ID|none>]
   prerequisites <change-id> [<change-id>...]
   queue <change-id> [--machine <name>]
   unqueue <change-id>
