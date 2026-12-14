@@ -5,6 +5,22 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.8.0 (2026-12-04)
+- Version: 4.7.0 → 4.8.0
+- Changed rules: VIII added. The Logbook's documentation never mentions
+  another Nautilus module's documentation and restates in its own words
+  what it needs (ADR 0006). VII no longer starts a change to
+  docs/conventions.md in another module or copies it unchanged: the
+  Logbook's copy is its own, and a change to it may start in any module
+  and follows in every other module's copy (ADR 0006). I, III, and V cite
+  ADR 0007 for the module boundary instead of another module's ADRs; their
+  meaning does not change. Module-owner approval came through the change
+  owner's approval of the NLO-0034 specification.
+- Affected guidance: docs/constitution-history.md, docs/adr/README.md,
+  ADR 0006, ADR 0007, docs/conventions.md, CONTRIBUTING.md, GLOSSARY.md,
+  README.md, docs/structure.md, and the logbook-status skill.
+- Open follow-up: none.
+
 4.7.0 (2026-12-04)
 - Version: 4.6.0 → 4.7.0
 - Changed rules: VII added. Every change follows docs/conventions.md, the
