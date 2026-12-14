@@ -712,6 +712,38 @@ describe("record", () => {
     assert.equal(store.text(SPEC), documentText(`${done}\nharness-type: claude`));
   });
 
+  test("sets, replaces, and removes the ticket and keeps every approval", async () => {
+    const { store, git, ports } = setup();
+    const statuses = { spec: "approved", plan: "approved", tasks: "approved" };
+    const set = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket: "ABC-12" } });
+    assert.deepEqual(set.statuses, statuses);
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nticket: ABC-12`));
+    const replaced = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket: "ABC-34" } });
+    assert.deepEqual(replaced.statuses, statuses);
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nticket: ABC-34`));
+    const removed = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket: "none" } });
+    assert.deepEqual(removed.statuses, statuses);
+    assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
+    assert.match(store.text(`${REPO}/${FOLDER}/tasks.md`) ?? "", /approved: 2026-11-02/);
+    assert.equal(git.commits.length, 3);
+    const again = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket: "none" } });
+    assert.equal(again.commit, null);
+    assert.equal(git.commits.length, 3);
+  });
+
+  test("refuses a malformed ticket and changes nothing", async () => {
+    for (const ticket of ["abc-1", "ABC"]) {
+      const { store, git, ports } = setup(`${APPROVED_SPEC}\nticket: ABC-12`);
+      await assert.rejects(
+        record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket } }),
+        failure("ticket must look like ABC-123"),
+      );
+      assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nticket: ABC-12`));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
   test("uses the merge request message when a merge request changes with the harness type", async () => {
     const { git, ports } = setup(`${APPROVED_SPEC}\nremote: https://example.com/x.git\nbranch: feat/x`);
     await record(ports, DEFAULT_SYNC_SETTING, {

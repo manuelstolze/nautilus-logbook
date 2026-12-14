@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
+import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, TICKET, type DocumentKind } from "../src/domain/change.ts";
 import { failure } from "./helpers/errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
 import {
@@ -1295,6 +1295,29 @@ describe("edits", () => {
     );
     assert.deepEqual(recordFields(ID, withBranch, { branch: "feat/x" }).texts, { spec: withBranch.spec });
     assert.throws(() => recordFields(ID, current, {}), CommandError);
+  });
+
+  test("recordFields sets, replaces, and removes the ticket and keeps status and approval", () => {
+    const current = texts(approved(), approved(), approved("2026-11-02"));
+    const set = recordFields(ID, current, { ticket: "ABC-12" });
+    assert.deepEqual(set.texts, { spec: doc(`${approved()}\nticket: ABC-12`) });
+    const withTicket = { ...current, spec: set.texts.spec! };
+    assert.deepEqual(recordFields(ID, withTicket, { ticket: "ABC-34" }).texts, {
+      spec: doc(`${approved()}\nticket: ABC-34`),
+    });
+    assert.deepEqual(recordFields(ID, withTicket, { ticket: "none" }).texts, { spec: doc(approved()) });
+    assert.deepEqual(recordFields(ID, current, { ticket: "none" }).texts, { spec: current.spec });
+  });
+
+  test("recordFields refuses a malformed ticket, and none is never a ticket", () => {
+    const current = texts(approved(), approved());
+    for (const ticket of ["abc-1", "ABC", "", "ABC-12 x"]) {
+      assert.throws(
+        () => recordFields(ID, current, { ticket, branch: "feat/x" }),
+        failure("ticket must look like ABC-123", "usage"),
+      );
+    }
+    assert.equal(TICKET.test("none"), false);
   });
 
   const all = (spec = approved()) => texts(spec, approved(), approved("2026-11-02"));
