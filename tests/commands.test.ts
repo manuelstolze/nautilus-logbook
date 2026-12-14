@@ -744,6 +744,28 @@ describe("record", () => {
     }
   });
 
+  test("refuses a ticket on a claimed change before any write, also with --branch", async () => {
+    const claimed = `${APPROVED_SPEC}\nticket: ABC-12\nbranch: feat/ABC-12\nclaimed-by: m1`;
+    for (const values of [{ ticket: "ABC-34" }, { ticket: "ABC-34", branch: "feat/ABC-34" }, { ticket: "none" }]) {
+      const { store, git, ports } = setup(claimed);
+      await assert.rejects(
+        record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values }),
+        failure("cannot change the ticket of NLO-0002: it is claimed by m1", "refused"),
+      );
+      assert.equal(store.text(SPEC), documentText(claimed));
+      assert.deepEqual(store.written, []);
+      assert.deepEqual(git.commits, []);
+    }
+  });
+
+  test("records a branch on a claimed change without --ticket as before", async () => {
+    const claimed = `${APPROVED_SPEC}\nclaimed-by: m1`;
+    const { store, git, ports } = setup(claimed);
+    await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { branch: "feat/x" } });
+    assert.equal(store.text(SPEC), documentText(`${claimed}\nbranch: feat/x`));
+    assert.equal(git.commits.length, 1);
+  });
+
   test("uses the merge request message when a merge request changes with the harness type", async () => {
     const { git, ports } = setup(`${APPROVED_SPEC}\nremote: https://example.com/x.git\nbranch: feat/x`);
     await record(ports, DEFAULT_SYNC_SETTING, {

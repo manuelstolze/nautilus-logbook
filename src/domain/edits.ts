@@ -232,6 +232,10 @@ export function recordFields(
   }
   let spec = parts(changeId, texts, "spec");
   const before = documentFields(spec);
+  const claimedBy = before["claimed-by"];
+  if (values.ticket !== undefined && claimedBy !== undefined) {
+    throw new CommandError(`cannot change the ticket of ${changeId}: it is claimed by ${claimedBy}`, "refused");
+  }
   if (values.ticket !== undefined) spec = withTicket(spec, values.ticket);
   const changed: ImplementationField[] = [];
   for (const field of given) {
