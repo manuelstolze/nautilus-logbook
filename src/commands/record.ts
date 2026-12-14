@@ -15,11 +15,11 @@ export async function record(
     setting,
     (snapshot) => {
       const change = changeTexts(snapshot, options.changeId);
-      const { texts, what } = recordFields(change.record.id, change.texts, options.values);
+      const { texts, what, ticket } = recordFields(change.record.id, change.texts, options.values);
       return {
         changeId: change.record.id,
         files: documentFiles(change.record.repository, change.folder, texts),
-        message: recordMessage(change.record.id, what),
+        message: recordMessage(change.record.id, what, ticket),
       };
     },
     { changeId: options.changeId },

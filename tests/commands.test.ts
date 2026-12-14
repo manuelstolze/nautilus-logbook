@@ -725,10 +725,24 @@ describe("record", () => {
     assert.deepEqual(removed.statuses, statuses);
     assert.equal(store.text(SPEC), documentText(APPROVED_SPEC));
     assert.match(store.text(`${REPO}/${FOLDER}/tasks.md`) ?? "", /approved: 2026-11-02/);
-    assert.equal(git.commits.length, 3);
+    assert.deepEqual(messages(git), [
+      "🔗 chore(logbook): record ticket ABC-12 for NLO-0002",
+      "🔗 chore(logbook): record ticket ABC-34 for NLO-0002",
+      "🔗 chore(logbook): remove ticket from NLO-0002",
+    ]);
     const again = await record(ports, DEFAULT_SYNC_SETTING, { changeId: "NLO-0002", values: { ticket: "none" } });
     assert.equal(again.commit, null);
     assert.equal(git.commits.length, 3);
+  });
+
+  test("names the ticket beside the branch when both change in one call", async () => {
+    const { store, git, ports } = setup();
+    await record(ports, DEFAULT_SYNC_SETTING, {
+      changeId: "NLO-0002",
+      values: { ticket: "ABC-12", branch: "feat/ABC-12" },
+    });
+    assert.equal(store.text(SPEC), documentText(`${APPROVED_SPEC}\nticket: ABC-12\nbranch: feat/ABC-12`));
+    assert.deepEqual(messages(git), ["🔗 chore(logbook): record NLO-0002 branch and ticket ABC-12"]);
   });
 
   test("refuses a malformed ticket and changes nothing", async () => {

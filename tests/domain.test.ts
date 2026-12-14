@@ -1309,6 +1309,15 @@ describe("edits", () => {
     assert.deepEqual(recordFields(ID, current, { ticket: "none" }).texts, { spec: current.spec });
   });
 
+  test("recordFields names a ticket change alone with the ticket kind, and with other fields beside their kind", () => {
+    const current = texts(`${approved()}\nticket: ABC-12`, approved());
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34" }).what, "ticket");
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34" }).ticket, "ABC-34");
+    assert.equal(recordFields(ID, current, { ticket: "none" }).ticket, null);
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34", branch: "feat/x" }).what, "branch");
+    assert.equal(recordFields(ID, current, { ticket: "ABC-12", branch: "feat/x" }).ticket, undefined);
+  });
+
   test("recordFields refuses a malformed ticket, and none is never a ticket", () => {
     const current = texts(approved(), approved());
     for (const ticket of ["abc-1", "ABC", "", "ABC-12 x"]) {
@@ -1491,6 +1500,10 @@ describe("edits", () => {
     assert.equal(abandonMessage(ID), "🚫 chore(logbook): abandon ABC-0001");
     assert.equal(recordMessage(ID, "branch"), "🔗 chore(logbook): record ABC-0001 branch");
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
+    assert.equal(recordMessage(ID, "ticket", "ABC-12"), "🔗 chore(logbook): record ticket ABC-12 for ABC-0001");
+    assert.equal(recordMessage(ID, "ticket", null), "🔗 chore(logbook): remove ticket from ABC-0001");
+    assert.equal(recordMessage(ID, "branch", "ABC-12"), "🔗 chore(logbook): record ABC-0001 branch and ticket ABC-12");
+    assert.equal(recordMessage(ID, "branch", null), "🔗 chore(logbook): record ABC-0001 branch and remove ticket");
     assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
     assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
     assert.equal(queueMessage(ID, "laptop-1"), "🔧 chore(logbook): queue ABC-0001 for laptop-1");

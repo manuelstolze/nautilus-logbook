@@ -26,8 +26,24 @@ export function abandonMessage(changeId: string): string {
   return `🚫 chore(logbook): abandon ${changeId}`;
 }
 
-export function recordMessage(changeId: string, what: "branch" | "merge request"): string {
-  return `🔗 chore(logbook): record ${changeId} ${what}`;
+/**
+ * Names the branch or merge request that `record` changed, or the ticket
+ * alone. `ticket` is the new ticket, or null when it was removed, when it
+ * changed with other fields.
+ */
+export function recordMessage(
+  changeId: string,
+  what: "branch" | "merge request" | "ticket",
+  ticket?: string | null,
+): string {
+  if (what === "ticket") {
+    return ticket
+      ? `🔗 chore(logbook): record ticket ${ticket} for ${changeId}`
+      : `🔗 chore(logbook): remove ticket from ${changeId}`;
+  }
+  const base = `🔗 chore(logbook): record ${changeId} ${what}`;
+  if (ticket === undefined) return base;
+  return ticket === null ? `${base} and remove ticket` : `${base} and ticket ${ticket}`;
 }
 
 export function prerequisitesMessage(changeId: string): string {
