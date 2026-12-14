@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { COMMANDS, describeModule, helpText } from "../src/adapters/cli.ts";
+import { TICKET } from "../src/domain/change.ts";
 import { ERROR_CODES } from "../src/domain/errors.ts";
 
 const PROJECT_ROOT = resolve(import.meta.dirname, "..");
@@ -264,6 +265,9 @@ describe("command table", () => {
     const options = record.options.properties as Record<string, { enum?: string[] }>;
     assert.ok(options["harness-model"]);
     assert.deepEqual(options["review-request"].enum, ["yes", "no"]);
+    const ticket = (record.options.properties as Record<string, { anyOf?: unknown[] }>).ticket;
+    assert.deepEqual(ticket.anyOf, [{ pattern: TICKET.source }, { const: "none" }]);
+    assert.match(record.usage, /\[--ticket <ID\|none>\]/);
     for (const name of ["list", "show"]) {
       assert.ok("harness_model" in command(name).output.fields);
       assert.ok("review_request" in command(name).output.fields);

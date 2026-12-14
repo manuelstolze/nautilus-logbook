@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, type DocumentKind } from "../src/domain/change.ts";
+import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, TICKET, type DocumentKind } from "../src/domain/change.ts";
 import { failure } from "./helpers/errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
 import {
@@ -1297,6 +1297,38 @@ describe("edits", () => {
     assert.throws(() => recordFields(ID, current, {}), CommandError);
   });
 
+  test("recordFields sets, replaces, and removes the ticket and keeps status and approval", () => {
+    const current = texts(approved(), approved(), approved("2026-11-02"));
+    const set = recordFields(ID, current, { ticket: "ABC-12" });
+    assert.deepEqual(set.texts, { spec: doc(`${approved()}\nticket: ABC-12`) });
+    const withTicket = { ...current, spec: set.texts.spec! };
+    assert.deepEqual(recordFields(ID, withTicket, { ticket: "ABC-34" }).texts, {
+      spec: doc(`${approved()}\nticket: ABC-34`),
+    });
+    assert.deepEqual(recordFields(ID, withTicket, { ticket: "none" }).texts, { spec: doc(approved()) });
+    assert.deepEqual(recordFields(ID, current, { ticket: "none" }).texts, { spec: current.spec });
+  });
+
+  test("recordFields names a ticket change alone with the ticket kind, and with other fields beside their kind", () => {
+    const current = texts(`${approved()}\nticket: ABC-12`, approved());
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34" }).what, "ticket");
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34" }).ticket, "ABC-34");
+    assert.equal(recordFields(ID, current, { ticket: "none" }).ticket, null);
+    assert.equal(recordFields(ID, current, { ticket: "ABC-34", branch: "feat/x" }).what, "branch");
+    assert.equal(recordFields(ID, current, { ticket: "ABC-12", branch: "feat/x" }).ticket, undefined);
+  });
+
+  test("recordFields refuses a malformed ticket, and none is never a ticket", () => {
+    const current = texts(approved(), approved());
+    for (const ticket of ["abc-1", "ABC", "", "ABC-12 x"]) {
+      assert.throws(
+        () => recordFields(ID, current, { ticket, branch: "feat/x" }),
+        failure("ticket must look like ABC-123", "usage"),
+      );
+    }
+    assert.equal(TICKET.test("none"), false);
+  });
+
   const all = (spec = approved()) => texts(spec, approved(), approved("2026-11-02"));
   const REMOTE = "remote: https://example.com/a.git\nbranch: feat/x";
 
@@ -1468,6 +1500,10 @@ describe("edits", () => {
     assert.equal(abandonMessage(ID), "🚫 chore(logbook): abandon ABC-0001");
     assert.equal(recordMessage(ID, "branch"), "🔗 chore(logbook): record ABC-0001 branch");
     assert.equal(recordMessage(ID, "merge request"), "🔗 chore(logbook): record ABC-0001 merge request");
+    assert.equal(recordMessage(ID, "ticket", "ABC-12"), "🔗 chore(logbook): record ticket ABC-12 for ABC-0001");
+    assert.equal(recordMessage(ID, "ticket", null), "🔗 chore(logbook): remove ticket from ABC-0001");
+    assert.equal(recordMessage(ID, "branch", "ABC-12"), "🔗 chore(logbook): record ABC-0001 branch and ticket ABC-12");
+    assert.equal(recordMessage(ID, "branch", null), "🔗 chore(logbook): record ABC-0001 branch and remove ticket");
     assert.equal(prerequisitesMessage(ID), "📝 docs(logbook): set ABC-0001 prerequisites");
     assert.equal(queueMessage(ID), "🔧 chore(logbook): queue ABC-0001");
     assert.equal(queueMessage(ID, "laptop-1"), "🔧 chore(logbook): queue ABC-0001 for laptop-1");

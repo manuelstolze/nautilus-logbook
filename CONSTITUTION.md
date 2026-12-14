@@ -1,26 +1,21 @@
 <!--
 Sync Impact Report
 
-4.8.0 (2026-12-04)
-- Version: 4.7.0 → 4.8.0
-- Changed rules: VIII added. The Logbook's documentation never mentions
-  another Nautilus module's documentation and restates in its own words
-  what it needs (ADR 0006). VII no longer starts a change to
-  docs/conventions.md in another module or copies it unchanged: the
-  Logbook's copy is its own, and a change to it may start in any module
-  and follows in every other module's copy (ADR 0006). I, III, and V cite
-  ADR 0007 for the module boundary instead of another module's ADRs; their
-  meaning does not change. Module-owner approval came through the change
-  owner's approval of the NLO-0034 specification.
+4.9.0 (2026-12-14)
+- Version: 4.8.0 → 4.9.0
+- Changed rules: I adds that setting, replacing, or removing a change's
+  `ticket` in `spec.md` keeps every approval while no machine has claimed
+  the change; from the claim on, the ticket is fixed (ADR 0009). No other
+  rule changes. Module-owner approval came through the change owner's
+  approval of the NLO-0046 specification.
 - Affected guidance: docs/constitution-history.md, docs/adr/README.md,
-  ADR 0006, ADR 0007, docs/conventions.md, CONTRIBUTING.md, GLOSSARY.md,
-  README.md, docs/structure.md, and the logbook-status skill.
+  ADR 0009, GLOSSARY.md, README.md, and docs/structure.md.
 - Open follow-up: none.
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.8.0
+Version 4.9.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Other conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md). The shared skill layout and command-line contract are in the shared conventions that [rule VII](#vii-every-change-follows-the-shared-conventions) binds every change to.
 
@@ -30,7 +25,7 @@ These are the mandatory rules for the Logbook. They bind every change to this re
 
 Agents draft and edit change documents, but never set `approved` without the change owner's explicit approval. A change is set to done or abandoned only after the change owner confirms it. A merged merge request of a change with an approved specification, plan, and task list is the change owner's confirmation that the change is done: the change owner merges it on the host (ADR 0007).
 
-Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. Any other change sets the documents back to `draft` and needs a new approval.
+Small fixes to approved documents do not need a new approval: typos, wording that keeps the meaning, formatting, and broken links. The commit message names the fix. The implementation fields in `spec.md` do not need a new approval either: `remote`, `branch`, `merge-request`, `merge-request-status`, `harness-type`, `harness-model`, and `review-request`. They record facts about the implementation, not the change's meaning, so adding or updating them keeps the `approved` date. The workflow fields `queued`, `claimed-by`, and `target-machine` in `spec.md` do not need a new approval either. They record workflow state, not the change's meaning, so setting or removing them keeps the `approved` date. The `ticket` in `spec.md` does not need a new approval either while no machine has claimed the change: it refers to the change in a ticket tracker, not to its meaning, so setting, replacing, or removing it keeps the `approved` date. Once the change is claimed, its ticket is fixed, because the implementation's branch and commits already use it (ADR 0009). Any other change sets the documents back to `draft` and needs a new approval.
 
 After a repository's key changes, rewriting a prerequisite to the same change's current ID does not need a new approval either: the ID names the same change, so the rewrite keeps every status, `approved` date, and workflow field (ADR 0005).
 

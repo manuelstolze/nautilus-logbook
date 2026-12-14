@@ -35,7 +35,7 @@ An earlier ID of a change, under a former key of its repository, for example `AB
 _Avoid_: Old ID, alias
 
 **Ticket**:
-An issue in an external tracker, such as Jira, that a change refers to. A change has at most one ticket, and many changes have none.
+An issue in an external tracker, such as Jira, that a change refers to. A change has at most one ticket, and many changes have none. A change's ticket can be set, replaced, or removed with `logbook record --ticket` until the change is claimed, and keeps every approval; from the claim on, it is fixed (ADR 0009). It is not an implementation field.
 _Avoid_: Issue, story
 
 **Target repository**:

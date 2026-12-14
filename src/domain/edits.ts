@@ -26,6 +26,8 @@ export type ChangeTexts = Record<DocumentKind, string | null>;
 export type NewTexts = Partial<Record<DocumentKind, string>>;
 export type ImplementationField = (typeof IMPLEMENTATION_FIELDS)[number];
 export type ImplementationValues = Partial<Record<ImplementationField, string>>;
+/** The values `record` takes: implementation fields and the ticket, which is no implementation field. */
+export type RecordValues = ImplementationValues & { ticket?: string };
 
 const APPROVED = new Set(["approved", "done"]);
 
@@ -99,6 +101,8 @@ function requireApprovedSpecAndPlan(changeId: string, texts: ChangeTexts, what: 
   }
 }
 
+const TICKET_FORM = "ticket must look like ABC-123";
+
 /** Fills the titles of the specification and plan templates. Both are drafts. */
 export function newChange(
   templates: { spec: string; plan: string },
@@ -106,7 +110,7 @@ export function newChange(
   ticket?: string,
 ): { spec: string; plan: string } {
   const filled = requireOneLine("title", title);
-  if (ticket !== undefined && !TICKET.test(ticket)) throw new CommandError("ticket must look like ABC-123", "usage");
+  if (ticket !== undefined && !TICKET.test(ticket)) throw new CommandError(TICKET_FORM, "usage");
   const fill = (kind: "spec" | "plan") => {
     const document = splitDocument(`template ${kind}`, templates[kind]);
     const heading = /^(# [^\n]*)<title>/m;
@@ -207,26 +211,39 @@ export function abandon(changeId: string, texts: ChangeTexts, reason: string | u
   return { spec: joinDocument(setField(spec, "reason", line)) };
 }
 
+/** What a `record` commit names: the branch, the merge request, or the ticket alone. */
+export type RecordKind = "branch" | "merge request" | "ticket";
+
 /** The fields whose change alone gives the `branch` commit message. */
 const BRANCH_FIELDS = new Set<ImplementationField>(["remote", "branch", "harness-type"]);
 
 /**
- * Sets implementation fields in the specification and keeps its status and
- * approval date. `merge request` names a change beyond `remote`, `branch`,
- * and `harness-type`. The model and review request can be removed with their
- * reserved values. Refuses invalid values before any write.
+ * Sets implementation fields and the ticket in the specification and keeps
+ * its status and approval date. `merge request` names a change beyond
+ * `remote`, `branch`, and `harness-type`; `ticket` names a change of the
+ * ticket alone, and `ticket` in the result is the new ticket, or null when
+ * it was removed, whenever it changed. The model, review request, and
+ * ticket can be removed with their reserved values. Refuses invalid values
+ * before any write.
  */
 export function recordFields(
   changeId: string,
   texts: ChangeTexts,
-  values: ImplementationValues,
-): { texts: NewTexts; what: "branch" | "merge request" } {
+  values: RecordValues,
+): { texts: NewTexts; what: RecordKind; ticket?: string | null } {
   const given = IMPLEMENTATION_FIELDS.filter((field) => values[field] !== undefined);
-  if (given.length === 0) {
-    throw new CommandError("record needs at least one implementation field", "usage");
+  if (given.length === 0 && values.ticket === undefined) {
+    throw new CommandError("record needs at least one implementation field or a ticket", "usage");
   }
   let spec = parts(changeId, texts, "spec");
   const before = documentFields(spec);
+  const claimedBy = before["claimed-by"];
+  if (values.ticket !== undefined && claimedBy !== undefined) {
+    throw new CommandError(`cannot change the ticket of ${changeId}: it is claimed by ${claimedBy}`, "refused");
+  }
+  if (values.ticket !== undefined) spec = withTicket(spec, values.ticket);
+  const ticket = documentFields(spec).ticket ?? null;
+  const ticketChanged = ticket !== (before.ticket ?? null);
   const changed: ImplementationField[] = [];
   for (const field of given) {
     const raw = values[field]!;
@@ -255,8 +272,20 @@ export function recordFields(
     if (before[field] !== value) changed.push(field);
     spec = setField(spec, field, value);
   }
-  const what = changed.every((field) => BRANCH_FIELDS.has(field)) ? "branch" : "merge request";
-  return { texts: { spec: joinDocument(spec) }, what };
+  const what: RecordKind =
+    changed.length === 0 && ticketChanged
+      ? "ticket"
+      : changed.every((field) => BRANCH_FIELDS.has(field))
+        ? "branch"
+        : "merge request";
+  return { texts: { spec: joinDocument(spec) }, what, ...(ticketChanged ? { ticket } : {}) };
+}
+
+/** Sets the ticket after a form check, or removes it with `none`. It never looks up a tracker or a ticket key. */
+function withTicket(spec: DocumentParts, ticket: string): DocumentParts {
+  if (ticket === "none") return removeField(spec, "ticket");
+  if (!TICKET.test(ticket)) throw new CommandError(TICKET_FORM, "usage");
+  return setField(spec, "ticket", ticket);
 }
 
 /**
