@@ -600,9 +600,11 @@ describe("prerequisite rewrite after a key change", () => {
   test("reports a volume that cannot push as a warning, removes its commit, and keeps its old IDs resolving", async () => {
     const { ports, privateStore, work, privateGit, workGit } = setup();
     privateStore.setKeyRecord("demo", "ABC").addChange("demo", "ABC-0001-one");
-    work
-      .setKeyRecord("tool", "TOL")
-      .addChange("tool", "TOL-0001-dependent", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: ABC-0001` });
+    work.setKeyRecord("tool", "TOL").addChange("tool", "TOL-0001-dependent", {
+      ...APPROVED,
+      spec: "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001",
+      tasks: "status: approved\napproved: 2026-11-01",
+    });
     const before = work.text("tool/TOL-0001-dependent/spec.md");
     workGit.rejectPushes = 1;
     workGit.conflict = true;
@@ -624,7 +626,7 @@ describe("prerequisite rewrite after a key change", () => {
 
     const dependent = (await show(ports, "TOL-0001")).record;
     assert.deepEqual(dependent.prerequisites, [{ id: "ABC-0001", status: "draft" }]);
-    assert.equal(dependent.documents.spec.status, "approved");
+    assert.equal(dependent.documents.spec.status, "done");
     assert.equal((await show(ports, "ABC-0001")).record.id, "XYZ-0001");
     assert.deepEqual((await check(ports)).errors, []);
   });
@@ -752,5 +754,25 @@ describe("cross-volume references", () => {
     await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "AAA-0001", prerequisites: [] });
     assert.doesNotMatch(a.text("ra/AAA-0001-x/spec.md")!, /prerequisites/);
     assert.equal(aGit.commits.length, 2);
+  });
+
+  test("a key change keeps a reference an open change already held, and a second one is refused alone", async () => {
+    const { ports, a, b, aGit } = volumes();
+    // Written before the rule.
+    a.setDocument("ra", "AAA-0001-x", "spec", "---\nstatus: draft\n---\n\n# Follow BBB-0001\n");
+    const result = await changeRepositoryKey(ports, DEFAULT_SYNC_SETTING, { key: "NEW", repository: "rb" });
+    assert.deepEqual(result.warnings, []);
+    assert.match(b.keyRecordText("rb")!, /key = "NEW"/);
+
+    await assert.rejects(
+      writeDocument(ports, DEFAULT_SYNC_SETTING, {
+        changeId: "AAA-0001",
+        document: "plan",
+        body: "# Plan\n\nNEW-0001\n",
+      }),
+      refused("ra/AAA-0001-x/plan.md: body names change 'NEW-0001' in volume 'b'"),
+    );
+    assert.equal(a.text("ra/AAA-0001-x/plan.md"), "---\nstatus: draft\n---\n\n# Document\n");
+    assert.deepEqual(aGit.commits, []);
   });
 });

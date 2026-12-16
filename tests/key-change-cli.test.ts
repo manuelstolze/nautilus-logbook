@@ -382,19 +382,58 @@ describe("key add --reuse", () => {
 });
 
 describe("prerequisite rewrite", () => {
+  test("rewrites a cross-volume reference that an open change already held, and refuses a new one", async () => {
+    await withLogbook(
+      async (book) => {
+        const volume = await abcDemo(book);
+        const work = book.volumes.work;
+        await keyRecord(work, "tool", "TOL", [["TOL", 1]]);
+        // Written before the rule: an open change in `work` that names a change in `private`.
+        await seed(work, "tool", "TOL-0001-open", { spec: "status: draft\nprerequisites: ABC-0001" });
+        commitAll(work);
+
+        const result = json(book, ["key", "change", "XYZ", "--repo", "demo"]);
+        assert.deepEqual(result.rewritten, ["TOL-0001"]);
+        assert.match(await read(work, "tool/TOL-0001-open/spec.md"), /\nprerequisites: XYZ-0001\n/);
+        assert.equal(subjects(volume)[0], "🔧 chore(logbook): change key ABC to XYZ for demo");
+
+        const before = await read(work, "tool/TOL-0001-open/plan.md");
+        const refused = logbook(book, ["write", "TOL-0001", "plan"], "# Plan\n\nSee ABC-0002.\n");
+        assert.equal(refused.status, 3);
+        assert.equal(
+          refused.stderr,
+          [
+            "ERROR: logbook check fails after the write in volume 'work'; nothing was changed:",
+            "volume 'work': tool/TOL-0001-open/plan.md: body names change 'XYZ-0002' (written 'ABC-0002') in volume 'private'; a change may name only changes in its own volume",
+            "",
+          ].join("\n"),
+        );
+        assert.equal(await read(work, "tool/TOL-0001-open/plan.md"), before);
+        const check = logbook(book, ["check"]);
+        assert.equal(check.status, 3);
+        assert.match(
+          check.stdout + check.stderr,
+          /tool\/TOL-0001-open\/spec\.md: field prerequisites names change 'XYZ-0001' in volume 'private'/,
+        );
+      },
+      ["private", "work"],
+    );
+  });
+
   test("rewrites approved and done dependents in every volume to current IDs and keeps their approvals", async () => {
     await withLogbook(
       async (book) => {
         const volume = await abcDemo(book);
         await keyRecord(volume, "same", "SAM", [["SAM", 1]]);
         await seed(volume, "same", "SAM-0001-draft", { spec: "status: draft\nprerequisites: ABC-0002" });
-        commitAll(volume);
-        const work = book.volumes.work;
-        await keyRecord(work, "tool", "TOL", [["TOL", 1]]);
-        await seed(work, "tool", "TOL-0001-approved", {
+        await seed(volume, "same", "SAM-0002-approved", {
           ...APPROVED,
           spec: `${APPROVED.spec}\nprerequisites: ABC-0001\nqueued: yes\ntarget-machine: laptop-1`,
         });
+        commitAll(volume);
+        const work = book.volumes.work;
+        await keyRecord(work, "tool", "TOL", [["TOL", 1]]);
+        await seed(work, "tool", "TOL-0001-plain");
         await seed(work, "tool", "TOL-0002-done", {
           ...APPROVED,
           spec: "status: done\napproved: 2026-11-01\nprerequisites: ABC-0001, TOL-0001",
@@ -404,10 +443,10 @@ describe("prerequisite rewrite", () => {
         const otherBefore = await read(work, "tool/TOL-0003-other/spec.md");
 
         const result = json(book, ["key", "change", "XYZ", "--repo", "demo"]);
-        assert.deepEqual(result.rewritten, ["SAM-0001", "TOL-0001", "TOL-0002"]);
+        assert.deepEqual(result.rewritten, ["SAM-0001", "SAM-0002", "TOL-0002"]);
         assert.deepEqual(result.warnings, []);
         assert.equal(
-          await read(work, "tool/TOL-0001-approved/spec.md"),
+          await read(volume, "same/SAM-0002-approved/spec.md"),
           "---\nstatus: approved\napproved: 2026-11-01\nprerequisites: XYZ-0001\nqueued: yes\ntarget-machine: laptop-1\n---\n\n# spec\n",
         );
         assert.equal(
@@ -424,12 +463,9 @@ describe("prerequisite rewrite", () => {
           "📝 docs(logbook): rewrite prerequisites for ABC → XYZ",
           "🔧 chore(logbook): change key ABC to XYZ for demo",
         ]);
-        assert.equal(
-          git(work, "show", "--name-only", "--format=", "HEAD"),
-          "tool/TOL-0001-approved/spec.md\ntool/TOL-0002-done/spec.md",
-        );
+        assert.equal(git(work, "show", "--name-only", "--format=", "HEAD"), "tool/TOL-0002-done/spec.md");
 
-        const approved = json(book, ["show", "TOL-0001"]);
+        const approved = json(book, ["show", "SAM-0002"]);
         assert.equal(approved.documents.spec.status, "approved");
         assert.equal(approved.queued, true);
         assert.deepEqual(approved.prerequisites, [{ id: "XYZ-0001", status: "draft" }]);

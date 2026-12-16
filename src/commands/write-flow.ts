@@ -4,6 +4,7 @@ import type { NewTexts } from "../domain/edits.ts";
 import { KEY_RECORD_FILE, renderKeyRecord } from "../domain/key-record.ts";
 import { findChange } from "../domain/records.ts";
 import type { Snapshot } from "../domain/snapshot.ts";
+import { crossVolumeReferences } from "../domain/cross-volume.ts";
 import { checkLogbook } from "../domain/validation.ts";
 import type { Volume } from "./ports.ts";
 import { loadSnapshot } from "./volume-set.ts";
@@ -234,13 +235,13 @@ export async function runVolumeWrite(
         throw new CommandError(`uncommitted edits in ${labels}; commit or discard them first`, "refused");
       }
       const previous = paths.map((path) => ({ path, text: currentText(before, volume.name, path) }));
-      const errorsBefore = checkLogbook(before).errors;
+      const baseline = checkBaseline(before);
       await volume.store.writeDocuments(changed.filter((file) => !isKeyRecord(file.path)));
       try {
         for (const file of changed.filter((candidate) => isKeyRecord(candidate.path))) {
           await volume.store.writeKeyRecord(file.path.slice(0, -KEY_RECORD_FILE.length - 1), file.text);
         }
-        const added = checkLogbook(await loadSnapshot(ports)).errors.filter((error) => !errorsBefore.includes(error));
+        const added = addedErrors(baseline, await loadSnapshot(ports));
         if (added.length > 0) {
           const message = [
             `logbook check fails after the write in volume '${volume.name}'; nothing was changed:`,
@@ -273,4 +274,28 @@ export async function runVolumeWrite(
 
     return { volume: volume.name, paths, commit, sync: syncing ? report : null, after: await loadSnapshot(ports) };
   });
+}
+
+/** What `logbook check` found before a write: its errors, and the keys of its cross-volume references. */
+type CheckBaseline = { errors: Set<string>; references: Set<string> };
+
+function checkBaseline(snapshot: Snapshot): CheckBaseline {
+  return {
+    errors: new Set(checkLogbook(snapshot).errors),
+    references: new Set(crossVolumeReferences(snapshot).map((reference) => reference.key)),
+  };
+}
+
+/**
+ * The errors of `logbook check` after a write that were not there before. A
+ * cross-volume reference was there before when the same change named the
+ * same change in the same place, even by another ID after a key change.
+ */
+function addedErrors(baseline: CheckBaseline, after: Snapshot): string[] {
+  const kept = new Set(
+    crossVolumeReferences(after)
+      .filter((reference) => baseline.references.has(reference.key))
+      .map((reference) => reference.error),
+  );
+  return checkLogbook(after).errors.filter((error) => !baseline.errors.has(error) && !kept.has(error));
 }
