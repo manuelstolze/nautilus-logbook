@@ -34,6 +34,10 @@ _Avoid_: Change number, ticket number
 An earlier ID of a change, under a former key of its repository, for example `ABC-0001` after `ABC` changed to `XYZ`. It resolves to the same change in every command, and `list` and `show` return it in `former_ids`.
 _Avoid_: Old ID, alias
 
+**Cross-volume reference**:
+A change ID, current or former, in an open change's document body or prerequisites that resolves to a change in a registered volume other than the volume of the change that holds it. A text that has the form of a change ID but resolves to no change is not one. The Logbook refuses a write that adds one and `check` reports it; done and abandoned changes are exempt (ADR 0010).
+_Avoid_: Foreign reference, external link
+
 **Ticket**:
 An issue in an external tracker, such as Jira, that a change refers to. A change has at most one ticket, and many changes have none. A change's ticket can be set, replaced, or removed with `logbook record --ticket` until the change is claimed, and keeps every approval; from the claim on, it is fixed (ADR 0009). It is not an implementation field.
 _Avoid_: Issue, story
@@ -127,7 +131,7 @@ The model the harness runs for a delegated change, chosen per harness type. The 
 The change owner's recorded choice that the change's delegation asks for an advisory review of its merge request.
 
 **Prerequisite**:
-A recorded change that must be done before another recorded change may be delegated or resumed: it blocks delegation and resuming. It is recorded only on the change it blocks, and it may belong to another target repository. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
+A recorded change that must be done before another recorded change may be delegated or resumed: it blocks delegation and resuming. It is recorded only on the change it blocks, and it may belong to another target repository in the same volume; while the change is open, never to a change in another volume. A prerequisite that is abandoned keeps blocking until the change owner removes it from the specification. Prerequisites are part of a change's meaning.
 _Avoid_: Dependency, blocker, linked change
 
 **Workflow fields**:
