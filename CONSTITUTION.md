@@ -1,21 +1,25 @@
 <!--
 Sync Impact Report
 
-4.9.0 (2026-12-14)
-- Version: 4.8.0 → 4.9.0
-- Changed rules: I adds that setting, replacing, or removing a change's
-  `ticket` in `spec.md` keeps every approval while no machine has claimed
-  the change; from the claim on, the ticket is fixed (ADR 0009). No other
-  rule changes. Module-owner approval came through the change owner's
-  approval of the NLO-0046 specification.
+4.10.0 (2026-12-16)
+- Version: 4.9.0 → 4.10.0
+- Changed rules: III adds that the checks refuse a reference from an open
+  change to a change in another registered volume, by a current or former
+  change ID in a document body or in the prerequisites; done and abandoned
+  changes are exempt, and the Logbook still calls no other module
+  (ADR 0010). IV adds the same responsibility. No other rule changes.
+  Module-owner approval came through the change owner's approval of the
+  NLO-0047 specification.
 - Affected guidance: docs/constitution-history.md, docs/adr/README.md,
-  ADR 0009, GLOSSARY.md, README.md, and docs/structure.md.
-- Open follow-up: none.
+  ADR 0010, GLOSSARY.md, README.md, and docs/structure.md.
+- Open follow-up: the Bridge skills that write change documents check for
+  cross-volume references before they call the Logbook, in a Bridge
+  change (open).
 -->
 
 # nautilus-logbook Constitution
 
-Version 4.9.0
+Version 4.10.0
 
 These are the mandatory rules for the Logbook. They bind every change to this repository and every agent that runs its skills. Other guidance in this repository links to these rules instead of repeating them. Other conventions, such as branch names, commit messages, and checks, are in [CONTRIBUTING.md](CONTRIBUTING.md). The shared skill layout and command-line contract are in the shared conventions that [rule VII](#vii-every-change-follows-the-shared-conventions) binds every change to.
 
@@ -37,7 +41,7 @@ Change documents live in a volume at `<repository-id>/<KEY>-<NNNN>-<slug>/`. A v
 
 ### III. The Logbook knows no other module
 
-The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, harness models, and machine names. It does not know which harness types or harness models exist, and it never contacts a ticket tracker (ADR 0007).
+The Logbook keeps only its own data. It calls no other module and reads no other module's files. Its checks validate only the form of repository IDs, change IDs, tickets, remotes, branches, merge requests, harness types, harness models, and machine names, with one exception: they refuse a reference from an open change to a change in another registered volume, by a current or former change ID in a document body or in the prerequisites. Volumes are separate records, so one must not name another's changes; done and abandoned changes are exempt (ADR 0010). It does not know which harness types or harness models exist, and it never contacts a ticket tracker (ADR 0007).
 
 ### IV. The Logbook stays within its responsibilities
 
@@ -49,6 +53,7 @@ The Logbook is responsible for:
 - Recording each change's prerequisites, the queue flag, and claims.
 - Recording each repository's key and its key ranges.
 - Checking that the documents follow the format and approval order.
+- Checking that an open change refers to no change in another volume.
 - Setting a change to done or abandoned after the change owner confirms.
 - Committing in each volume and keeping it in sync with its remote.
 
