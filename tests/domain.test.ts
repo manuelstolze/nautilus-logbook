@@ -57,12 +57,8 @@ import {
 } from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
-import {
-  checkLogbook,
-  crossVolumeReferences,
-  validateDocument,
-  validateImplementationFields,
-} from "../src/domain/validation.ts";
+import { crossVolumeReferences } from "../src/domain/cross-volume.ts";
+import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
 
 // Pure domain rules on literals, without temporary folders.
 
