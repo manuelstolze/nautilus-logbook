@@ -280,6 +280,34 @@ describe("command table", () => {
     assert.equal(abandon.summary, "Abandons an open change with a reason and clears its queue and claim.");
   });
 
+  test("says which commands refuse or report a reference to a change in another volume, with the same error codes", () => {
+    const description = describeModule({ module: "logbook", version: "1.4.0" });
+    const command = (name: string) => description.commands.find((entry) => entry.name === name)!;
+    for (const name of ["new", "write", "prerequisites", "check"])
+      assert.match(command(name).summary, /changes? in (another volume|other volumes)/, name);
+    assert.deepEqual(command("new").errors, [
+      "usage",
+      "volume-not-found",
+      "not-found",
+      "refused",
+      "invalid-document",
+      "push-rejected",
+      "external",
+    ]);
+    const changeWrite = [
+      "usage",
+      "change-not-found",
+      "not-found",
+      "refused",
+      "invalid-document",
+      "push-rejected",
+      "external",
+    ];
+    assert.deepEqual(command("prerequisites").errors, changeWrite);
+    assert.deepEqual(command("write").errors, [...changeWrite, "approval-order"]);
+    assert.deepEqual(command("check").errors, ["usage", "external"]);
+  });
+
   test("covers each specific code of a caller-relevant case in at least one command", () => {
     const used = new Set(COMMANDS.flatMap(({ errors }) => errors));
     for (const code of R6_CODES.filter((code) => code !== "unsupported-runtime"))

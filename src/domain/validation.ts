@@ -23,6 +23,7 @@ import {
   type DocumentKind,
   type Frontmatter,
 } from "./change.ts";
+import { crossVolumeReferences } from "./cross-volume.ts";
 import { documentFrontmatter } from "./frontmatter.ts";
 import { KEY_RECORD_FILE, rangeHolds, rangesOverlap, type KeyRange } from "./key-record.ts";
 import { changeIdsOf, changeIndex } from "./records.ts";
@@ -496,5 +497,6 @@ export function checkLogbook(snapshot: Snapshot): CheckFindings {
     const volumes = [...new Set(cycle.flatMap((id) => volumeByChange.get(id) ?? []))].sort();
     errors.push(`volume ${volumes.join(", ")}: prerequisites form a cycle: ${[...cycle, cycle[0]].join(" -> ")}`);
   }
+  errors.push(...crossVolumeReferences(snapshot, index).map((reference) => reference.error));
   return { errors, warnings };
 }

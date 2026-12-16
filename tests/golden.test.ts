@@ -324,6 +324,40 @@ const CASES: Record<string, Case[]> = {
         });
       },
     },
+    {
+      name: "cross-volume references in open changes",
+      argv: ["check"],
+      setup: async ({ root }) => {
+        const work = join(root, "local", "volumes", "work");
+        await mkdir(work, { recursive: true });
+        git(work, "init", "--quiet", "--initial-branch=main");
+        git(work, "commit", "--quiet", "--allow-empty", "-m", "start");
+        await writeFile(
+          registryPath(root),
+          `[volumes]\nprivate = ${JSON.stringify(join(root, VOLUME_DIR))}\nwork = ${JSON.stringify(work)}\n`,
+        );
+        await write(
+          root,
+          "local/volumes/work/tool/repository.toml",
+          'key = "TOL"\n\n[[ranges]]\nkey = "TOL"\nfirst = 1\n',
+        );
+        const body = "# Follow NBR-0001\n\nSee NBR-0001 and TOL-0002, not ZZZ-0009.\n";
+        const open = "status: draft\nprerequisites: NBR-0002";
+        const done = "status: done\napproved: 2026-11-01\nprerequisites: NBR-0002";
+        const abandoned = "status: abandoned\nreason: Dropped.\nprerequisites: NBR-0002";
+        const approved = "status: approved\napproved: 2026-11-01";
+        for (const [folder, spec, plan, tasks] of [
+          ["TOL-0001-open", open, "status: draft", undefined],
+          ["TOL-0002-done", done, approved, approved],
+          ["TOL-0003-abandoned", abandoned, "status: draft", undefined],
+        ] as const) {
+          await write(root, `local/volumes/work/tool/${folder}/spec.md`, `---\n${spec}\n---\n\n${body}`);
+          await write(root, `local/volumes/work/tool/${folder}/plan.md`, `---\n${plan}\n---\n\n# plan\n`);
+          if (tasks !== undefined)
+            await write(root, `local/volumes/work/tool/${folder}/tasks.md`, `---\n${tasks}\n---\n\n# tasks\n`);
+        }
+      },
+    },
     { name: "without volume", argv: ["check"], setup: removeVolume },
     {
       name: "volume without .git",

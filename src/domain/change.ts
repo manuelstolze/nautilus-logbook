@@ -6,6 +6,8 @@ const KEY_PATTERN = "[A-Z][A-Z0-9]{2,4}";
 export const KEY = new RegExp(`^${KEY_PATTERN}$`);
 export const CHANGE_NAME = new RegExp(`^(?<key>${KEY_PATTERN})-(?<number>[0-9]{4})-(?<slug>${KEBAB_CASE})$`);
 export const CHANGE_ID = new RegExp(`^(?<key>${KEY_PATTERN})-(?<number>[0-9]{4})$`);
+/** A change ID anywhere in a text, on word boundaries; use it through `changeIdTokens`. */
+export const CHANGE_ID_TOKEN = new RegExp(`\\b${KEY_PATTERN}-[0-9]{4}\\b`, "g");
 export const REPOSITORY_ID = new RegExp(`^${KEBAB_CASE}$`);
 export const SLUG = new RegExp(`^${KEBAB_CASE}$`);
 export const NUMBER_PREFIX = new RegExp(`^(${KEY_PATTERN})-([0-9]{4})-`);
@@ -103,6 +105,11 @@ export type ChangeRecord = {
 /** The entries of a `prerequisites` value in their recorded order. Without the field there are none. */
 export function prerequisiteEntries(value: string | undefined): string[] {
   return value === undefined ? [] : value.split(PREREQUISITE_SEPARATOR);
+}
+
+/** Every text in `text` that has the form of a change ID, in order of first appearance and without repeats, code blocks included. */
+export function changeIdTokens(text: string): string[] {
+  return [...new Set(text.match(CHANGE_ID_TOKEN) ?? [])];
 }
 
 /** A Logbook error with its category's own code; the error model is in errors.ts. */

@@ -5,6 +5,17 @@ This file holds the earlier Sync Impact Reports of [CONSTITUTION.md](../CONSTITU
 Each open follow-up ends with `(open)`, or with `(closed: <change or document>)` naming what closed it. A report with no follow-up has no marker. A later change that resolves an open follow-up marks it closed.
 
 ```text
+4.9.0 (2026-12-14)
+- Version: 4.8.0 → 4.9.0
+- Changed rules: I adds that setting, replacing, or removing a change's
+  `ticket` in `spec.md` keeps every approval while no machine has claimed
+  the change; from the claim on, the ticket is fixed (ADR 0009). No other
+  rule changes. Module-owner approval came through the change owner's
+  approval of the NLO-0046 specification.
+- Affected guidance: docs/constitution-history.md, docs/adr/README.md,
+  ADR 0009, GLOSSARY.md, README.md, and docs/structure.md.
+- Open follow-up: none.
+
 4.8.0 (2026-12-04)
 - Version: 4.7.0 → 4.8.0
 - Changed rules: VIII added. The Logbook's documentation never mentions
