@@ -57,7 +57,12 @@ import {
 } from "../src/domain/records.ts";
 import { stripRemoteCredentials } from "../src/domain/remote-location.ts";
 import type { ChangeFolder, DocumentRead, Snapshot } from "../src/domain/snapshot.ts";
-import { checkLogbook, validateDocument, validateImplementationFields } from "../src/domain/validation.ts";
+import {
+  checkLogbook,
+  crossVolumeReferences,
+  validateDocument,
+  validateImplementationFields,
+} from "../src/domain/validation.ts";
 
 // Pure domain rules on literals, without temporary folders.
 
@@ -993,6 +998,97 @@ describe("check after a key change", () => {
       "volume 'private': demo/ABC-0002-two/spec.md: prerequisite 'XYZ-0002' is the change itself",
       "volume 'private': demo/ABC-0002-two/spec.md: prerequisites 'ABC-0001' and 'XYZ-0001' name the same change",
     ]);
+  });
+});
+
+describe("cross-volume references", () => {
+  const APPROVED = "status: approved\napproved: 2026-01-02";
+  const DONE = "status: done\napproved: 2026-01-02";
+  const ABANDONED = "status: abandoned\nreason: dropped";
+
+  function change(name: string, spec: string, bodies: Partial<Record<DocumentKind, string>> = {}): ChangeFolder {
+    const plan = spec.startsWith("status: draft") ? "status: draft" : APPROVED;
+    const frontmatter: Record<DocumentKind, string> = { spec, plan, tasks: APPROVED };
+    const kinds: DocumentKind[] = spec.startsWith("status: done") ? ["plan", "spec", "tasks"] : ["plan", "spec"];
+    const read = (kind: DocumentKind): DocumentRead =>
+      kinds.includes(kind)
+        ? { type: "text", text: `---\n${frontmatter[kind]}\n---\n\n${bodies[kind] ?? `# ${kind}\n`}` }
+        : { type: "missing" };
+    return {
+      name,
+      entries: kinds.map((kind) => ({ name: `${kind}.md`, isFile: true })),
+      documents: { spec: read("spec"), plan: read("plan"), tasks: read("tasks") },
+    };
+  }
+
+  /** Volume `a` holds repository `ra` (`AAA`), volume `b` holds `rb` (`BBB`, formerly `OLD` for 1 to 2). */
+  function volumes(a: ChangeFolder[], b: ChangeFolder[] = [change("OLD-0001-one", "status: draft")]): Snapshot {
+    return {
+      root: "/logbook",
+      rootExists: true,
+      rootFolders: [],
+      volumes: [
+        { name: "a", exists: true, isGitRepository: true },
+        { name: "b", exists: true, isGitRepository: true },
+      ],
+      repositories: [
+        { volume: "a", name: "ra", changes: a, keyRecord: { key: "AAA", ranges: [{ key: "AAA", first: 1 }] } },
+        {
+          volume: "b",
+          name: "rb",
+          changes: b,
+          keyRecord: {
+            key: "BBB",
+            ranges: [
+              { key: "OLD", first: 1, last: 2 },
+              { key: "BBB", first: 1 },
+            ],
+          },
+        },
+      ],
+    };
+  }
+
+  const SPEC = "volume 'a': ra/AAA-0001-x/spec.md";
+  const tail = "in volume 'b'; a change may name only changes in its own volume";
+
+  test("reports a body or prerequisites of an open change that name a change in another volume", () => {
+    const logbook = volumes([
+      change("AAA-0001-x", "status: draft\nprerequisites: BBB-0001", {
+        spec: "# Follow BBB-0001\n\nAgain BBB-0001.\n",
+        tasks: "# Tasks\n\n```sh\nlogbook show BBB-0001\n```\n",
+      }),
+    ]);
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      `${SPEC}: body names change 'BBB-0001' ${tail}`,
+      `${SPEC}: field prerequisites names change 'BBB-0001' ${tail}`,
+    ]);
+    assert.deepEqual(
+      crossVolumeReferences(logbook).map((reference) => reference.key),
+      ["a:ra/AAA-0001-x|spec|b:rb/OLD-0001-one", "a:ra/AAA-0001-x|prerequisites|b:rb/OLD-0001-one"],
+    );
+  });
+
+  test("names a former ID as written next to the current ID", () => {
+    const logbook = volumes([
+      change("AAA-0001-x", APPROVED, { plan: "# Plan\n\nOLD-0001 and BBB-0001.\n" }),
+      change("AAA-0002-y", "status: draft\nprerequisites: OLD-0001"),
+    ]);
+    assert.deepEqual(checkLogbook(logbook).errors, [
+      `volume 'a': ra/AAA-0001-x/plan.md: body names change 'BBB-0001' (written 'OLD-0001', 'BBB-0001') ${tail}`,
+      `volume 'a': ra/AAA-0002-y/spec.md: field prerequisites names change 'BBB-0001' (written 'OLD-0001') ${tail}`,
+    ]);
+  });
+
+  test("reports no same-volume or unknown ID, and nothing for done or abandoned changes", () => {
+    const body = { spec: "# Spec\n\nBBB-0001\n", plan: "# Plan\n\nOLD-0001\n" };
+    const logbook = volumes([
+      change("AAA-0001-x", "status: draft", { spec: "# Spec\n\nAAA-0002 and ZZZ-0009.\n" }),
+      change("AAA-0002-y", "status: draft\nprerequisites: AAA-0001"),
+      change("AAA-0003-done", `${DONE}\nprerequisites: BBB-0001`, body),
+      change("AAA-0004-gone", `${ABANDONED}\nprerequisites: BBB-0001`, body),
+    ]);
+    assert.deepEqual(checkLogbook(logbook), { errors: [], warnings: [] });
   });
 });
 
