@@ -628,3 +628,87 @@ describe("prerequisite rewrite after a key change", () => {
     assert.deepEqual((await check(ports)).errors, []);
   });
 });
+
+describe("cross-volume references", () => {
+  /** Volume `a` holds `AAA-0001` and `AAA-0002` in `ra`; volume `b` holds `BBB-0001` in `rb`. */
+  function volumes(): { ports: VolumePorts; a: MemoryStore; b: MemoryStore; aGit: FakeGit; bGit: FakeGit } {
+    const a = new MemoryStore("a")
+      .setKeyRecord("ra", "AAA")
+      .addChange("ra", "AAA-0001-x")
+      .addChange("ra", "AAA-0002-y");
+    const b = new MemoryStore("b").setKeyRecord("rb", "BBB").addChange("rb", "BBB-0001-z");
+    const aGit = new FakeGit();
+    const bGit = new FakeGit();
+    const ports = {
+      rootStore: new MemoryStore("root"),
+      volumes: [
+        { name: "a", store: a, git: aGit },
+        { name: "b", store: b, git: bGit },
+      ],
+    };
+    return { ports, a, b, aGit, bGit };
+  }
+
+  /** A refusal with `invalid-document` whose message names exactly these references. */
+  function refused(...references: string[]): (error: unknown) => boolean {
+    return (error) => {
+      assert.ok(error instanceof LogbookError);
+      assert.equal(error.code, "invalid-document");
+      const named = error.message.split("\n").slice(1);
+      assert.equal(named.length, references.length, error.message);
+      references.forEach((reference, index) => assert.ok(named[index].includes(reference), error.message));
+      return true;
+    };
+  }
+
+  const write = (ports: VolumePorts, body: string, changeId = "AAA-0001", fix?: string) =>
+    writeDocument(ports, DEFAULT_SYNC_SETTING, {
+      changeId,
+      document: "spec",
+      body,
+      ...(fix === undefined ? {} : { fix }),
+    });
+
+  test("write refuses a body that names a change in another volume and changes nothing", async () => {
+    const { ports, a, aGit } = volumes();
+    const before = a.text("ra/AAA-0001-x/spec.md");
+    await assert.rejects(
+      write(ports, "# Follow BBB-0001\n"),
+      refused("ra/AAA-0001-x/spec.md: body names change 'BBB-0001' in volume 'b'"),
+    );
+    assert.equal(a.text("ra/AAA-0001-x/spec.md"), before);
+    assert.deepEqual(aGit.commits, []);
+  });
+
+  test("write accepts a same-volume ID and an ID of no change", async () => {
+    const { ports, a, aGit } = volumes();
+    await write(ports, "# After AAA-0002 and ZZZ-0009\n");
+    assert.match(a.text("ra/AAA-0001-x/spec.md")!, /AAA-0002 and ZZZ-0009/);
+    assert.equal(aGit.commits.length, 1);
+  });
+
+  test("write refuses a former ID of a change in another volume after its key change", async () => {
+    const { ports, a } = volumes();
+    await changeRepositoryKey(ports, DEFAULT_SYNC_SETTING, { key: "NEW", repository: "rb" });
+    const before = a.text("ra/AAA-0001-x/spec.md");
+    await assert.rejects(
+      write(ports, "# Follow BBB-0001\n"),
+      refused("body names change 'NEW-0001' (written 'BBB-0001') in volume 'b'"),
+    );
+    await assert.rejects(write(ports, "# Follow NEW-0001\n"), refused("body names change 'NEW-0001' in volume 'b'"));
+    assert.equal(a.text("ra/AAA-0001-x/spec.md"), before);
+  });
+
+  test("a small fix to a done change that already names a change in another volume is written", async () => {
+    const { ports, a, aGit } = volumes();
+    a.addChange("ra", "AAA-0003-done", {
+      spec: "status: done\napproved: 2026-11-01",
+      plan: "status: approved\napproved: 2026-11-01",
+      tasks: "status: approved\napproved: 2026-11-01",
+    });
+    a.setDocument("ra", "AAA-0003-done", "spec", "---\nstatus: done\napproved: 2026-11-01\n---\n\n# Follow BBB-0001\n");
+    await write(ports, "# Follow BBB-0001, fixed\n", "AAA-0003", "fix a typo");
+    assert.match(a.text("ra/AAA-0003-done/spec.md")!, /^---\nstatus: done\n[\s\S]*# Follow BBB-0001, fixed\n$/);
+    assert.equal(aGit.commits.length, 1);
+  });
+});
