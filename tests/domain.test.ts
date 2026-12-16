@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { CHANGE_ID, CHANGE_NAME, CommandError, KEY, TICKET, type DocumentKind } from "../src/domain/change.ts";
+import {
+  CHANGE_ID,
+  CHANGE_NAME,
+  changeIdTokens,
+  CommandError,
+  KEY,
+  TICKET,
+  type DocumentKind,
+} from "../src/domain/change.ts";
 import { failure } from "./helpers/errors.ts";
 import { documentFields, joinDocument, removeField, setBody, setField, splitDocument } from "../src/domain/document.ts";
 import {
@@ -506,6 +514,15 @@ describe("tickets, keys, change IDs, and folders", () => {
     for (const name of ["NLO-0008", "NLO-0008-Bad", "NLO-0008-bad_slug", "nlo-0008-x", "NB-0001-x", "NBRIDG-0001-x"]) {
       assert.ok(!CHANGE_NAME.test(name), name);
     }
+  });
+
+  test("finds change IDs on word boundaries anywhere in a text, code blocks included", () => {
+    const body = "# Follow BBB-0001\n\nSee BBB-0001 and (AAA-0002).\n\n```sh\nlogbook show CCC-0003\n```\n";
+    assert.deepEqual(changeIdTokens(body), ["BBB-0001", "AAA-0002", "CCC-0003"]);
+    assert.deepEqual(changeIdTokens("XBBB-00012 BBB-001 bbb-0001 BBB-00011 BBB_0001"), []);
+    assert.deepEqual(changeIdTokens("no IDs here"), []);
+    assert.ok(CHANGE_ID.test("BBB-0001"));
+    assert.ok(!CHANGE_ID.test("See BBB-0001"));
   });
 
   test("checks repository IDs and slugs", () => {
