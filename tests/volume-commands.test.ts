@@ -6,6 +6,7 @@ import { changeRepositoryKey } from "../src/commands/key-change.ts";
 import { createChange } from "../src/commands/new.ts";
 import { list } from "../src/commands/list.ts";
 import { next } from "../src/commands/next.ts";
+import { prerequisites } from "../src/commands/prerequisites.ts";
 import { show } from "../src/commands/show.ts";
 import { syncBeforeRead } from "../src/commands/read-sync.ts";
 import { sync } from "../src/commands/sync-command.ts";
@@ -710,5 +711,46 @@ describe("cross-volume references", () => {
     await write(ports, "# Follow BBB-0001, fixed\n", "AAA-0003", "fix a typo");
     assert.match(a.text("ra/AAA-0003-done/spec.md")!, /^---\nstatus: done\n[\s\S]*# Follow BBB-0001, fixed\n$/);
     assert.equal(aGit.commits.length, 1);
+  });
+
+  test("new refuses a title that names a change in another volume and uses no folder or number", async () => {
+    const { ports, a, aGit } = volumes();
+    const nextBefore = await next(ports, { key: "AAA" });
+    await assert.rejects(
+      createChange(ports, DEFAULT_SYNC_SETTING, {
+        key: "AAA",
+        repository: "ra",
+        slug: "s",
+        title: "Follow BBB-0001",
+        volume: "a",
+      }),
+      refused(
+        "ra/AAA-0003-s/spec.md: body names change 'BBB-0001' in volume 'b'",
+        "ra/AAA-0003-s/plan.md: body names change 'BBB-0001' in volume 'b'",
+      ),
+    );
+    assert.equal(a.text("ra/AAA-0003-s/spec.md"), null);
+    assert.deepEqual(await next(ports, { key: "AAA" }), nextBefore);
+    assert.deepEqual(aGit.commits, []);
+  });
+
+  test("prerequisites refuses a change in another volume and keeps the change as it was", async () => {
+    const { ports, a, aGit } = volumes();
+    a.addChange("ra", "AAA-0004-approved", { ...APPROVED, spec: `${APPROVED.spec}\nprerequisites: AAA-0002` });
+    const before = a.text("ra/AAA-0004-approved/spec.md");
+    const planBefore = a.text("ra/AAA-0004-approved/plan.md");
+    await assert.rejects(
+      prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "AAA-0004", prerequisites: ["BBB-0001"] }),
+      refused("ra/AAA-0004-approved/spec.md: field prerequisites names change 'BBB-0001' in volume 'b'"),
+    );
+    assert.equal(a.text("ra/AAA-0004-approved/spec.md"), before);
+    assert.equal(a.text("ra/AAA-0004-approved/plan.md"), planBefore);
+    assert.deepEqual(aGit.commits, []);
+
+    await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "AAA-0001", prerequisites: ["AAA-0002"] });
+    assert.match(a.text("ra/AAA-0001-x/spec.md")!, /\nprerequisites: AAA-0002\n/);
+    await prerequisites(ports, DEFAULT_SYNC_SETTING, { changeId: "AAA-0001", prerequisites: [] });
+    assert.doesNotMatch(a.text("ra/AAA-0001-x/spec.md")!, /prerequisites/);
+    assert.equal(aGit.commits.length, 2);
   });
 });
