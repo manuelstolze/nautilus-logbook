@@ -487,7 +487,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "check",
     usage: "",
-    summary: "Validates all registered volumes; with errors it prints its report and exits with 3.",
+    summary:
+      "Validates all registered volumes, including references from open changes to changes in other volumes; with errors it prints its report and exits with 3.",
     arguments: positionalSchema([]),
     options: optionsSchema(),
     output: {
@@ -500,7 +501,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "new",
     usage: "<key> --repo <id> --slug <slug> --title <title> [--ticket <ID>] [--volume <name>]",
-    summary: "Creates a change with draft specification and plan.",
+    summary:
+      "Creates a change with draft specification and plan; refuses a title that names a change in another volume.",
     arguments: positionalSchema([
       { type: "string", title: "key", description: "a repository key", pattern: KEY.source },
     ]),
@@ -521,7 +523,8 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "write",
     usage: "<change-id> <spec|plan|tasks> [--fix <what>]  (body on standard input)",
-    summary: "Replaces a document's body with standard input.",
+    summary:
+      "Replaces a document's body with standard input; refuses a body of an open change that names a change in another volume.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA, DOCUMENT_SCHEMA]),
     options: optionsSchema({ fix: text("a small fix that keeps every approval") }),
     output: { type: "object", fields: WRITE_FIELDS },
@@ -629,7 +632,7 @@ export const COMMANDS: CommandSpec[] = [
   {
     name: "prerequisites",
     usage: "<change-id> [<change-id>...]",
-    summary: "Replaces a change's prerequisites, or removes them without IDs.",
+    summary: "Replaces a change's prerequisites, or removes them without IDs; refuses a change in another volume.",
     arguments: positionalSchema([CHANGE_ID_SCHEMA], [], CHANGE_ID_SCHEMA),
     options: optionsSchema(),
     output: { type: "object", fields: WRITE_FIELDS },

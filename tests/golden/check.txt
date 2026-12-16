@@ -162,6 +162,25 @@ $ logbook "check" "--json"
 
 --- exit: 3
 
+## cross-volume references in open changes
+$ logbook "check"
+--- stdout
+ERROR: volume 'work': tool/TOL-0001-open/spec.md: body names change 'NBR-0001' in volume 'private'; a change may name only changes in its own volume
+ERROR: volume 'work': tool/TOL-0001-open/spec.md: field prerequisites names change 'NBR-0002' in volume 'private'; a change may name only changes in its own volume
+
+--- stderr
+
+--- exit: 3
+
+## cross-volume references in open changes (--json)
+$ logbook "check" "--json"
+--- stdout
+{"ok":false,"errors":["volume 'work': tool/TOL-0001-open/spec.md: body names change 'NBR-0001' in volume 'private'; a change may name only changes in its own volume","volume 'work': tool/TOL-0001-open/spec.md: field prerequisites names change 'NBR-0002' in volume 'private'; a change may name only changes in its own volume"],"warnings":[]}
+
+--- stderr
+
+--- exit: 3
+
 ## without volume
 $ logbook "check"
 --- stdout
